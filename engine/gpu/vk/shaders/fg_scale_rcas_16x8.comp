@@ -1,0 +1,82 @@
+#version 450
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+// Wave 163: Dedicated 16x8 Wave128 FP16 LDS RCAS present shader for the 1:1 SDR gameplay case
+// (!pq && !wide.side && opts.upscale == 0 && !shrink && !sgsr_present && source == dst).
+// Shares the 36-byte push constant layout of fg_scale.comp.
+layout(local_size_x = 16, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2D src;
+layout(binding = 1, rgba8) uniform writeonly image2D dst;
+
+layout(push_constant) uniform P {
+    int mode;
+    float sharp;
+    float x0;
+    float x1;
+    int side;
+    int crop_x;
+    int crop_y;
+    int crop_w;
+    int crop_h;
+} pc;
+
+// 18x10 FP16 tile (16x8 workgroup + 1-pixel halo on all 4 sides = 180 texels).
+// 128 threads load 180 texels in 2 passes (1.41 texelFetch/thread vs 5 textureLod/thread).
+// f16vec4 keeps 8-byte stride alignment in Adreno LDS (1440 bytes/WG).
+shared f16vec4 tile[10][18];
+
+const float16_t kMaxLobe = float16_t(0.1875);   // 0.25 - 1.0 / 16.0
+const f16vec3 kEps = f16vec3(float16_t(1.0 / 1024.0));
+
+f16vec3 sharpen_f16(f16vec3 c, f16vec3 n, f16vec3 s, f16vec3 w, f16vec3 e, float16_t amount) {
+    const f16vec3 lo4 = min(min(n, s), min(w, e));
+    const f16vec3 hi4 = max(max(n, s), max(w, e));
+    const f16vec3 lo = min(lo4, c);
+    const f16vec3 hi = max(hi4, c);
+    const f16vec3 to_black = lo / max(float16_t(4.0) * hi, kEps);
+    const f16vec3 to_white = (float16_t(1.0) - hi) / max(float16_t(4.0) - float16_t(4.0) * lo4, kEps);
+    const f16vec3 room = min(to_black, to_white);
+    const float16_t lobe = -clamp(min(min(room.r, room.g), room.b), float16_t(0.0), kMaxLobe)
+                           * clamp(amount, float16_t(0.0), float16_t(1.0));
+    const f16vec3 sharp = (c + lobe * (n + s + w + e)) / (float16_t(1.0) + float16_t(4.0) * lobe);
+    return clamp(sharp, lo, hi);
+}
+
+void main() {
+    const ivec2 crop_lo = ivec2(pc.crop_x, pc.crop_y);
+    const ivec2 crop_hi = crop_lo + ivec2(pc.crop_w, pc.crop_h) - 1;
+    const ivec2 wg_org = ivec2(gl_WorkGroupID.xy) * ivec2(16, 8) - ivec2(1, 1);
+
+    const uint tid = gl_LocalInvocationID.y * 16u + gl_LocalInvocationID.x;
+    {
+        const uint ty = tid / 18u;
+        const uint tx = tid - ty * 18u;
+        const ivec2 p = clamp(crop_lo + wg_org + ivec2(int(tx), int(ty)), crop_lo, crop_hi);
+        tile[ty][tx] = f16vec4(texelFetch(src, p, 0));
+    }
+    if (tid < 52u) {
+        const uint idx = tid + 128u;
+        const uint ty = idx / 18u;
+        const uint tx = idx - ty * 18u;
+        const ivec2 p = clamp(crop_lo + wg_org + ivec2(int(tx), int(ty)), crop_lo, crop_hi);
+        tile[ty][tx] = f16vec4(texelFetch(src, p, 0));
+    }
+    barrier();
+
+    const ivec2 g = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 d = imageSize(dst);
+    if (any(greaterThanEqual(g, d))) return;
+
+    const uint lx = gl_LocalInvocationID.x + 1u;
+    const uint ly = gl_LocalInvocationID.y + 1u;
+    f16vec3 c = tile[ly][lx].rgb;
+    if (pc.sharp > 0.0) {
+        const f16vec3 n = tile[ly - 1u][lx].rgb;
+        const f16vec3 s = tile[ly + 1u][lx].rgb;
+        const f16vec3 w = tile[ly][lx - 1u].rgb;
+        const f16vec3 e = tile[ly][lx + 1u].rgb;
+        c = sharpen_f16(c, n, s, w, e, float16_t(pc.sharp));
+    }
+    imageStore(dst, g, vec4(vec3(c), 1.0));
+}

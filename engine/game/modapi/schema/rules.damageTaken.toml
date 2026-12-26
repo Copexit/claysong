@@ -1,0 +1,9 @@
+# rules.damageTaken: the damage rules over the hits Hero takes (DamageRules, types.toml; api::services::rules).
+
+[namespace]
+name = "rules.damageTaken"
+since = "0.1"
+implements = "DamageRules"
+doc = """The hits Hero takes: each rule here changes how much a hit lowers his life (`where` narrows which hits). Applied \
+by the game where it writes his life, the same place the Debug tab's Damage taken works (that scale applies after \
+the mods' rules)."""

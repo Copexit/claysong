@@ -1,0 +1,88 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/hdr"
+name = "HDR"
+version = "1.0.0"
+description = "HDR10 out on an HDR display: the HDR settings, and RenoDX's PsychoV35 tone map for the game's own HDR (Native)."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = ["gfx.curve"]
+system = { enabled = "always" }
+
+[[settings]]
+id = "hdr"
+hintWhen = [
+  { when = "value != 0 && status.hdrSdrWhy == 1", text = "The picture stays SDR: the graphics driver offers no HDR output (no VK_EXT_swapchain_colorspace)." },
+  { when = "value != 0 && status.hdrSdrWhy == 2", text = "The picture stays SDR: HDR is off for this display in Windows' display settings." },
+  { when = "value != 0 && status.hdrSdrWhy == 3", text = "The picture stays SDR: Windows has HDR on, but the graphics driver offers the game no HDR output. Reinstall the driver with a clean install, then restart the PC (claysong.upstream.invalid/help)." },
+  { when = "value != 0 && status.hdrSdrWhy >= 4", text = "The picture stays SDR: the display offers no HDR output. Is HDR on in the display settings?" },
+]
+type = "choice"
+options = ["Off", "Expanded", "Native (the game's)"]
+label = "HDR"
+help = "HDR10 out on an HDR display (Windows: Use HDR on in the display settings). Expanded: the game's SDR picture, its white at the paper white and its highlights up to the peak. Native: the game's own HDR, told the display's peak and paper white."
+store = "options"
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "graphics", section = "hdr", order = 10 }
+
+[[settings]]
+id = "hdr_paper_white"
+type = "slider"
+min = 80
+max = 400
+step = 10
+default = 200
+unit = " nits"
+label = "HDR paper white"
+help = "How bright the picture's white is with HDR on. Around 200 for a normal room; higher in a bright one."
+store = "options"
+presetExempt = true
+shownIf = "hdr"
+abi = ["renderer"]
+place = { tab = "graphics", section = "hdr", order = 20 }
+
+[[settings]]
+id = "hdr_peak_brightness"
+type = "slider"
+min = 400
+max = 4000
+step = 50   # (2026-12-11: panels report peaks such as 450 nits; the Auto rule is twice that, so 50-nit steps)
+default = 1000
+unit = " nits"
+label = "HDR peak brightness"
+help = "The brightest highlights with HDR on: set it to your display's peak brightness."
+store = "options"
+presetExempt = true
+shownIf = "hdr"
+abi = ["renderer"]
+place = { tab = "graphics", section = "hdr", order = 30 }
+
+[[settings]]
+id = "hdr_contrast"
+type = "slider"
+min = 50
+max = 200
+step = 5
+default = 100
+unit = "%"
+label = "HDR contrast"
+help = "The HDR picture's contrast around mid grey, as the RenoDX HDR mods grade it: above 100% deeper shadows and brighter highlights, which ease into the peak brightness; below it flatter. With Native the game's own HDR picture is graded too, under the peak brightness the game is told."
+store = "options"
+presetExempt = true
+shownIf = "hdr"
+abi = ["renderer"]
+place = { tab = "graphics", section = "hdr", order = 40 }
+
+[[settings]]
+id = "hdr_tone_mapper"
+type = "choice"
+options = ["Vanilla", "PsychoV35"]
+label = "HDR tone mapper"
+help = "With Native, how the game's scene meets the peak brightness. Vanilla: the game's own curve. PsychoV35: RenoDX's tone mapper, the same mid grey with highlights that roll off into the peak and keep their colour."
+store = "options"
+presetExempt = true
+abi = ["renderer"]
+shownIf = "hdr"
+shownIn = [2]
+place = { tab = "graphics", section = "hdr", order = 50 }

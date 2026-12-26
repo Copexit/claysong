@@ -1,0 +1,36 @@
+#version 450
+// (claysong) A mod's history blend (gfx.programs.blendHistory, program_hooks.h's HISTORY hook; vk_draw.cpp history_blend):
+// a program's RGBA8 target evened out over frames, right after its draw, with this pass's last result (`prev`), in the
+// hook's channels (bit 0 R .. bit 3 A; the others kept as drawn). Radius r > 0 bounds the last result by the target's
+// (2r+1)^2 neighbourhood this frame; 0 leaves it unbounded. mode 0: the blend into `next`; mode 1: `next`'s channels
+// written back into the target (a separate dispatch: the blend reads the target's neighbours). The Shadows system mod's
+// tree-shadow mask is its first use (game/mods/shadows): what each pixel is and why it flickers is the mod's to know.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0, rgba8) uniform image2D target;
+layout(binding = 1, rgba8) uniform readonly image2D prev;
+layout(binding = 2, rgba8) uniform image2D next;
+layout(push_constant) uniform P { ivec2 size; int valid; int mode; float weight; int radius; uint channels; } pc;
+void main() {
+    const ivec2 g = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(g, pc.size))) return;
+    const bvec4 on = bvec4((pc.channels & 1u) != 0u, (pc.channels & 2u) != 0u, (pc.channels & 4u) != 0u, (pc.channels & 8u) != 0u);
+    const vec4 m = imageLoad(target, g);
+    if (pc.mode == 1) {
+        imageStore(target, g, mix(m, imageLoad(next, g), on));
+        return;
+    }
+    vec4 c = m;
+    if (pc.valid != 0 && pc.weight > 0.0) {
+        vec4 lo = c, hi = c;
+        const int r = clamp(pc.radius, 0, 4);
+        for (int dy = -r; dy <= r; dy++)
+            for (int dx = -r; dx <= r; dx++) {
+                const vec4 n = imageLoad(target, clamp(g + ivec2(dx, dy), ivec2(0), pc.size - 1));
+                lo = min(lo, n), hi = max(hi, n);
+            }
+        vec4 p = imageLoad(prev, g);
+        if (r > 0) p = clamp(p, lo, hi);
+        c = mix(m, mix(c, p, pc.weight), on);
+    }
+    imageStore(next, g, c);
+}

@@ -1,0 +1,27 @@
+# oxc's formatter core (third_party/oxc-formatter/oxc_formatter_core, oxc's crates/oxc_formatter_core at crates_v0.157.0,
+# unmodified), built here as oxc-formatter's Cargo.toml beside this one says.
+[package]
+name = "oxc_formatter_core"
+version = "0.75.0"
+edition = "2024"
+license = "MIT"
+publish = false
+build = false
+
+[lib]
+path = "../../../third_party/oxc-formatter/oxc_formatter_core/src/lib.rs"
+doctest = false
+test = false
+
+[dependencies]
+oxc_allocator = "=0.157.0"
+oxc_data_structures = { version = "=0.157.0", features = ["code_buffer"] }
+oxc_span = "=0.157.0"
+
+cow-utils = "0.1.3"
+memchr = "2.8.2"
+rustc-hash = "2"
+unicode-width = "0.2"
+
+# (its own root: cargo looks above this checkout for one otherwise, and takes a checkout it is nested in, as a worktree is, for it)
+[workspace]

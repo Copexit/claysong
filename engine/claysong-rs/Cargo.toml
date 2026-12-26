@@ -1,0 +1,27 @@
+# The one staticlib the game links (liblongshot_rs.a): every Rust crate the game runs, in one library, so the program
+# carries one copy of std (two staticlibs in one linking each bring their own and clash). The game's crates join it as
+# dependencies (`game-core` so far), and later the host's and the renderer's; no other crate is a staticlib. Built with the
+# workspace's `game` profile (panic = "abort").
+[package]
+name = "claysong-rs"
+description = "The Rust the game links: one staticlib over the game's crates"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "claysong_rs"
+crate-type = ["staticlib"]
+# (what it links calls the host: a test binary would have no host to linking)
+test = false
+doctest = false
+
+[dependencies]
+# (the game side: game/game.h's functions, and through it every game crate's exports)
+claysong-game.workspace = true
+game-core.workspace = true
+
+[lints]
+workspace = true

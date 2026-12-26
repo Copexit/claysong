@@ -1,0 +1,24 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/first-mod"
+name = "First Mod"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.tsx"
+permissions = ["state.read", "ui.hud"]
+requires = ["player.state.life", "player.state.maxLife"]
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "warn_at"
+type = "slider"
+label = "Warn at"
+min = 1
+max = 10
+step = 1
+default = 1
+unit = "hearts"
+help = "The hearts on the HUD turn red at this many hearts or fewer."

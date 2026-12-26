@@ -1,0 +1,508 @@
+# What Claysong's own shaders are compiled from and with (builder/crates/gen-shaders, `mise run shaders`): the one list of
+# them, read by that crate and by the checks. The mods' screen effects are not listed: every .glsl of game/mods is one.
+# Nothing compiled is checked in. gen/shaders/STAMP names this file, so a change here compiles them again.
+
+# The renderer's texture shaders (Eglantine's, nx2): gpu/vk/host_shaders/<source, else name>.comp, with <name>.notice, into
+# <name>_comp_spv.h. A source may be built again with other defines under another name
+host = [
+    { name = "astc_decoder" },
+    { name = "astc_texels", source = "astc_decoder", defines = ["ASTC_TO_TEXELS"] },
+    { name = "bc3_from_texels" },
+    { name = "bc7_encoder" },
+    { name = "bc_encoder" },
+    { name = "block_linear_unswizzle_2d" },
+    { name = "turf_population" },
+]
+
+# The renderer's own passes (gpu/vk/shaders/<name>_spv.h): the header, whose array is its name in capitals, its source in
+# gpu/vk/shaders, glslang's target and defines
+builtin = [
+    { name = "clear_f_frag", source = "clear_f.frag", target = "vulkan1.3" },
+    { name = "clear_i_frag", source = "clear_i.frag", target = "vulkan1.3" },
+    { name = "clear_u_frag", source = "clear_u.frag", target = "vulkan1.3" },
+    { name = "clear_vert", source = "clear.vert", target = "vulkan1.3" },
+    { name = "dlss_actor_frag", source = "dlss_actor.frag", target = "vulkan1.3" },
+    { name = "dlss_actor_vert", source = "dlss_actor.vert", target = "vulkan1.3" },
+    { name = "dlss_out_comp", source = "dlss_out.comp", target = "vulkan1.3" },
+    { name = "dlss_out_rgba_comp", source = "dlss_out.comp", target = "vulkan1.3", defines = ["DLSS_RGBA16F"] },
+    { name = "dlss_nr_composite_comp", source = "dlss_nr_composite.comp", target = "vulkan1.3" },
+    { name = "dlss_nr_hdr_proxy_comp", source = "dlss_nr_hdr_proxy.comp", target = "vulkan1.3" },
+    { name = "dlss_nr_inputs_comp", source = "dlss_nr_inputs.comp", target = "vulkan1.3" },
+    { name = "dlss_prep_comp", source = "dlss_prep.comp", target = "vulkan1.3" },
+    { name = "dlss_prep_packed_comp", source = "dlss_prep.comp", target = "vulkan1.3", defines = ["DLSS_PREP_PACKED=1"] },
+    { name = "fg_copy_comp", source = "fg_copy.comp", target = "vulkan1.3" },
+    { name = "fg_copy_pq_comp", source = "fg_copy.comp", target = "vulkan1.3", defines = ["FG_NATIVE_PQ"] },
+    { name = "fg_flow_comp", source = "fg_flow.comp", target = "vulkan1.2" },
+    { name = "fg_hud_comp", source = "fg_hud.comp", target = "vulkan1.3" },
+    { name = "fg_hud_pq_comp", source = "fg_hud.comp", target = "vulkan1.3", defines = ["FG_NATIVE_PQ"] },
+    { name = "fg_hud_composite_comp", source = "fg_hud_composite.comp", target = "vulkan1.3" },
+    { name = "fg_hud_composite_rgba8_comp", source = "fg_hud_composite.comp", target = "vulkan1.3", defines = ["FG_HUD_LAYER_RGBA8"] },
+    { name = "fg_hud_layer_comp", source = "fg_hud_layer.comp", target = "vulkan1.3" },
+    { name = "fg_hud_layer_rgba8_comp", source = "fg_hud_layer.comp", target = "vulkan1.3", defines = ["FG_HUD_LAYER_RGBA8"] },
+    { name = "fg_hud_ui_comp", source = "fg_hud_ui.comp", target = "vulkan1.3" },
+    { name = "fg_hudless_pq_comp", source = "fg_hudless_pq.comp", target = "vulkan1.3" },
+    { name = "fg_luma_comp", source = "fg_luma.comp", target = "vulkan1.3" },
+    { name = "fg_median_comp", source = "fg_median.comp", target = "vulkan1.3" },
+    { name = "fg_scale_comp", source = "fg_scale.comp", target = "vulkan1.2" },
+    { name = "fg_scale_pq_comp", source = "fg_scale.comp", target = "vulkan1.2", defines = ["FG_SCALE_PQ"] },
+    { name = "fg_scale_rcas_16x8_comp", source = "fg_scale_rcas_16x8.comp", target = "vulkan1.2" },
+    { name = "fg_synth_comp", source = "fg_synth.comp", target = "vulkan1.2" },
+    { name = "fg_synth_pq_comp", source = "fg_synth.comp", target = "vulkan1.2", defines = ["FG_NATIVE_PQ"] },
+    { name = "fsr3_prep_comp", source = "fsr3_prep.comp", target = "vulkan1.3" },
+    { name = "fx_copy_frag", source = "fx_copy.frag", target = "vulkan1.2" },
+    { name = "fx_load_comp", source = "fx_load.comp", target = "vulkan1.2" },
+    { name = "fx_store_comp", source = "fx_store.comp", target = "vulkan1.2" },
+    { name = "fx_store_rgba_comp", source = "fx_store.comp", target = "vulkan1.2", defines = ["FX_RGBA16F"] },
+    { name = "fx_vert", source = "fx.vert", target = "vulkan1.2" },
+    { name = "hdr_encode_16x8_comp", source = "hdr_encode.comp", target = "vulkan1.2", defines = ["HDR_WIDE"] },
+    { name = "hdr_encode_comp", source = "hdr_encode.comp", target = "vulkan1.2" },
+    { name = "hdr_encode_lut_comp", source = "hdr_encode.comp", target = "vulkan1.2", defines = ["HDR_LUT"] },
+    { name = "hdr_encode_linear_comp", source = "hdr_encode.comp", target = "vulkan1.2", defines = ["HDR_LINEAR"] },
+    { name = "hdr_encode_linear_16x8_comp", source = "hdr_encode.comp", target = "vulkan1.2", defines = ["HDR_LINEAR", "HDR_WIDE", "HDR_LINEAR_FAST"] },
+    { name = "hdr_lut_build_comp", source = "hdr_encode.comp", target = "vulkan1.2", defines = ["HDR_NITS", "HDR_NITS32", "HDR_LUT_BUILD"] },
+    { name = "hdr_nits_comp", source = "hdr_encode.comp", target = "vulkan1.2", defines = ["HDR_NITS"] },
+    { name = "hdr_nits32_comp", source = "hdr_encode.comp", target = "vulkan1.2", defines = ["HDR_NITS", "HDR_NITS32"] },
+    { name = "hdr_pq_comp", source = "hdr_pq.comp", target = "vulkan1.2" },
+    { name = "history_blend_comp", source = "history_blend.comp", target = "vulkan1.3" },
+    { name = "late_fix_comp", source = "late_fix.comp", target = "vulkan1.3" },
+    { name = "model_frag", source = "model.frag", target = "vulkan1.2" },
+    { name = "model_vert", source = "model.vert", target = "vulkan1.2" },
+    { name = "movie_upscale_comp", source = "movie_upscale.comp", target = "vulkan1.3" },
+    { name = "paint_frag", source = "paint.frag", target = "vulkan1.2" },
+    { name = "paint_gradient_frag", source = "paint_gradient.frag", target = "vulkan1.2" },
+    { name = "paint_vert", source = "paint.vert", target = "vulkan1.2" },
+    { name = "reactive_mask_comp", source = "reactive_mask.comp", target = "vulkan1.3" },
+    { name = "taau_upscale_comp", source = "taau_upscale.comp", target = "vulkan1.3" },
+    { name = "taau_upscale_rgba_comp", source = "taau_upscale.comp", target = "vulkan1.3", defines = ["TAAU_RGBA16F"] },
+    { name = "wb_diff_comp", source = "wb_diff.comp", target = "vulkan1.3" },
+    { name = "world_frag", source = "world.frag", target = "vulkan1.2" },
+    { name = "world_vert", source = "world.vert", target = "vulkan1.2" },
+]
+
+# ---- fsr3: AMD's FSR 3.1 passes (gpu/vk/shaders/fsr3_<name>_comp_spv.h) ----
+# The FidelityFX SDK ships each pass as GLSL that includes the SDK's own GPU headers, so the upscaler's eleven variants are
+# its eight passes compiled with different options; frame interpolation's ten and optical flow's seven follow.
+
+# The option set the renderer records these passes under. Each one is a promise about the inputs:
+# the colour is HDR, the motion is low-resolution and not jittered, and the depth is reversed. They
+# have to match what gpu/vk/vk_fsr3.cpp hands the passes, which is why they live in one place.
+[fsr3.upscaler]
+passes = "third_party/fidelityfx-sdk/shaders/fsr3upscaler"
+options = [
+    "FFX_GPU=1",
+    "FFX_GLSL=1",
+    "FFX_FSR3UPSCALER_OPTION_UPSAMPLE_USE_LANCZOS_TYPE=2",
+    "FFX_FSR3UPSCALER_OPTION_REPROJECT_USE_LANCZOS_TYPE=0",
+    "FFX_FSR3UPSCALER_OPTION_HDR_COLOR_INPUT=1",
+    "FFX_FSR3UPSCALER_OPTION_LOW_RESOLUTION_MOTION_VECTORS=1",
+    "FFX_FSR3UPSCALER_OPTION_JITTERED_MOTION_VECTORS=0",
+    "FFX_FSR3UPSCALER_OPTION_INVERTED_DEPTH=1",
+]
+# The _nowave variants are for devices without the subgroup operations the single-pass downsampler prefers. A variant
+# that does not set APPLY_SHARPENING is compiled with it 0.
+variants = [
+    { name = "prepare_inputs", source = "ffx_fsr3upscaler_prepare_inputs_pass.glsl" },
+    { name = "luma_pyramid", source = "ffx_fsr3upscaler_luma_pyramid_pass.glsl" },
+    { name = "luma_pyramid_nowave", source = "ffx_fsr3upscaler_luma_pyramid_pass.glsl", defines = ["FFX_SPD_NO_WAVE_OPERATIONS=1"] },
+    { name = "shading_change_pyramid", source = "ffx_fsr3upscaler_shading_change_pyramid_pass.glsl" },
+    { name = "shading_change_pyramid_nowave", source = "ffx_fsr3upscaler_shading_change_pyramid_pass.glsl", defines = ["FFX_SPD_NO_WAVE_OPERATIONS=1"] },
+    { name = "shading_change", source = "ffx_fsr3upscaler_shading_change_pass.glsl" },
+    { name = "prepare_reactivity", source = "ffx_fsr3upscaler_prepare_reactivity_pass.glsl" },
+    { name = "luma_instability", source = "ffx_fsr3upscaler_luma_instability_pass.glsl" },
+    { name = "accumulate", source = "ffx_fsr3upscaler_accumulate_pass.glsl" },
+    { name = "accumulate_sharpen", source = "ffx_fsr3upscaler_accumulate_pass.glsl", defines = ["FFX_FSR3UPSCALER_OPTION_APPLY_SHARPENING=1"] },
+    { name = "rcas", source = "ffx_fsr3upscaler_rcas_pass.glsl" },
+]
+
+# (claysong) Frame interpolation and the optical flow it runs on, the same arrangement: AMD ships
+# each pass as GLSL over the SDK's own GPU headers, and the renderer records them as SPIR-V headers
+# beside the upscaler's. The options are the same promises about the same inputs -- the depth is
+# reversed and the motion is at the render extent -- because the inputs are the ones the upscaler is
+# already given (gpu/vk/vk_fsr3fi.cpp). The names are interpolation's own, not the upscaler's: its
+# low-resolution motion option is LOW_RES_, where the upscaler's is LOW_RESOLUTION_. A name the SDK
+# does not read is dropped without a word, so tests/test_fsr3_shader_options.py checks each one.
+[fsr3.interpolation]
+passes = "third_party/fidelityfx-sdk/shaders/frameinterpolation"
+options = [
+    "FFX_GPU=1",
+    "FFX_GLSL=1",
+    "FFX_FRAMEINTERPOLATION_OPTION_INVERTED_DEPTH=1",
+    "FFX_FRAMEINTERPOLATION_OPTION_LOW_RES_MOTION_VECTORS=1",
+    "FFX_FRAMEINTERPOLATION_OPTION_JITTERED_MOTION_VECTORS=0",
+]
+# The file is named outright rather than composed: AMD's optical-flow v5 passes end "_pass_v5.glsl" and the
+# interpolation pass itself is just "ffx_frameinterpolation_pass.glsl", so a composed name is wrong for four of the
+# eighteen.
+variants = [
+    { name = "fi_setup", source = "ffx_frameinterpolation_setup_pass.glsl" },
+    { name = "fi_reconstruct_previous_depth", source = "ffx_frameinterpolation_reconstruct_previous_depth_pass.glsl" },
+    { name = "fi_reconstruct_and_dilate", source = "ffx_frameinterpolation_reconstruct_and_dilate_pass.glsl" },
+    { name = "fi_game_motion_vector_field", source = "ffx_frameinterpolation_game_motion_vector_field_pass.glsl" },
+    { name = "fi_optical_flow_vector_field", source = "ffx_frameinterpolation_optical_flow_vector_field_pass.glsl" },
+    { name = "fi_disocclusion_mask", source = "ffx_frameinterpolation_disocclusion_mask_pass.glsl" },
+    { name = "fi_game_vector_field_inpainting_pyramid", source = "ffx_frameinterpolation_compute_game_vector_field_inpainting_pyramid_pass.glsl" },
+    { name = "fi_inpainting_pyramid", source = "ffx_frameinterpolation_compute_inpainting_pyramid_pass.glsl" },
+    { name = "fi_interpolate", source = "ffx_frameinterpolation_pass.glsl" },
+    { name = "fi_inpainting", source = "ffx_frameinterpolation_inpainting_pass.glsl" },
+]
+
+# Optical flow.
+[fsr3.optical_flow]
+passes = "third_party/fidelityfx-sdk/shaders/opticalflow"
+options = [
+    "FFX_GPU=1",
+    "FFX_GLSL=1",
+]
+variants = [
+    { name = "of_prepare_luma", source = "ffx_opticalflow_prepare_luma_pass.glsl" },
+    { name = "of_luminance_pyramid", source = "ffx_opticalflow_compute_luminance_pyramid_pass.glsl" },
+    { name = "of_generate_scd_histogram", source = "ffx_opticalflow_generate_scd_histogram_pass.glsl" },
+    { name = "of_compute_scd_divergence", source = "ffx_opticalflow_compute_scd_divergence_pass.glsl" },
+    { name = "of_compute_optical_flow_v5", source = "ffx_opticalflow_compute_optical_flow_advanced_pass_v5.glsl" },
+    { name = "of_filter_optical_flow_v5", source = "ffx_opticalflow_filter_optical_flow_pass_v5.glsl" },
+    { name = "of_scale_optical_flow_v5", source = "ffx_opticalflow_scale_optical_flow_advanced_pass_v5.glsl" },
+]
+
+# (claysong) Frame interpolation's GPU headers with two changes of ours, made on a copy at compile time: third_party/
+# stays AMD's, byte for byte (scripts/check_third_party.py), and what changes is written here, line by line, each one
+# found exactly as many times as it says or the compile stops. gpu/vk/vk_fsr3fi.cpp fills what the changes read.
+#
+#  1. A made frame anywhere between the two game frames, not only the midpoint. AMD's passes fix t at 0.5: the vector
+#     fields keep half the motion, put each vector at the pixel's place half way, and look half a motion back into the
+#     frame before and half forward into this one. cbFI's padding word (_pad1) carries t instead (0: the frame before, 1:
+#     this one), and the fields keep half the motion as before, scaled where it is used: 2t of it back to the frame before,
+#     2(1 - t) forward to this one, the vector put at the pixel's place 2(1 - t) of it from this frame's, and the blend's
+#     weights t and 1 - t. At t = 0.5 every scale is 1 and the passes are AMD's.
+#  2. The HUD kept where it is (dispatchFlags bit 16, set unless RX_VK_FSR_FG_HUD=0). This game draws its HUD into the
+#     same picture as the scene and has no HUD-less colour, so AMD's passes moved it with the scene behind it: smeared
+#     icons and text, a copy of the HUD trailing the camera. A pixel the same in both frames while the scene there moves
+#     is the HUD (or a flat colour, where the frame's own pixel is right too): it is this frame's pixel. A sample of the
+#     frame before or this one that lands on such a pixel is the HUD, not the scene behind it, which neither frame shows:
+#     where only one of the two samples does, the other is taken.
+#  3. The HUD marked, not guessed (dispatchFlags bit 17, vk_fsr3fi.cpp kHudMask): the guess above misses the HUD's
+#     see-through parts (the minimap, the button prompts' backing), its soft edges and anything of it that animates, and
+#     those still moved with the scene. Where the renderer has it, the colour's alpha says which pixels are
+#     the HUD (0: vk_framegen.cpp hud_source, what the game drew over its picture after the upscale), in this frame and,
+#     through the previous source's copy, the frame before: those pixels are what 2. calls the same in both frames.
+#  4. HUD-less mode's overlay taken whole. AMD lays the presented frame over the made one where it differs from the
+#     HUD-less colour, by a factor that grows with the difference, for a HUD-less colour that is only near the presented
+#     frame's. The renderer's (vk_framegen.cpp hud_source, shaders/fg_hud.comp) is the presented frame's to the bit
+#     wherever nothing was drawn over the picture, so any difference is the HUD or an effect drawn after the upscale (the
+#     fairy's glow): AMD's factor took its faint parts (soft edges, a glow's fall-off) at a fraction, the scene behind them
+#     shown instead, and the made frames had a cut edge around them. Taken whole, they are this frame's.
+# (`count`: how many times `old` is in the header; 1 when not said)
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation_inpainting.h"
+old = '''
+            const FfxFloat32 fStaticFactor = CalculateStaticContentFactor(RawRGBToLinear(fCurrentInterpolationSource), RawRGBToLinear(fPresentColor));
+'''
+new = '''
+            const FfxFloat32 fStaticFactor = 1.0f;   // (claysong) the presented frame's pixel, whole (recipes.toml's patches, 4)
+'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation_callbacks_glsl.h"
+old = '''
+        FfxInt32        _pad1;
+'''
+new = '''
+        FfxFloat32      fInterpolationT;   // (claysong) the made frame's place: 0 the frame before, 1 this one
+'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation_callbacks_glsl.h"
+old = '''
+    FfxFloat32 TanHalfFoV()
+    {
+        return cbFI.fTanHalfFOV;
+    }
+'''
+new = '''
+    FfxFloat32 TanHalfFoV()
+    {
+        return cbFI.fTanHalfFOV;
+    }
+
+    // (claysong) the made frame's place between the frame before (0) and this one (1): AMD's passes fix it at 0.5
+    FfxFloat32 InterpolationT()
+    {
+        return cbFI.fInterpolationT;
+    }
+    // (the vector fields keep half the motion: the frame before is 2t of it away, this one 2(1 - t))
+    FfxFloat32 PrevScale()
+    {
+        return 2.0f * cbFI.fInterpolationT;
+    }
+    FfxFloat32 CurrScale()
+    {
+        return 2.0f * (1.0f - cbFI.fInterpolationT);
+    }
+    // (claysong) the HUD kept where it is (vk_fsr3fi.cpp kKeepStatic)
+    FfxBoolean KeepStaticPixels()
+    {
+        return (cbFI.dispatchFlags & (1u << 16)) != 0u;
+    }
+    // (claysong) the colour's alpha marks the HUD, 0 where it is (vk_fsr3fi.cpp kHudMask)
+    FfxBoolean HudMaskInAlpha()
+    {
+        return (cbFI.dispatchFlags & (1u << 17)) != 0u;
+    }
+'''
+
+# (each frame's HUD mark, the alpha of the two interpolation sources: KeepStaticPixels' known HUD)
+[[fsr3.patches]]
+file = "ffx_frameinterpolation_callbacks_glsl.h"
+old = '''
+        return texelFetch(r_previous_interpolation_source, iPxPos, 0).rgb;
+    }
+'''
+new = '''
+        return texelFetch(r_previous_interpolation_source, iPxPos, 0).rgb;
+    }
+    // (claysong) the frame before's HUD mark: 0 the HUD (HudMaskInAlpha)
+    FfxFloat32 LoadPreviousBackbufferAlpha(FFX_PARAMETER_IN FfxInt32x2 iPxPos)
+    {
+        return texelFetch(r_previous_interpolation_source, iPxPos, 0).a;
+    }
+'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation_callbacks_glsl.h"
+old = '''
+        return texelFetch(r_current_interpolation_source, iPxPos, 0).rgb;
+    }
+'''
+new = '''
+        return texelFetch(r_current_interpolation_source, iPxPos, 0).rgb;
+    }
+    // (claysong) this frame's HUD mark: 0 the HUD (HudMaskInAlpha)
+    FfxFloat32 LoadCurrentBackbufferAlpha(FFX_PARAMETER_IN FfxInt32x2 iPxPos)
+    {
+        return texelFetch(r_current_interpolation_source, iPxPos, 0).a;
+    }
+'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation_game_motion_vector_field.h"
+old = '''
+    const FfxFloat32x2 fInterpolatedLocationUv = fUvInScreenSpace + fMotionVectorHalf;
+'''
+new = '''
+    const FfxFloat32x2 fInterpolatedLocationUv = fUvInScreenSpace + fMotionVectorHalf * CurrScale();
+'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation_game_motion_vector_field.h"
+old = '''
+        const FfxFloat32 fBreakDist = ffxMin(length(fMotionVectorHalf), length(FfxFloat32x2(0.5f, 0.5f)));
+'''
+new = '''
+        const FfxFloat32 fBreakDist = ffxMin(length(fMotionVectorHalf * CurrScale()), length(FfxFloat32x2(0.5f, 0.5f)));
+'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation_optical_flow_vector_field.h"
+old = '''
+GetBilinearSamplingData(fUv + fMotionVectorHalf, GetOpticalFlowSize2());
+'''
+new = '''
+GetBilinearSamplingData(fUv + fMotionVectorHalf * CurrScale(), GetOpticalFlowSize2());
+'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation_reconstruct_previous_depth.h"
+old = '''
+    ReconstructPrevDepth(iPxPos, 1, fDilatedDepth, fMotionVector * 0.5f, RenderSize());
+'''
+new = '''
+    ReconstructPrevDepth(iPxPos, 1, fDilatedDepth, fMotionVector * 0.5f * CurrScale(), RenderSize());
+'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation_disocclusion_mask.h"
+old = '''
+ComputeDepthClip(0, fDepthUv + gameMv.fMotionVector, fDilatedDepth);
+'''
+new = '''
+ComputeDepthClip(0, fDepthUv + gameMv.fMotionVector * PrevScale(), fDilatedDepth);
+'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation_disocclusion_mask.h"
+old = '''
+ComputeDepthClip(1, fDepthUv - gameMv.fMotionVector, fDilatedDepth);
+'''
+new = '''
+ComputeDepthClip(1, fDepthUv - gameMv.fMotionVector * CurrScale(), fDilatedDepth);
+'''
+
+# (LoadInpaintedGameFieldMv's and SampleOpticalFlowMotionVectorField's: whether each end is inside the frame)
+[[fsr3.patches]]
+file = "ffx_frameinterpolation_common.h"
+count = 2
+old = '''
+    vfElement.bNegOutside = !IsUvInside(fUv - vfElement.fMotionVector);
+'''
+new = '''
+    vfElement.bNegOutside = !IsUvInside(fUv - vfElement.fMotionVector * CurrScale());
+'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation_common.h"
+count = 2
+old = '''
+    vfElement.bPosOutside = !IsUvInside(fUv + vfElement.fMotionVector);
+'''
+new = '''
+    vfElement.bPosOutside = !IsUvInside(fUv + vfElement.fMotionVector * PrevScale());
+'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation.h"
+old = '''
++gameMv.fMotionVector * fUvLetterBoxScale, DisplaySize());'''
+new = '''
++gameMv.fMotionVector * PrevScale() * fUvLetterBoxScale, DisplaySize());'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation.h"
+old = '''
+-gameMv.fMotionVector * fUvLetterBoxScale, DisplaySize());'''
+new = '''
+-gameMv.fMotionVector * CurrScale() * fUvLetterBoxScale, DisplaySize());'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation.h"
+old = '''
++ofMv.fMotionVector * fUvLetterBoxScale, DisplaySize());'''
+new = '''
++ofMv.fMotionVector * PrevScale() * fUvLetterBoxScale, DisplaySize());'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation.h"
+old = '''
+-ofMv.fMotionVector * fUvLetterBoxScale, DisplaySize());'''
+new = '''
+-ofMv.fMotionVector * CurrScale() * fUvLetterBoxScale, DisplaySize());'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation.h"
+old = '''
+        FfxFloat32 t = 0.5f;
+        t += 0.5f * (1 - (fDisocclusionFactor.x));
+        t -= 0.5f * (1 - (fDisocclusionFactor.y));
+'''
+new = '''
+        FfxFloat32 t = InterpolationT();
+        t += (1.0f - InterpolationT()) * (1 - (fDisocclusionFactor.x));
+        t -= InterpolationT() * (1 - (fDisocclusionFactor.y));
+'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation.h"
+old = '''
+        fInterpolatedColor = ffxLerp(fPrevColorGame.fRaw, fCurrColorGame.fRaw, ffxSaturate(t));
+'''
+new = '''
+        fInterpolatedColor = ffxLerp(fPrevColorGame.fRaw, fCurrColorGame.fRaw, ffxSaturate(t));
+        ClaysongStaticSamples(fUvInScreenSpace, gameMv.fMotionVector * fUvLetterBoxScale, t, fPrevColorGame.fRaw,
+                              fCurrColorGame.fRaw, fInterpolatedColor);
+'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation.h"
+old = '''
+        FfxFloat32 ofT = 0.5f;
+'''
+new = '''
+        FfxFloat32 ofT = InterpolationT();
+'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation.h"
+old = '''
+            ofT = 0.5f;
+'''
+new = '''
+            ofT = InterpolationT();
+'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation.h"
+old = '''
+        const FfxFloat32x3 ofColor = ffxLerp(fPrevColorOF.fRaw, fCurrColorOF.fRaw, ofT);
+'''
+new = '''
+        FfxFloat32x3 ofColor = ffxLerp(fPrevColorOF.fRaw, fCurrColorOF.fRaw, ofT);
+        ClaysongStaticSamples(fUvInScreenSpace, ofMv.fMotionVector * fUvLetterBoxScale, ofT, fPrevColorOF.fRaw,
+                              fCurrColorOF.fRaw, ofColor);
+'''
+
+[[fsr3.patches]]
+file = "ffx_frameinterpolation.h"
+old = '''
+        fInterpolatedColor = ffxLerp(ofColor, fInterpolatedColor, ffxSaturate(fGameMvBias));
+    }
+}
+'''
+new = '''
+        fInterpolatedColor = ffxLerp(ofColor, fInterpolatedColor, ffxSaturate(fGameMvBias));
+    }
+    ClaysongStaticPixel(FfxInt32x2(iPxPos), max(gameMv.fVelocity, ofMv.fVelocity), fInterpolatedColor,
+                        fInPaintingWeight);
+}
+'''
+
+# (the two helpers, ahead of computeInterpolatedColor, which calls them)
+[[fsr3.patches]]
+file = "ffx_frameinterpolation.h"
+old = '''
+void updateInPaintingWeight(inout FfxFloat32 fInPaintingWeight, FfxFloat32 fFactor)
+'''
+new = '''
+// (claysong) The HUD kept where it is: a pixel the same in both frames (to within half an 8-bit step), inside the
+// frame. KeepStaticPixels says whether to look at all
+FfxBoolean ClaysongSame(FfxInt32x2 iPx)
+{
+    if (!IsInRect(iPx, InterpolationRectBase(), InterpolationRectSize())) return false;
+    const FfxFloat32x3 fDiff = abs(LoadPreviousBackbuffer(iPx) - LoadCurrentBackbuffer(iPx));
+    return max(fDiff.r, max(fDiff.g, fDiff.b)) <= (0.5f / 255.0f);
+}
+
+// A pixel of the frame before (bCurrent false) or of this one that is the HUD: marked in that frame's alpha where the
+// renderer knows it (HudMaskInAlpha), else one the same in both frames (ClaysongSame)
+FfxBoolean ClaysongHud(FfxInt32x2 iPx, FfxBoolean bCurrent)
+{
+    if (!HudMaskInAlpha()) return ClaysongSame(iPx);
+    if (!IsInRect(iPx, InterpolationRectBase(), InterpolationRectSize())) return false;
+    return (bCurrent ? LoadCurrentBackbufferAlpha(iPx) : LoadPreviousBackbufferAlpha(iPx)) < 0.5f;
+}
+
+// A blend of the two frames' samples (0 < t < 1: both ends seen) where one sample lands on a pixel the same in both
+// frames and the other does not: that one is the HUD, the scene behind it in neither frame, so the other is taken.
+// fMv: the vector the samples were taken with, in UV (half the motion, as the fields keep it)
+void ClaysongStaticSamples(FfxFloat32x2 fUv, FfxFloat32x2 fMv, FfxFloat32 t, FfxFloat32x3 fPrev, FfxFloat32x3 fCurr,
+                           inout FfxFloat32x3 fColor)
+{
+    if (!KeepStaticPixels() || t <= 0.0f || t >= 1.0f || length(fMv * DisplaySize()) < 0.5f) return;
+    const FfxBoolean bPrev = ClaysongHud(FfxInt32x2((fUv + fMv * PrevScale()) * DisplaySize()), false);
+    const FfxBoolean bCurr = ClaysongHud(FfxInt32x2((fUv - fMv * CurrScale()) * DisplaySize()), true);
+    if (bPrev && !bCurr) fColor = fCurr;
+    else if (bCurr && !bPrev) fColor = fPrev;
+}
+
+// The made pixel itself: this frame's HUD where it is marked; else the same in both frames while the scene there moves
+// (fVelocity: the larger of the two fields' vectors, in UV) is the HUD, or a flat colour where this frame's pixel is
+// right too: this frame's pixel
+void ClaysongStaticPixel(FfxInt32x2 iPx, FfxFloat32 fVelocity, inout FfxFloat32x3 fColor, inout FfxFloat32 fInPaintingWeight)
+{
+    if (!KeepStaticPixels()) return;
+    if (HudMaskInAlpha() ? !ClaysongHud(iPx, true)
+                         : fVelocity * length(FfxFloat32x2(DisplaySize())) < 0.5f || !ClaysongSame(iPx)) return;
+    fColor = LoadCurrentBackbuffer(iPx);
+    fInPaintingWeight = 0.0f;
+}
+
+void updateInPaintingWeight(inout FfxFloat32 fInPaintingWeight, FfxFloat32 fFactor)
+'''

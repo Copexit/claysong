@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="logs_title">Log</string>
+    <string name="logs_row_detail">Il log di ogni sessione di gioco, da condividere o eliminare</string>
+    <string name="logs_note">Qui viene conservato il log di ogni sessione di gioco (i 40 più recenti e quello attuale). Un log può essere condiviso per segnalare un problema. I log vengono condivisi così come sono.</string>
+    <string name="logs_export_all">Esporta tutti i log</string>
+    <string name="logs_export_progress">Compressione %1$d di %2$d</string>
+    <string name="logs_empty">Ancora nessuna sessione di gioco.</string>
+    <string name="logs_latest">Più recente</string>
+    <string name="logs_end_crash">Terminata in modo imprevisto</string>
+    <string name="logs_end_device_lost">Dispositivo GPU perso</string>
+    <string name="logs_end_low_memory">Chiusa per memoria insufficiente</string>
+    <string name="logs_share">Condividi</string>
+    <string name="logs_delete">Elimina</string>
+    <string name="logs_delete_confirm">Eliminare il log del %1$s?</string>
+    <string name="logs_failed">Impossibile condividere il log: %1$s</string>
+</resources>

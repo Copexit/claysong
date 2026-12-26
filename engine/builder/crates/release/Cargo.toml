@@ -1,0 +1,21 @@
+[package]
+name = "release"
+description = "Claysong's releases as a player's builder installs them: the forge's list, the signed SHA256SUMS, the manifest, deltas and chains of them (the Claysong Launcher's ClaysongBuildRelease, Releases and ZstdPatcher, ported)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+# (trust::tests' keys and signatures for other crates' tests)
+testkit = []
+
+[dependencies]
+build-core.workspace = true
+p256.workspace = true
+ruzstd.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

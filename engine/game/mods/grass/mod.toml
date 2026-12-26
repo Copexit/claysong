@@ -1,0 +1,20 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/grass"
+name = "Grass"
+version = "1.0.0"
+description = "How far the short grass blades reach."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = ["gfx.constants"]
+system = { enabled = "always" }
+
+[[settings]]
+id = "grass_distance"
+type = "choice"
+options = ["Game's", "2x", "3x", "4x", "Phone (0.7x)", "None (0x)"]
+label = "Grass distance"
+help = "How far away short grass blades reach, such as Forest Village's tufts and the moss on its stones. The game stops them at about 20 m. Higher extends their reach for some GPU time and applies at once. None draws no short grass."
+store = "options"
+presetExempt = true
+place = { tab = "graphics", section = "detail", after = "anisotropic_filtering" }

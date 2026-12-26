@@ -1,0 +1,96 @@
+# gfx.world: the world layer (spec 10.1), what a mod draws inside the 3D scene: lines, boxes, circles on the ground,
+# billboards and the mod's glTF models, each a WorldShape (types.toml) the mod moves, restyles or releases. The game side's half is api::services::gfx
+# (the shapes, their checks and caps, one list a frame through longshot-game::world's game_world_draws), the renderer's
+# gpu/vk/vk_world_layer.cpp (drawn after the gameplay upscale, tested against the scene's depth, under the HUD);
+# docs/modding/world.md is the guide, docs/dev/reference/architecture.md#the-world-layer the renderer's rules.
+
+[namespace]
+name = "gfx.world"
+since = "0.1"
+doc = """The world layer: simple shapes and the mod's own glTF models the renderer draws inside the 3D scene, hidden (or \
+dimmed) where the scene is in front of them, under the game's HUD. Each shape is a handle the mod moves, restyles or releases; nothing is sent again \
+unless it changes, and a shape that follows an actor is moved by the game each frame with no script running. They are \
+drawn as overlay objects in their own colours, not lit by the game. Limits: 2,000 shapes a mod, 16,384 primitives \
+(a line is 1, a box 12, a circle 48, a billboard 1, a text 1 a byte and 1 for its background, a model 1), and 200,000 \
+triangles of models."""
+
+[[function]]
+name = "line"
+since = "0.1"
+permission = "gfx.world"
+contexts = ["mod"]
+doc = """A line from `from` to `to`, `style.width` pixels wide whatever its distance (2 when left out; at 1080 lines, \
+scaled with the picture)."""
+params = [
+  { name = "from", type = "Vec3", doc = "One end, in metres." },
+  { name = "to", type = "Vec3", doc = "The other end, in metres." },
+  { name = "style", type = "WorldStyle", optional = true, doc = "Its colour, width, occlusion and distance; left out, the defaults." },
+]
+returns = { type = "WorldShape", doc = "The line, drawn from the next frame until it is released or the mod stops." }
+throws = ["LimitError"]
+
+[[function]]
+name = "box"
+since = "0.1"
+permission = "gfx.world"
+contexts = ["mod"]
+doc = """The outline of a box along the world's axes, its corners at `min` and `max` (each of `min`'s coordinates not more \
+than `max`'s): 12 lines, as `line` draws them. A hitbox, a trigger's volume, a room's bounds."""
+params = [
+  { name = "min", type = "Vec3", doc = "Its lowest corner, in metres." },
+  { name = "max", type = "Vec3", doc = "Its highest corner, in metres." },
+  { name = "style", type = "WorldStyle", optional = true, doc = "Its colour, width, occlusion and distance; left out, the defaults." },
+]
+returns = { type = "WorldShape", doc = "The box, drawn from the next frame until it is released or the mod stops." }
+throws = ["LimitError"]
+
+[[function]]
+name = "circle"
+since = "0.1"
+permission = "gfx.world"
+contexts = ["mod"]
+doc = """A circle lying flat (across the world's x and z axes) around `center`, of `radius` metres: a ring on the ground, \
+a range. Drawn as 48 lines, as `line` draws them."""
+params = [
+  { name = "center", type = "Vec3", doc = "Its centre, in metres." },
+  { name = "radius", type = "Metres", doc = "From more than 0 to 1,000." },
+  { name = "style", type = "WorldStyle", optional = true, doc = "Its colour, width, occlusion and distance; left out, the defaults." },
+]
+returns = { type = "WorldShape", doc = "The circle, drawn from the next frame until it is released or the mod stops." }
+throws = ["LimitError"]
+
+[[function]]
+name = "billboard"
+since = "0.1"
+permission = "gfx.world"
+contexts = ["mod"]
+doc = """A flat picture standing at `at` and always facing the camera: one of the mod's PNG images (`options.image`), a \
+line of text (`options.text`), or, with neither, a square of its colour (a marker). It stands on its point (the middle \
+of its bottom edge), `options.size` metres high (0.5 when left out), so it is smaller the farther it is; or \
+`options.pixels` high on the screen whatever its distance. An image is read and decoded off the game's thread: it is \
+drawn once it is ready. A billboard has an image or a text, not both (make two)."""
+params = [
+  { name = "at", type = "Vec3", doc = "Where it stands, in metres." },
+  { name = "options", type = "BillboardOptions", optional = true, doc = "What it shows and how large; left out, a white square half a metre high." },
+]
+returns = { type = "WorldShape", doc = "The billboard, drawn from the next frame until it is released or the mod stops." }
+throws = ["LimitError"]
+
+[[function]]
+name = "model"
+since = "0.1"
+permission = "gfx.world"
+contexts = ["mod"]
+doc = """A model the mod loaded (`gfx.model`) drawn in the scene with its origin at `at`, turned by `options`' yaw, pitch \
+and roll and sized by `options.scale`, in its base colours (each material's colour and texture, times `options.color`). \
+It is lit by one light from above, not by the game's lights and shadows: it looks like an overlay object, not a game \
+actor. Opaque parts hide each other as solid objects do; blended ones are drawn after them. `follow(actor)` makes it \
+move and turn with an actor (a hat on Hero). Each counts as one shape, and its triangles against the 200,000 a mod's \
+models may draw at once."""
+params = [
+  { name = "model", type = "Model", doc = "The model, from `gfx.model`." },
+  { name = "at", type = "Vec3", doc = "Where its origin stands, in metres." },
+  { name = "options", type = "ModelOptions", optional = true, doc = "Which way it faces, how large, its tint, occlusion and distance; left out, as it was made, white, hidden behind the scene, 60 metres." },
+]
+returns = { type = "WorldShape", doc = "The model's shape, drawn from the next frame until it is released or the mod stops." }
+throws = ["LimitError"]

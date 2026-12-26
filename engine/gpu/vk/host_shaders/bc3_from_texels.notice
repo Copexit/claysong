@@ -1,0 +1,15 @@
+// NOT a Console file, and nothing in it comes from the game. Claysong's own BC3 encoder for the ASTC texels the decoder built
+// with ASTC_TO_TEXELS stores in a buffer (vk_texture.cpp, the texel route: RX_VK_ASTC_BC_TEXELS). Compiled to
+// bc3_from_texels_comp_spv.h by builder/crates/gen-shaders.
+//
+// An invocation encodes one 4x4 block of a level (width x height texels a layer, packed R | G << 8 | B << 16 | A << 24 words from
+// in_offset, layer after layer: the dispatch's z), its texels past the level's last column or row repeating that column or row,
+// into 16 bytes at out_offset + (layer * rows + by) * columns + bx: the layout the copy into the image reads.
+//   Alpha: the eight-value ramp between the block's smallest and largest alpha, or, when the block holds 0 or 255, the six-value
+//   one between its other alphas (0 and 255 exact) where that errs less; each texel the nearest value.
+//   Colour (the four-colour BC1 block BC3 always decodes): one colour: that colour rounded to 5-6-5 as both endpoints. Otherwise
+//   the endpoints at the ends of the colours' spread along their principal axis (two power iterations on the covariance, from
+//   the bounding box's diagonal), rounded to 5-6-5; each texel the step of the four nearest its projection on their line. (A
+//   least-squares refit gained 0.4-1 dB more on the fixture's blocks for half again the encoder's time: left out.)
+// Register discipline: the sixteen texels stay packed, one word each, and are unpacked where a loop reads them; no palette or
+// per-texel float array is held across the passes.

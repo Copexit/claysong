@@ -1,0 +1,26 @@
+# What this game can do that a launcher may ask of it, one name a line: the builder keeps them in the game folder's build
+# record, claysong_build.json's `features` (builder/crates/build-driver/src/folder.rs, features), and `longshot-builder
+# info` says them as `capabilities.game`, so a launcher knows them without running the game. A name is never reused for something else; a line is removed only when
+# the game no longer does it.
+#
+# profile: LONGSHOT_PROFILE=<folder> plays that profile: its saves/, settings.ini and profile.json's start_slot
+# (host/claysong_profile.h, docs/dev/reference/profiles.md).
+profile
+
+# launcher_startup: progress and window handoff for launcher-managed Play and Reload.
+launcher_startup
+
+# Packaged assets, configuration and diagnostics have distinct directories.
+organized_build
+
+# Play resolves installation settings and a launcher profile ID beside the builder.
+managed_profile_id
+
+# game_language: the player's choice of language is the settings' game_language=<code> (the profile's settings.ini), read over
+# language.txt, which neither the game nor a build writes now (host/nn_applet.c). The builder takes a folder without it for one
+# whose menu kept the choice in language.txt (build-driver folder.rs, menu_language).
+game_language
+
+# settings_folder: a profile's settings are in its settings/ folder, settings.toml (build_core::settings_folder), or
+# settings/settings.ini until the game has read that into it; a launcher writes there, not the profile's settings.ini.
+settings_folder

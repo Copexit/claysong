@@ -1,0 +1,31 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/fov"
+name = "Field of view"
+version = "2.0.0"
+description = "The gameplay camera's vertical angle as a percentage of the game's own; cutscenes keep theirs."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["camera.write"]
+system = { enabled = "always" }
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "field_of_view"
+type = "slider"
+label = "Field of view"
+help = "How much of the world you see: 100% is the original view. Higher is wider, lower is closer. Changes apply at once during gameplay. Cutscenes keep their own view."
+min = 50
+max = 150
+step = 5
+default = 100
+unit = "%"
+place = { tab = "gameplay", order = 310, before = "bug_report" }
+store = "options"
+legacyId = 51
+presetExempt = true
+defaultText = "100% (original)"

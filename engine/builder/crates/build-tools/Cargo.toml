@@ -1,0 +1,35 @@
+[package]
+name = "build-tools"
+description = "What builds Claysong and its builder: tools.lock read and its tools installed, a commit's source unpacked, and the commit's longshot-builder compiled. Used by longshot-builder, the Claysong Launcher (which holds a copy of this folder) and developers"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+# (versions of its own, none of the workspace's: the launcher's copy is in another workspace)
+[dependencies]
+sha2 = { version = "0.10", optional = true }
+flate2 = { version = "1", optional = true }
+lzma-rs = { version = "0.3", optional = true }
+ruzstd = { version = "=0.9.1", optional = true }
+# (its inflate is flate2's as above: its own `deflate` would change every flate2 user's engine)
+zip = { version = "9.1", optional = true, default-features = false, features = ["deflate-flate2"] }
+
+[features]
+default = ["pack"]
+# (without it: the path rules and tools.lock's reader alone, what build-core and the game need)
+install = ["dep:sha2", "dep:flate2", "dep:lzma-rs", "dep:ruzstd", "dep:zip"]
+
+# (who makes our archives: this program, longshot-packager)
+pack = ["install"]
+
+[[bin]]
+name = "build-tools"
+required-features = ["pack"]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

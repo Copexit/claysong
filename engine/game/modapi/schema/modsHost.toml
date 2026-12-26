@@ -1,0 +1,240 @@
+# The module "claysong/mods-host": the Mods tab's data and edits, for the system mod that draws the tab (game/mods/mods-tab,
+# TypeScript). Game side: api::services::mods_host over the loader's tab (api::loader::tab, the host part
+# services::host::ModsTabHost that longshot-game gives); the fake game: modtool testing_game::menu. System only: its permission,
+# mods.host, is refused for a player's mod. Data only: the mod draws everything. (The modtool's Get mods adds search,
+# details, installed, install, update, remove, requestTrust, the progress and done events and media: images to this module
+# later: those names are kept for it.)
+
+[namespace]
+name = "modsHost"
+module = "claysong/mods-host"
+since = "0.1"
+doc = """The Mods tab's data and edits: the list of mods with each one's page (its switch, state, settings, \
+permissions, code's warning, About), the list's own lines (the reload of the map, the restart to apply), the lines \
+across mods (keybinds, commands, HUD roots), the cheats folders bring and the permission prompt waiting (`tab`), and \
+the player's changes, each made by the loader at the next acquire phase. For Claysong's own Mods tab (the system mod \
+`system/mods-tab`), which draws all of it with `claysong/ui`. Needs `mods.host`, which only Claysong's own system mods \
+may hold; its events reach only those. Each asynchronous call's Promise carries its `call` number and settles at the \
+next acquire phase; an edit while `state().channel` is false rejects with ModsHostError `read_only`."""
+ts_types = """
+/** A mod's status, as its page shows it. */
+export type ModsHostStatus = "off" | "starting" | "running" | "waiting" | "stopped" | "failed" | "notLoaded" | "cannot"
+  | "files";
+/** A setting of a mod's page: its declaration as mod.toml has it, and its value now. */
+export interface ModsHostSetting {
+  readonly id: string;
+  readonly label: string;
+  readonly help: string | null;
+  /** `toggle`, `choice`, `slider`, `number`, `text`, `color`, `keybind`, `button`. */
+  readonly type: string;
+  readonly options: readonly string[];
+  readonly min: number | null;
+  readonly max: number | null;
+  readonly step: number | null;
+  readonly unit: string | null;
+  readonly maxLength: number | null;
+  readonly secret: boolean;
+  readonly value: Value;
+  readonly isDefault: boolean;
+  /** The player may change it now. */
+  readonly editable: boolean;
+}
+/** A permission of a mod's page. */
+export interface ModsHostPermission {
+  readonly name: string;
+  readonly told: string;
+  /** `low`, `medium`, `high` or `unsafe`. */
+  readonly risk: string;
+  /** What it names, to show under it: `settings.read`'s other mods' settings (`"<mod>:<id>"`); empty for the others. */
+  readonly names: readonly string[];
+  readonly optional: boolean;
+  readonly granted: boolean;
+  /** The player may switch it. */
+  readonly switchable: boolean;
+}
+/** A manifest mod's page. */
+export interface ModsHostPage {
+  readonly id: string;
+  readonly name: string;
+  readonly version: string;
+  readonly author: string;
+  readonly state: string;
+  readonly status: ModsHostStatus;
+  readonly live: boolean;
+  readonly canRestart: boolean;
+  readonly settings: readonly ModsHostSetting[];
+  /** Its Open debug page key, when it asks for ui.settings (a keybind setting; its id `$debugKey`). */
+  readonly debugKey: ModsHostSetting | null;
+  readonly permissions: readonly ModsHostPermission[];
+  /** What its last stop undid (`""` none). */
+  readonly changes: string;
+  /** Its screen effects as the renderer runs them, each with the player's switch (`edit("effect", ...)`). */
+  readonly effects: readonly { readonly index: number; readonly point: "beforeUpscale" | "afterUpscale" | "beforeHud";
+    readonly on: boolean; readonly playerOn: boolean; readonly state: "waiting" | "running" | "stopped" | "unsupported";
+    readonly gpuMs: number; readonly why: string }[];
+}
+/** One mod of the list. */
+export interface ModsHostMod {
+  readonly id: string;
+  readonly detail: string;
+  readonly note: string;
+  /** Its note begins with the list's own (profile.json is not a list, or the last change is not saved). */
+  readonly listNoted: boolean;
+  /** Its folder's name under the mods folder (`""` for a mod built into the game). */
+  readonly folder: string;
+  readonly enabled: boolean;
+  readonly live: boolean;
+  readonly system: boolean;
+  readonly required: boolean;
+  /** Its code waits for the player's acceptance of `warning`. */
+  readonly asks: boolean;
+  readonly warning: string;
+  /** Its warning says where to accept it instead (the confined game cannot keep a yes): no Accept. */
+  readonly acceptElsewhere: boolean;
+  readonly build: boolean;
+  readonly dependents: readonly string[];
+  readonly modules: string;
+  readonly cheatsFolder: string;
+  readonly page: ModsHostPage | null;
+}
+/** One cheat a folder brings: a heading, a data cheat (switched), a master code or one not supported. */
+export interface ModsHostCheat {
+  readonly index: number;
+  readonly name: string;
+  readonly folder: string;
+  readonly note: string;
+  readonly kind: "heading" | "data" | "master" | "unsupported";
+  readonly on: boolean;
+}
+/** One argument of a command. */
+export interface ModsHostArg {
+  readonly name: string;
+  readonly label: string;
+  /** `toggle`, `choice`, `number` or `text`. */
+  readonly kind: string;
+  readonly options: readonly string[];
+  readonly min: number | null;
+  readonly max: number | null;
+  readonly step: number | null;
+  readonly default: Value;
+}
+/** The permission prompt waiting. */
+export interface ModsHostPrompt {
+  readonly serial: number;
+  /** `enable`, `start`, `update` or `request`. */
+  readonly kind: string;
+  readonly modId: string;
+  readonly modName: string;
+  readonly version: string;
+  readonly asked: readonly { readonly name: string; readonly told: string; readonly risk: string;
+    readonly names: readonly string[] }[];
+}
+/** The Mods tab, whole. */
+export interface ModsHostTab {
+  readonly mods: readonly ModsHostMod[];
+  /** Not 0 while the order or the switches differ from the start's. */
+  readonly changed: number;
+  /** The mods whose code waits for a build. */
+  readonly rebuild: readonly string[];
+  readonly listBad: boolean;
+  readonly unsaved: boolean;
+  /** The game holds a channel to Claysong Builder. */
+  readonly builder: boolean;
+  /** 0 none, 1 set for the game (HOS_NO_MODS), 2 the builder's for this start. */
+  readonly safeStart: number;
+  /** The sandbox off or partial, in words ("": the game is confined whole), for the list's first line. */
+  readonly sandbox: string;
+  readonly reload: { readonly paths: number; readonly busy: boolean; readonly why: string };
+  readonly keybinds: readonly { readonly modId: string; readonly action: string; readonly label: string;
+    readonly key: string | null; readonly pad: string | null; readonly setting: boolean; readonly clashes: readonly number[] }[];
+  readonly commands: readonly { readonly modId: string; readonly id: string; readonly label: string; readonly help: string;
+    readonly args: readonly ModsHostArg[] }[];
+  readonly hud: readonly { readonly modId: string; readonly key: string; readonly label: string;
+    /** `own`, a region's name, or `hidden`. */
+    readonly place: string }[];
+  /** The HUD page's places, in order: `own`, the regions, `hidden`. */
+  readonly hudPlaces: readonly string[];
+  readonly cheats: readonly ModsHostCheat[];
+  readonly prompt: ModsHostPrompt | null;
+}
+"""
+
+[[function]]
+name = "state"
+since = "0.1"
+permission = "mods.host"
+contexts = ["mod"]
+doc = """Whether the tab can be changed now (`channel`; false: read-only, and `why` is the sentence to show, such as \
+`Started without mods (safe start)`), and the calls it takes now (`ops`, by their names)."""
+returns = { type = "value", doc = "`{ channel, why, ops }`." }
+ts = "state(): { channel: boolean; why: string | null; ops: string[] }"
+
+[[function]]
+name = "tab"
+since = "0.1"
+permission = "mods.host"
+contexts = ["mod"]
+doc = """The Mods tab's data now: every mod with its page, the list's own lines, the lines across mods, the cheats and \
+the permission prompt. Built again by the loader while it is read (the tab is open); `stateChanged` says when it moved."""
+returns = { type = "value", doc = "The tab (`ModsHostTab`)." }
+ts = "tab(): ModsHostTab"
+
+[[function]]
+name = "setMods"
+since = "0.1"
+permission = "mods.host"
+contexts = ["mod"]
+doc = """Switches mods on or off, in order, as the list's switches do. A mod the player cannot switch off (required) \
+is ModsHostError `refused`, one not in the list `unknown_mod`; nothing is changed then."""
+params = [{ name = "mods", type = "value", doc = "`[{ id, on }]`, at most 256." }]
+returns = { type = "bool", async = true, doc = "True once queued for the loader." }
+ts = "setMods(mods: readonly { readonly id: string; readonly on: boolean }[]): Promise<boolean> & { readonly call: number }"
+
+[[function]]
+name = "edit"
+since = "0.1"
+permission = "mods.host"
+contexts = ["mod"]
+doc = """One of the tab's other edits, by `op`: `move` (`{ id, up }`), `accept` (`{ id }`: its code's warning accepted), \
+`restart` (`{ id }`: Start again), `setting` (`{ id, key, value }`: null its default; the debug page's key is \
+`$debugKey`), `permission` (`{ id, name, on }`), `command` (`{ id, command, args }`: args an object, null each its \
+default; anything else is refused), `hud` (`{ id, key, place }`: `own`, a region's name or `hidden`), `answer` (`{ serial, allow }`: the \
+permission prompt), `cheat` (`{ index, on }`), `effect` (`{ id, index, on }`: a screen effect's player switch, the \
+renderer's), `debug` (`{ id }`: the menu closes and the mod's debug page opens in play), `reloadMap` (`{}`). An op it does not know, or an argument that is not \
+one of its, is ModsHostError `bad_edit`."""
+params = [
+  { name = "op", type = "string", doc = "The edit." },
+  { name = "args", type = "value", doc = "Its arguments." },
+]
+returns = { type = "bool", async = true, doc = "True once queued for the loader." }
+ts = "edit(op: string, args: Value): Promise<boolean> & { readonly call: number }"
+
+[[function]]
+name = "restartToApply"
+since = "0.1"
+permission = "mods.host"
+contexts = ["mod"]
+doc = """The list's Restart now: everything saved, the game started again now (through Claysong Builder, which builds \
+first, when code waits for a build and the game holds a channel to it). Always posted, whatever the tab says."""
+returns = { type = "bool", async = true, doc = "True once asked." }
+ts = "restartToApply(): Promise<boolean> & { readonly call: number }"
+
+[[event]]
+name = "profileChanged"
+since = "0.1"
+permission = "mods.host"
+phase = "acquire"
+order = 27
+payload = "ModsHostProfileChanged"
+doc = """The mods' order or switches changed from the start's, or back (`tab().changed`), or the mods whose code waits \
+for a build changed (`codeChanged`). Delivered at the acquire phase, only to mods holding `mods.host`."""
+
+[[event]]
+name = "stateChanged"
+since = "0.1"
+permission = "mods.host"
+phase = "acquire"
+order = 28
+payload = "ModsHostStateChanged"
+doc = """The tab's data moved on (read `tab()` again) or its channel opened or closed. Delivered at the acquire phase, \
+only to mods holding `mods.host`."""

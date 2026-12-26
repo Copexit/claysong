@@ -1,0 +1,34 @@
+[package]
+name = "content"
+description = "What mods add to the game's files: the RomFS layers, the text layer and MSBT, content packs, archives, patches"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+host-sys.workspace = true
+# (a package's manifest at its root: mod.toml or mod.json)
+mod-manifest.workspace = true
+# (its packages: the archive reader, a crate of its own the builder shares)
+mod-archive.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# (the strict JSON reader of every file a mod brings)
+strict-json.workspace = true
+thiserror.workspace = true
+# (inflate for the mods' zip packages and their PNG images: miniz's own Rust port, the library the C used through
+# third_party/miniz; pure Rust)
+miniz_oxide.workspace = true
+sha2.workspace = true
+
+[features]
+# (the model files laid out by hand that its tests read, for other crates' tests: modtool's mod skeleton)
+testkit = []
+
+[dev-dependencies]
+host-sys = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,769 @@
+{
+  "schema_version": 1,
+  "wcag_thresholds": {
+    "text_aa": 4.5,
+    "ui_component_aa": 3.0
+  },
+  "palettes": {
+    "terracotta": {
+      "name": "Claysong Terracotta",
+      "description": "Signature warm kiln-fired clay, sunlit ochre, and deep twilight espresso.",
+      "time_of_day": "signature",
+      "cvd_safe_note": "High-luminance ochre and terracotta separated from deep twilight slate.",
+      "modes": {
+        "light": {
+          "colors": {
+            "background": "#FAF4EC",
+            "surface": "#FFFDF9",
+            "surface_variant": "#F1E4D3",
+            "on_background": "#261B16",
+            "on_surface": "#261B16",
+            "on_surface_variant": "#523F35",
+            "primary": "#9E4323",
+            "on_primary": "#FFFFFF",
+            "secondary": "#2B5B6C",
+            "on_secondary": "#FFFFFF",
+            "accent": "#8F5A0A",
+            "on_accent": "#FFFFFF",
+            "error": "#A62626",
+            "on_error": "#FFFFFF",
+            "outline": "#7E695C"
+          },
+          "wcag_aa": {
+            "on_background_on_background": {
+              "ratio": 15.36,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_on_surface": {
+              "ratio": 16.53,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_variant_on_surface_variant": {
+              "ratio": 7.91,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_variant_on_surface": {
+              "ratio": 9.74,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_primary_on_primary": {
+              "ratio": 6.4,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_secondary_on_secondary": {
+              "ratio": 7.46,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_accent_on_accent": {
+              "ratio": 5.78,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_error_on_error": {
+              "ratio": 7.18,
+              "min": 4.5,
+              "pass": true
+            },
+            "primary_on_surface": {
+              "ratio": 6.3,
+              "min": 3.0,
+              "pass": true
+            },
+            "primary_on_background": {
+              "ratio": 5.86,
+              "min": 3.0,
+              "pass": true
+            },
+            "secondary_on_surface": {
+              "ratio": 7.34,
+              "min": 3.0,
+              "pass": true
+            },
+            "accent_on_surface": {
+              "ratio": 5.69,
+              "min": 3.0,
+              "pass": true
+            },
+            "error_on_surface": {
+              "ratio": 7.06,
+              "min": 3.0,
+              "pass": true
+            },
+            "outline_on_surface": {
+              "ratio": 5.09,
+              "min": 3.0,
+              "pass": true
+            }
+          }
+        },
+        "dark": {
+          "colors": {
+            "background": "#1B1412",
+            "surface": "#241B18",
+            "surface_variant": "#332622",
+            "on_background": "#F6ECE2",
+            "on_surface": "#F6ECE2",
+            "on_surface_variant": "#D7C2B4",
+            "primary": "#EA8A65",
+            "on_primary": "#261108",
+            "secondary": "#7CC0D6",
+            "on_secondary": "#0B222A",
+            "accent": "#E8B659",
+            "on_accent": "#241804",
+            "error": "#F28B82",
+            "on_error": "#2E0909",
+            "outline": "#A89082"
+          },
+          "wcag_aa": {
+            "on_background_on_background": {
+              "ratio": 15.59,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_on_surface": {
+              "ratio": 14.47,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_variant_on_surface_variant": {
+              "ratio": 8.51,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_variant_on_surface": {
+              "ratio": 9.85,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_primary_on_primary": {
+              "ratio": 7.14,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_secondary_on_secondary": {
+              "ratio": 8.12,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_accent_on_accent": {
+              "ratio": 9.33,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_error_on_error": {
+              "ratio": 7.58,
+              "min": 4.5,
+              "pass": true
+            },
+            "primary_on_surface": {
+              "ratio": 6.68,
+              "min": 3.0,
+              "pass": true
+            },
+            "primary_on_background": {
+              "ratio": 7.2,
+              "min": 3.0,
+              "pass": true
+            },
+            "secondary_on_surface": {
+              "ratio": 8.33,
+              "min": 3.0,
+              "pass": true
+            },
+            "accent_on_surface": {
+              "ratio": 9.05,
+              "min": 3.0,
+              "pass": true
+            },
+            "error_on_surface": {
+              "ratio": 7.06,
+              "min": 3.0,
+              "pass": true
+            },
+            "outline_on_surface": {
+              "ratio": 5.6,
+              "min": 3.0,
+              "pass": true
+            }
+          }
+        }
+      }
+    },
+    "sunrise": {
+      "name": "Sunrise",
+      "description": "Warm morning parchment, apricot clay, and clear dawn indigo.",
+      "time_of_day": "morning",
+      "cvd_safe_note": "Warm sienna primary paired with cool dawn indigo secondary.",
+      "modes": {
+        "light": {
+          "colors": {
+            "background": "#FFF7EE",
+            "surface": "#FFFFFF",
+            "surface_variant": "#F7E6D4",
+            "on_background": "#241A1D",
+            "on_surface": "#241A1D",
+            "on_surface_variant": "#554148",
+            "primary": "#A8441E",
+            "on_primary": "#FFFFFF",
+            "secondary": "#344D80",
+            "on_secondary": "#FFFFFF",
+            "accent": "#8A5B06",
+            "on_accent": "#FFFFFF",
+            "error": "#A82430",
+            "on_error": "#FFFFFF",
+            "outline": "#7D6A70"
+          },
+          "wcag_aa": {
+            "on_background_on_background": {
+              "ratio": 15.95,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_on_surface": {
+              "ratio": 16.93,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_variant_on_surface_variant": {
+              "ratio": 7.7,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_variant_on_surface": {
+              "ratio": 9.39,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_primary_on_primary": {
+              "ratio": 5.98,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_secondary_on_secondary": {
+              "ratio": 8.34,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_accent_on_accent": {
+              "ratio": 5.87,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_error_on_error": {
+              "ratio": 7.09,
+              "min": 4.5,
+              "pass": true
+            },
+            "primary_on_surface": {
+              "ratio": 5.98,
+              "min": 3.0,
+              "pass": true
+            },
+            "primary_on_background": {
+              "ratio": 5.64,
+              "min": 3.0,
+              "pass": true
+            },
+            "secondary_on_surface": {
+              "ratio": 8.34,
+              "min": 3.0,
+              "pass": true
+            },
+            "accent_on_surface": {
+              "ratio": 5.87,
+              "min": 3.0,
+              "pass": true
+            },
+            "error_on_surface": {
+              "ratio": 7.09,
+              "min": 3.0,
+              "pass": true
+            },
+            "outline_on_surface": {
+              "ratio": 5.04,
+              "min": 3.0,
+              "pass": true
+            }
+          }
+        },
+        "dark": {
+          "colors": {
+            "background": "#1D1518",
+            "surface": "#271D21",
+            "surface_variant": "#372A30",
+            "on_background": "#FAEEE8",
+            "on_surface": "#FAEEE8",
+            "on_surface_variant": "#DBC5CC",
+            "primary": "#F2946B",
+            "on_primary": "#2A1107",
+            "secondary": "#8FAEEB",
+            "on_secondary": "#0E1A33",
+            "accent": "#F0BD5E",
+            "on_accent": "#261A03",
+            "error": "#F48E96",
+            "on_error": "#30090E",
+            "outline": "#AD959D"
+          },
+          "wcag_aa": {
+            "on_background_on_background": {
+              "ratio": 15.74,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_on_surface": {
+              "ratio": 14.38,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_variant_on_surface_variant": {
+              "ratio": 8.38,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_variant_on_surface": {
+              "ratio": 10.02,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_primary_on_primary": {
+              "ratio": 7.81,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_secondary_on_secondary": {
+              "ratio": 7.76,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_accent_on_accent": {
+              "ratio": 9.86,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_error_on_error": {
+              "ratio": 7.82,
+              "min": 4.5,
+              "pass": true
+            },
+            "primary_on_surface": {
+              "ratio": 7.18,
+              "min": 3.0,
+              "pass": true
+            },
+            "primary_on_background": {
+              "ratio": 7.87,
+              "min": 3.0,
+              "pass": true
+            },
+            "secondary_on_surface": {
+              "ratio": 7.34,
+              "min": 3.0,
+              "pass": true
+            },
+            "accent_on_surface": {
+              "ratio": 9.46,
+              "min": 3.0,
+              "pass": true
+            },
+            "error_on_surface": {
+              "ratio": 7.13,
+              "min": 3.0,
+              "pass": true
+            },
+            "outline_on_surface": {
+              "ratio": 5.89,
+              "min": 3.0,
+              "pass": true
+            }
+          }
+        }
+      }
+    },
+    "meadow": {
+      "name": "Meadow",
+      "description": "Sunlit limestone, warm ochre clay, and deep pine-slate.",
+      "time_of_day": "day",
+      "cvd_safe_note": "Blue-shifted pine-slate and warm ochre gold remain distinct under protanopia/deuteranopia.",
+      "modes": {
+        "light": {
+          "colors": {
+            "background": "#F4F6F0",
+            "surface": "#FCFDF9",
+            "surface_variant": "#E4EADF",
+            "on_background": "#1A231E",
+            "on_surface": "#1A231E",
+            "on_surface_variant": "#405147",
+            "primary": "#265E4E",
+            "on_primary": "#FFFFFF",
+            "secondary": "#94541C",
+            "on_secondary": "#FFFFFF",
+            "accent": "#38527D",
+            "on_accent": "#FFFFFF",
+            "error": "#A62929",
+            "on_error": "#FFFFFF",
+            "outline": "#64766B"
+          },
+          "wcag_aa": {
+            "on_background_on_background": {
+              "ratio": 14.8,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_on_surface": {
+              "ratio": 15.78,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_variant_on_surface_variant": {
+              "ratio": 6.89,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_variant_on_surface": {
+              "ratio": 8.27,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_primary_on_primary": {
+              "ratio": 7.52,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_secondary_on_secondary": {
+              "ratio": 5.93,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_accent_on_accent": {
+              "ratio": 7.86,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_error_on_error": {
+              "ratio": 7.07,
+              "min": 4.5,
+              "pass": true
+            },
+            "primary_on_surface": {
+              "ratio": 7.36,
+              "min": 3.0,
+              "pass": true
+            },
+            "primary_on_background": {
+              "ratio": 6.9,
+              "min": 3.0,
+              "pass": true
+            },
+            "secondary_on_surface": {
+              "ratio": 5.8,
+              "min": 3.0,
+              "pass": true
+            },
+            "accent_on_surface": {
+              "ratio": 7.7,
+              "min": 3.0,
+              "pass": true
+            },
+            "error_on_surface": {
+              "ratio": 6.92,
+              "min": 3.0,
+              "pass": true
+            },
+            "outline_on_surface": {
+              "ratio": 4.73,
+              "min": 3.0,
+              "pass": true
+            }
+          }
+        },
+        "dark": {
+          "colors": {
+            "background": "#131A16",
+            "surface": "#1B241F",
+            "surface_variant": "#27352D",
+            "on_background": "#ECF2EC",
+            "on_surface": "#ECF2EC",
+            "on_surface_variant": "#C0D1C6",
+            "primary": "#74C6AE",
+            "on_primary": "#08221B",
+            "secondary": "#E8A464",
+            "on_secondary": "#261404",
+            "accent": "#91B2E6",
+            "on_accent": "#0C1A30",
+            "error": "#F28B8B",
+            "on_error": "#2E0909",
+            "outline": "#8EA396"
+          },
+          "wcag_aa": {
+            "on_background_on_background": {
+              "ratio": 15.57,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_on_surface": {
+              "ratio": 14.01,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_variant_on_surface_variant": {
+              "ratio": 8.07,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_variant_on_surface": {
+              "ratio": 9.99,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_primary_on_primary": {
+              "ratio": 8.31,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_secondary_on_secondary": {
+              "ratio": 8.38,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_accent_on_accent": {
+              "ratio": 8.05,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_error_on_error": {
+              "ratio": 7.63,
+              "min": 4.5,
+              "pass": true
+            },
+            "primary_on_surface": {
+              "ratio": 7.91,
+              "min": 3.0,
+              "pass": true
+            },
+            "primary_on_background": {
+              "ratio": 8.79,
+              "min": 3.0,
+              "pass": true
+            },
+            "secondary_on_surface": {
+              "ratio": 7.53,
+              "min": 3.0,
+              "pass": true
+            },
+            "accent_on_surface": {
+              "ratio": 7.37,
+              "min": 3.0,
+              "pass": true
+            },
+            "error_on_surface": {
+              "ratio": 6.7,
+              "min": 3.0,
+              "pass": true
+            },
+            "outline_on_surface": {
+              "ratio": 5.94,
+              "min": 3.0,
+              "pass": true
+            }
+          }
+        }
+      }
+    },
+    "dusk": {
+      "name": "Dusk",
+      "description": "Evening twilight indigo, warm amber clay, and soft starlit stone.",
+      "time_of_day": "evening",
+      "cvd_safe_note": "Cool twilight violet-blue paired with high-contrast warm amber gold.",
+      "modes": {
+        "light": {
+          "colors": {
+            "background": "#F3F2F8",
+            "surface": "#FCFBFF",
+            "surface_variant": "#E4E1F0",
+            "on_background": "#1C1A2B",
+            "on_surface": "#1C1A2B",
+            "on_surface_variant": "#474361",
+            "primary": "#493E8A",
+            "on_primary": "#FFFFFF",
+            "secondary": "#9C4E1F",
+            "on_secondary": "#FFFFFF",
+            "accent": "#235F73",
+            "on_accent": "#FFFFFF",
+            "error": "#A6263A",
+            "on_error": "#FFFFFF",
+            "outline": "#6E6A85"
+          },
+          "wcag_aa": {
+            "on_background_on_background": {
+              "ratio": 15.31,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_on_surface": {
+              "ratio": 16.54,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_variant_on_surface_variant": {
+              "ratio": 7.28,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_variant_on_surface": {
+              "ratio": 9.09,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_primary_on_primary": {
+              "ratio": 8.98,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_secondary_on_secondary": {
+              "ratio": 5.96,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_accent_on_accent": {
+              "ratio": 7.1,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_error_on_error": {
+              "ratio": 7.1,
+              "min": 4.5,
+              "pass": true
+            },
+            "primary_on_surface": {
+              "ratio": 8.71,
+              "min": 3.0,
+              "pass": true
+            },
+            "primary_on_background": {
+              "ratio": 8.07,
+              "min": 3.0,
+              "pass": true
+            },
+            "secondary_on_surface": {
+              "ratio": 5.79,
+              "min": 3.0,
+              "pass": true
+            },
+            "accent_on_surface": {
+              "ratio": 6.9,
+              "min": 3.0,
+              "pass": true
+            },
+            "error_on_surface": {
+              "ratio": 6.89,
+              "min": 3.0,
+              "pass": true
+            },
+            "outline_on_surface": {
+              "ratio": 5.02,
+              "min": 3.0,
+              "pass": true
+            }
+          }
+        },
+        "dark": {
+          "colors": {
+            "background": "#13121E",
+            "surface": "#1C1A2C",
+            "surface_variant": "#292640",
+            "on_background": "#EFEDF8",
+            "on_surface": "#EFEDF8",
+            "on_surface_variant": "#C7C3DE",
+            "primary": "#A99EF2",
+            "on_primary": "#18123B",
+            "secondary": "#ED9E66",
+            "on_secondary": "#291405",
+            "accent": "#76C4DC",
+            "on_accent": "#07212A",
+            "error": "#F48A9A",
+            "on_error": "#300911",
+            "outline": "#9792B0"
+          },
+          "wcag_aa": {
+            "on_background_on_background": {
+              "ratio": 16.01,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_on_surface": {
+              "ratio": 14.71,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_variant_on_surface_variant": {
+              "ratio": 8.5,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_surface_variant_on_surface": {
+              "ratio": 9.96,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_primary_on_primary": {
+              "ratio": 7.45,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_secondary_on_secondary": {
+              "ratio": 8.09,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_accent_on_accent": {
+              "ratio": 8.49,
+              "min": 4.5,
+              "pass": true
+            },
+            "on_error_on_error": {
+              "ratio": 7.63,
+              "min": 4.5,
+              "pass": true
+            },
+            "primary_on_surface": {
+              "ratio": 7.18,
+              "min": 3.0,
+              "pass": true
+            },
+            "primary_on_background": {
+              "ratio": 7.82,
+              "min": 3.0,
+              "pass": true
+            },
+            "secondary_on_surface": {
+              "ratio": 7.85,
+              "min": 3.0,
+              "pass": true
+            },
+            "accent_on_surface": {
+              "ratio": 8.67,
+              "min": 3.0,
+              "pass": true
+            },
+            "error_on_surface": {
+              "ratio": 7.25,
+              "min": 3.0,
+              "pass": true
+            },
+            "outline_on_surface": {
+              "ratio": 5.72,
+              "min": 3.0,
+              "pass": true
+            }
+          }
+        }
+      }
+    }
+  }
+}

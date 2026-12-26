@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="logs_title">Registros</string>
+    <string name="logs_row_detail">El registro de cada sesión de juego, para compartir o eliminar</string>
+    <string name="logs_note">Aquí se guarda el registro de cada sesión de juego (los 40 más recientes y el actual). Un registro se puede compartir para informar de un problema. Los registros se comparten tal cual.</string>
+    <string name="logs_export_all">Exportar todos los registros</string>
+    <string name="logs_export_progress">Empaquetando %1$d de %2$d</string>
+    <string name="logs_empty">Todavía no hay sesiones de juego.</string>
+    <string name="logs_latest">Más reciente</string>
+    <string name="logs_end_crash">Terminó de forma inesperada</string>
+    <string name="logs_end_device_lost">Dispositivo GPU perdido</string>
+    <string name="logs_end_low_memory">Cerrado por falta de memoria</string>
+    <string name="logs_share">Compartir</string>
+    <string name="logs_delete">Eliminar</string>
+    <string name="logs_delete_confirm">¿Eliminar el registro del %1$s?</string>
+    <string name="logs_failed">No se pudo compartir el registro: %1$s</string>
+</resources>

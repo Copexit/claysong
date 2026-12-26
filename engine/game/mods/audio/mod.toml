@@ -1,0 +1,192 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/audio"
+name = "Audio"
+version = "1.0.0"
+description = "The sound settings: volume, the output device and speaker layout, the microphone and the controller's speaker."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = []
+system = { enabled = "always", required = true }
+
+[[settings]]
+id = "output_device"
+hintWhen = [
+  { text = "Where the game plays sound. A change briefly restarts only the audio stream." },
+]
+textWhen = [
+  { when = "bit(status.rowBits, 8)", text = "Overridden by HOS_AUDIO_DEVICE" },
+]
+type = "choice"
+options = ["Default"]
+choicesFrom = "audioOutputs"
+codec = "device"
+label = "Output device"
+help = "Where the game plays sound. Changes apply without restarting the game."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "audio" }
+
+[[settings]]
+id = "audio_output"
+switch = "HOS_AUDIO_CHANNELS"
+switchValues = ["", "2", "6", ""]
+type = "choice"
+options = ["Auto", "Stereo", "5.1", "Mono"]
+hints = [
+  "5.1 when the selected/default output has 5.1 or more speakers at startup, else stereo.",
+  "Stereo, whatever the device has.",
+  "5.1, whatever the device has. Mixed down on stereo speakers.",
+  "The stereo average in both ears. Changes live on stereo output; restart from 5.1.",
+]
+label = "Speaker layout"
+help = "The speakers the game mixes for. Mono/Stereo changes live on stereo output; channel layout changes need a restart."
+store = "options"
+restart = true
+presetExempt = true
+abi = ["host"]
+place = { tab = "audio" }
+
+[[settings]]
+id = "microphone"
+hintWhen = [
+  { when = "missing", text = "Not plugged in: Default stands in until it is back." },
+  { when = "value >= 2", text = "This microphone, by its name. A change applies at once." },
+]
+type = "choice"
+options = ["Off", "Default"]
+hints = [
+  "The game hears silence.",
+  "The system's default recording device. On Windows, desktop apps must be allowed to use the microphone (Settings, Privacy & security).",
+]
+default = 1
+choicesFrom = "microphones"
+codec = "mic"
+label = "Microphone"
+help = "What the clayflute hears when the game's microphone option is on (playing an instrument, or humming)."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "audio" }
+
+[[settings]]
+id = "microphone_gain"
+type = "slider"
+min = 0
+max = 400
+step = 10
+default = 100
+unit = "%"
+label = "Microphone gain"
+help = "Adjust capture for Claysong only; system volume is unchanged. Use the microphone test to see live levels while adjusting gain. Changes apply to new samples."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "audio" }
+
+[[settings]]
+id = "test_microphone"
+textWhen = [
+  { when = "caps && !caps.microphone", text = "Unavailable" },
+  { when = "microphone == 0", text = "Microphone Off" },
+  { when = "status.micTesting", text = "Stop test" },
+  { text = "Start test" },
+]
+type = "button"
+label = "Test microphone"
+help = "Start or stop microphone capture. No playback or audio files. You can adjust Microphone gain while testing. Leaving Audio, closing the menu or selecting Off stops the test; the game can still use the mic."
+place = { tab = "audio" }
+
+[[settings]]
+id = "pad_speaker_volume"
+switch = "HOS_PAD_SPEAKER_VOLUME"
+type = "slider"
+min = 0
+max = 200
+step = 10
+default = 100
+unit = "%"
+label = "Speaker volume"
+help = "How loud the controller's speaker plays. A short tone plays on it when you change this."
+store = "options"
+presetExempt = true
+stopsAtEnds = true
+abi = ["host"]
+place = { tab = "controller_speaker", order = 10 }
+
+[[settings]]
+id = "pad_speaker_sync"
+textWhen = [
+  { when = "value < 0", text = "TV waits %d ms", vars = ["-value"] },
+  { when = "value == 0", text = "%d ms", vars = ["0"] },
+  { text = "Controller waits %d ms", vars = ["value"] },
+]
+type = "slider"
+min = -100
+max = 150
+step = 10
+default = 0
+unit = " ms"
+label = "Controller sync"
+help = "Lines up the sounds set to Controller + TV. If the controller plays later than the TV, go below 0: the TV waits. If the TV plays later, go above 0: the controller waits."
+store = "options"
+presetExempt = true
+stopsAtEnds = true
+abi = ["host"]
+place = { tab = "controller_speaker", order = 20 }
+
+[[settings]]
+id = "pad_speaker_headphones"
+switch = "HOS_PAD_SPEAKER_HEADPHONE_MODE"
+type = "choice"
+options = ["Off", "Controller sounds", "All sound"]
+default = 2
+label = "Headphones on the controller"
+help = "With headphones in the controller's jack. All sound: the whole game plays on them and the TV is silent, as on the console. Controller sounds: only the sounds set to play on the controller go to them. Off: they are left out."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controller_speaker", order = 30 }
+
+[[settings]]
+id = "pad_speaker_headphone_volume"
+type = "slider"
+min = 0
+max = 100
+step = 10
+default = 80
+unit = "%"
+label = "Headphone volume"
+help = "How loud the headphones in the controller's jack play."
+store = "options"
+presetExempt = true
+stopsAtEnds = true
+abi = ["host"]
+place = { tab = "controller_speaker", order = 40 }
+
+[[settings]]
+id = "volume"
+type = "slider"
+min = 0
+max = 100
+step = 5
+default = 100
+unit = "%"
+label = "Volume"
+help = "How loud the game plays. The game's own sound settings and the system's volume still apply."
+store = "options"
+presetExempt = true
+abi = ["renderer", "host"]
+place = { tab = "audio", before = "output_device" }
+
+[[settings]]
+id = "mute_in_background"
+type = "toggle"
+label = "Mute in background"
+help = "Silences the game while another window has the focus. The sound comes back when you switch to the game."
+lockedBy = { setting = "system/gameplay:pause_in_background", value = true, why = "On while Pause in background (Gameplay tab) is on." }
+store = "options"
+presetExempt = true
+abi = ["renderer", "host"]
+place = { tab = "audio", before = "output_device" }

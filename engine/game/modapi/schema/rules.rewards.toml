@@ -1,0 +1,27 @@
+# rules.rewards: what a placement gives (a chest's item), by its placement id, for randomizers (RewardRule, types.toml;
+# api::services::rules over game_core::rewards). Applied where the game sets up an actor's drop from its placement
+# (the inline sites rewards.drop and rewards.dropOther), under the claim items.rewards: one mod's table at a time.
+
+[namespace]
+name = "rules.rewards"
+since = "0.1"
+doc = """What a placement gives: a chest's item, by the place's `location` (as `items.checked` names it). One mod at \
+a time sets rewards, under the claim `items.rewards` (a randomizer's). Applied by the game where it sets up the \
+placement's drop, as its actor is created: a reward added while the chest is already there applies once its map is \
+loaded again, so a mod sets them at its start, before Hero enters the map. An event's give (`where.gives`: an NPC's \
+gift, a prize, a song, a sale) is changed where the event's action gives it, each time: the item reaches the pouch, \
+while the event's own text and the item it shows stay the game's."""
+
+[[function]]
+name = "add"
+since = "0.1"
+permission = "state.write"
+contexts = ["mod"]
+doc = """Adds a reward: the placement at `where.location` gives `give.item` in place of its own, from the next frame \
+(the rewards are handed to the game at the frame's serial point, after `update`) until it is removed or the mod stops. \
+The first reward takes the claim `items.rewards` for the mod, and the last one removed gives it back. A later reward \
+for the same place wins. The item is the drop itself (its model, and what reaches the pouch with the item's own \
+count); a mod has at most 4,096 rewards at once."""
+params = [{ name = "rule", type = "RewardRule", doc = "The reward: which place, and what it gives." }]
+returns = { type = "Rule", doc = "The reward, to remove later (`remove()` of `claysong/rules`, or `using`)." }
+throws = ["LimitError", "ClaimError"]

@@ -1,0 +1,15 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/map-journal"
+name = "Map Journal"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["state.read"]
+optionalPermissions = ["state.write"]
+requires = ["game.mapLoaded", "game.flagChanged"]
+multiplayer = "all"
+
+[game]
+builds = ["*"]

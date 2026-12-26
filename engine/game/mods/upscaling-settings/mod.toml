@@ -1,0 +1,178 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/upscaling-settings"
+name = "Upscaling settings"
+version = "1.0.0"
+description = "The hidden upscaling and frame generation settings, each an environment switch before: DLSS, FSR, XeSS and the frame generators' tuning."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = []
+system = { enabled = "always", required = true }
+
+# (every setting here is hidden: no row in the menu. One is set for a run with its old switch, in the game's environment
+# (the builder resolves claysong_env.txt into it; "switch": gpu/vk/switches.def's SETTING row), or with LONGSHOT_SET=system/upscaling-settings:<key>=<value>)
+
+[[settings]]
+id = "reactive_max_pct"
+switch = "RX_VK_REACTIVE_MAX"
+switchAdd = 1
+switchScale = 100
+type = "slider"
+min = 0
+max = 101
+step = 1
+default = 0
+label = "Reactive mask limit"
+help = "The upper limit of the reactive mask's values, in percent. 0 Auto: 90; else the value minus one. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "reactive_scale_pct"
+switch = "RX_VK_REACTIVE_SCALE"
+switchAdd = 1
+switchScale = 100
+type = "slider"
+min = 0
+max = 6401
+step = 1
+default = 0
+label = "Reactive mask scale"
+help = "The scale applied to the reactive mask's values, in percent (0 to 6400). 0 Auto: 100; else the value minus one. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "framegen_radius"
+switch = "RX_VK_FRAMEGEN_RADIUS"
+type = "slider"
+min = 0
+max = 16
+step = 1
+default = 0
+label = "Frame generation search radius"
+help = "The built-in frame generation's block-matching search radius, in quarter texels (1 to 16). 0 Auto: 8. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+# (more renderer tuning numbers, each a switch before: hidden; a number 0 Auto, or where 0 means something, 0 Auto and else the value plus one)
+
+[[settings]]
+id = "fsr4_tune"
+switch = "RX_VK_FSR4_TUNE"
+switchValues = ["", "0"]
+type = "choice"
+options = ["Auto", "Off"]
+label = "FSR 4 tuning"
+help = "Off runs AMD's FSR 4 passes as AMD made them instead of the tuned rebuilds. Auto: tuned on AMD GPUs. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "dlssg_hold_us"
+switch = "RX_VK_DLSSG_HOLD"
+type = "slider"
+min = 0
+max = 16000
+step = 10
+default = 0
+label = "DLSS-G present hold"
+help = "How long, in microseconds (10 to 16000), after the game's own present a frame's present goes to Streamline's DLSS-G, so its frames are shown at even times. 0 Auto: 13000 at 60 fps and under, the same share of the game's frame above. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "dlssg_hold_grid_us"
+switch = "RX_VK_DLSSG_HOLD_GRID"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 8001
+default = 0
+label = "DLSS-G hold grid"
+help = "How far, in microseconds, the game's present may be from the line through its last 60 for the hold to count from the line, plus one (1: always from the present itself; up to 8000). 0 Auto: 1500, an eighth of the game's frame at most. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "dlssg_toggle_us"
+switch = "RX_VK_DLSSG_TOGGLE"
+type = "slider"
+min = 0
+max = 50000
+step = 10
+default = 0
+label = "DLSS-G toggle hold"
+help = "A fixed hold, in microseconds (10 to 50000), for the present held when NVIDIA's driver meters DLSS-G's presents unevenly. 0 Auto: from the screen's VRR floor read from its EDID on HDMI (1 / floor + 1167 us for floors of 40 to 52 Hz), else 22000. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "dlss_actor_reach"
+switch = "RX_VK_DLSS_ACTOR_REACH"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 10000
+default = 0
+label = "Actor motion reach"
+help = "How far apart, in whole world units a second, two copies of a model may be and still pair for actor motion, plus one (1: only copies in the same place). 0 Auto: 60. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "dlss_actor_tolerance"
+switch = "RX_VK_DLSS_ACTOR_TOL"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 10000
+default = 0
+label = "Actor pose tolerance"
+help = "The tolerance, in steps, used when pairing an actor's pose with its pose of the frame before, plus one (1: exact). 0 Auto: 64. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "dlss_lod_offset_centi"
+switch = "RX_VK_DLSS_LOD_OFFSET"
+switchAdd = 1
+switchScale = -100
+type = "slider"
+min = 0
+max = 301
+default = 0
+label = "Upscaler LOD offset"
+help = "DLSS and FSR's LOD bias offset below the render size's own detail, in hundredths of a mip step, plus one (1: no offset, the render size's own detail; 301: -3 steps). 0 Auto: -1 step. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]

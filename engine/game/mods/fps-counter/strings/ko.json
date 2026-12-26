@@ -1,0 +1,22 @@
+{
+ "Game": "게임",
+ "Renderer": "렌더러",
+ "GPU present": "GPU 표시",
+ "Pacing": "페이싱",
+ "Render thread": "렌더 스레드",
+ "GPU fence": "GPU 펜스",
+ "Game's main thread": "게임 메인 스레드",
+ "Recording": "기록",
+ "GPU slot": "GPU 슬롯",
+ "Idle": "유휴",
+ "Waiting on": "대기 중",
+ "in parallel": "병렬",
+ "GPU": "GPU",
+ "GPU time": "GPU 시간",
+ "Shaders built": "셰이더 빌드",
+ "Draws left out": "생략된 드로우",
+ "Base %.0f": "기본 %.0f",
+ "Base %.0f, %s": "기본 %.0f, %s",
+ "NR time": "NR 시간",
+ "NR VRAM": "NR VRAM"
+}

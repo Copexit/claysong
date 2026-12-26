@@ -1,0 +1,24 @@
+[package]
+name = "sysmod-grass"
+description = "Grass, a system mod: the short grass blades' reach (gfx.programs)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "sysmod_grass"
+
+[dependencies]
+api.workspace = true
+game-core.workspace = true
+host-sys.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+game-core = { workspace = true, features = ["fake"] }
+host-sys = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

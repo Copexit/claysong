@@ -1,0 +1,16 @@
+# input.pointer: the mouse for a mod's own window or camera (spec 9.9).
+
+[namespace]
+name = "input.pointer"
+since = "0.1"
+doc = "The mouse's movement, for a mod's own window or camera. Never the keyboard, and never where the pointer is."
+
+[[function]]
+name = "capture"
+since = "0.1"
+permission = "input.read"
+contexts = ["mod"]
+doc = """Takes the mouse's movement from the game's mouse look while one of the mod's own windows is open or the mod holds \
+the camera (`camera.override`); at other times the game keeps it and `moved` does not fire. One capture a mod at once: \
+a second while the first is live is a ContextError."""
+returns = { type = "PointerCapture", doc = "The capture, live until it is released or the mod stops." }

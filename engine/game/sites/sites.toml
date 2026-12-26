@@ -1,0 +1,3547 @@
+# The core's hook sites: what each site is and the contract of its callback (its form, shape, thread, arguments and
+# answer), and where it is in each supported game build (its builds.<build id> entry: e0f3ccfa is the game,
+# update v131072, the supported dump). Every site but a data rule has the host's flag and slot, made from its row; a
+# site an engine feature owns names its callback (engine = "<the C name it had>", a label for the reader and the log:
+# the core installs its Rust at start, game/crates/game-core's engine.rs). At the end, the named locations, each with its
+# builds entries too, and the values and tables the data rules read ([[value]], [[table]]). Read by the lifter (game/crates/site-table, the one reader of
+# every owner's sites) when the game is lifted, and by game-sites' build.rs; the format, how to add a site and what one
+# costs: docs/dev/reference/hooks.md. A site's place in this file is the order of several hooks at one instruction.
+# The sites a built-in mod alone handles are its own: game/mods/<name>/sites.toml, in this format (each site has one
+# owner: builder/crates/sites/tests/site_owners.txt).
+#
+# What this file holds of the game: function names, offsets and a few masked instruction words per site, as few as find
+# the site exactly once. No other byte of the game (docs/dev/reference/hooks.md, "What a table may hold").
+format = 1
+
+# Skip opening (game_core::session).
+[[site]]
+name = "opening.request"
+engine = "hos_site_opening_request"
+doc = "A sequence asks for a one-shot event (x0 the request; the event's name at its arg + 6800)"
+shape = "event"
+thread = "worker"
+args = ["x0:ptr:request"]
+# e0f3ccfa: Skip opening (game_core::session): the request of a sequence's one-shot event, the
+# start of an event's timeline and the skip query of the latest event.
+signature_offset = 0x1c
+signature = "910043fd b9596028"
+builds.e0f3ccfa = { fn = "f_80d9a820" }
+
+[[site]]
+name = "opening.timeline"
+engine = "hos_site_opening_timeline"
+doc = "An event's timeline is about to start; a callback that answers non-zero leaves it unstarted"
+can_return = true
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:player"]
+signature_offset = 0x28
+signature = "f9400028 d100a3a1"
+builds.e0f3ccfa = { fn = "f_83b5bfb0" }
+
+[[site]]
+name = "opening.skipQuery"
+engine = "hos_site_opening_skip_query"
+doc = "Was the latest event skipped? A callback that answers non-zero has set x0 (the answer) itself"
+can_return = true
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:query"]
+signature_offset = 0x14
+signature = "9108d908 910023e1"
+builds.e0f3ccfa = { fn = "f_80de6cb0" }
+
+# Debug > Skip cinematics (game_core::session).
+[[site]]
+name = "event.skip"
+engine = "hos_site_event_skip"
+doc = "EventManager per-event skip check; setting bit 2 of w8 triggers EventManager's built-in skip"
+shape = "data"
+thread = "worker"
+args = ["x23:ptr:player"]
+signature_offset = 0x6f0
+signature = "37100108 b940ba68 36180168"
+builds.e0f3ccfa = { fn = "f_83b6b870" }
+
+# The save requests' trace and the Insert menu's Transition autosave (game_core::session).
+[[site]]
+name = "save.request"
+engine = "hos_site_save_request"
+doc = "The save manager is asked to save; a callback that answers non-zero drops the request (x0 its result)"
+can_return = true
+shape = "data"
+thread = "worker"
+args = ["w1:u32:reason", "w2:u32:mode"]
+# e0f3ccfa: The save requests' trace and the Insert menu's Transition autosave (game_core::session): the save
+# manager's request, before it queues it (x1 the reason, x2 the mode, x30 the caller).
+signature_offset = 0x4
+signature = "37100008/fff8001f b9415808"
+builds.e0f3ccfa = { fn = "f_80bc72d0" }
+
+# Camera speed (the Insert menu's Camera speed, game_core::video over host/nn_vi.c hos_camera_scale).
+[[site]]
+name = "camera.yawSpeed"
+engine = "hos_site_camera_turn_speed"
+doc = "The right stick's yaw speed has been worked out (s0), from the game's camera speed option"
+at = "return"
+shape = "data"
+thread = "worker"
+args = ["s0:f32:speed"]
+# e0f3ccfa: Camera speed (the Insert menu's Camera speed, game_core::video over host/nn_vi.c hos_camera_scale): the player
+# camera's update (f_80644c80) turns the camera by the speeds these return in s0. Each site is the function's return.
+signature_offset = 0x30
+signature = "f9400108 39495115"
+builds.e0f3ccfa = { fn = "f_80643f10" }
+
+[[site]]
+name = "camera.pitchSpeed"
+engine = "hos_site_camera_turn_speed"
+doc = "The right stick's pitch speed has been worked out (s0)"
+at = "return"
+shape = "data"
+thread = "worker"
+args = ["s0:f32:speed"]
+signature_offset = 0x1c
+signature = "aa0003f4 f9440d08"
+builds.e0f3ccfa = { fn = "f_80643b60" }
+
+[[site]]
+name = "camera.yawSpeedLevel2"
+engine = "hos_site_camera_turn_speed"
+doc = "The yaw speed at level 2 (the stick's actor with its flag at +0x218) has been worked out (s0)"
+at = "return"
+shape = "data"
+thread = "worker"
+args = ["s0:f32:speed"]
+signature_offset = 0x8
+signature = "910003fd 94000000/fc000000 94000000/fc000000 52800041"
+builds.e0f3ccfa = { fn = "f_82ea21f0" }
+
+[[site]]
+name = "camera.pitchSpeedLevel2"
+engine = "hos_site_camera_turn_speed"
+doc = "The pitch speed at level 2 has been worked out (s0)"
+at = "return"
+shape = "data"
+thread = "worker"
+args = ["s0:f32:speed"]
+signature_offset = 0x20
+signature = "52800041 94000000/fc000000 bd400008"
+builds.e0f3ccfa = { fn = "f_82ea2220" }
+
+# Native mouse look (game_core::camera::mouse).
+[[site]]
+name = "camera.update"
+engine = "hos_site_mouse_camera"
+doc = "The player camera's update is about to run (x0 the camera)"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:camera"]
+# e0f3ccfa: Native mouse look (game_core::camera::mouse): the player camera's update, f_80644c80 (a virtual method,
+# the camera in x0), hands its camera to the host before anything else, once a frame; with the menu's Mouse camera on,
+# the mouse's motion turns the camera's yaw (+0x1a4) and pitch (+0x18c) there, before it reads its input.
+signature_offset = 0x30
+signature = "9102c3fd f9400408 aa0103f4 aa0003f3 f9400508"   # (add x29, sp, #0xb0; ldr x8, [x0, #8]; mov x20, x1; mov x19, x0; ...)
+builds.e0f3ccfa = { fn = "f_80644c80" }
+
+# The game's menus' mouse (game_core::menus).
+[[site]]
+name = "menu.focus"
+engine = "hos_site_menu_focus"
+doc = "A menu screen's pane is getting the focus (x0 the screen, x1 the pane, x30 the caller's return address)"
+shape = "event"
+thread = "worker"
+args = ["x0:ptr:screen", "x1:ptr:pane", "x30:u64:lr"]
+# e0f3ccfa: The game's menus' mouse (game_core::menus): a menu
+# screen's handler of a pane getting the focus (f_802ed660, the pause menu's vtable's), and every menu screen's update
+# (f_802f1380, each frame before its UI controller at +56 runs the buttons' requests).
+signature_offset = 0xb8
+signature = "39012fff aa1503ea"   # (strb wzr, [sp, #0x4b]; mov x10, x21)
+builds.e0f3ccfa = { fn = "f_802ed660" }
+
+[[site]]
+name = "menu.update"
+engine = "hos_site_menu_update"
+doc = "A menu screen's update is about to run (x0 the screen)"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:screen"]
+signature_offset = 0x24
+signature = "a9074ff4 d121c3ff"   # (stp x20, x19, [sp, #0x70]; sub sp, sp, #0x870)
+builds.e0f3ccfa = { fn = "f_802f1380" }
+
+# The button prompts changed while the game runs (the core's callbacks: game/crates/game-core/src/prompts.rs).
+[[site]]
+name = "text.boxDraw"
+engine = "hos_site_text_box_draw"
+doc = "A text box is about to be drawn (x0 the box pane)"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:box"]
+# e0f3ccfa: The button prompts changed while the game runs (game_core::prompts): a text box's draw (f_8152b670, each time the game
+# shows it) and its layout (f_8152aec0: laid out again when its status at +8 has bit 0x20000) have the box's codes for
+# the prompts rewritten and the box marked to be laid out again; FreeType's ft_smooth_render (f_81680c60, x1 the glyph
+# slot) tells where the game keeps the prompts' font.
+signature_offset = 0x18
+signature = "aa0103f5 f9400841"   # (mov x21, x1; ldr x1, [x2, #0x10])
+builds.e0f3ccfa = { fn = "f_8152b670" }
+
+[[site]]
+name = "text.boxLayout"
+engine = "hos_site_text_box_layout"
+doc = "A text box is about to be laid out, before it looks at its status (x0 the box pane)"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:box"]
+signature_offset = 0x4
+signature = "d10543ff 6d0f33ed"   # (sub sp, sp, #0x150; stp d13, d12, [sp, #0xf0])
+builds.e0f3ccfa = { fn = "f_8152aec0" }
+
+[[site]]
+name = "font.glyphRender"
+engine = "hos_site_glyph_render"
+doc = "FreeType is about to render a glyph (ft_smooth_render; x1 the glyph slot)"
+shape = "event"
+thread = "worker"
+args = ["x1:ptr:slot"]
+signature_offset = 0x34
+signature = "aa0103f4 b9001fbf"   # (mov x20, x1; str wzr, [x29, #0x1c])
+builds.e0f3ccfa = { fn = "f_81680c60" }
+
+# The game's zstd decodes on the host's libzstd (host/hos_zstd.c, HOS_NATIVE_ZSTD and HOS_NATIVE_ZSTD_FRAMES).
+[[site]]
+name = "zstd.stream"
+engine = "hos_site_zstd_stream"
+doc = "The game's zstd stream decode of one chunk is about to run; a callback that answers non-zero has done it (x0 the result)"
+can_return = true
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:stream", "x1:ptr:src", "w2:i32:size", "x3:ptr:ddict"]
+# e0f3ccfa: The game's zstd decodes on the host's libzstd (host/hos_zstd.c, HOS_NATIVE_ZSTD and HOS_NATIVE_ZSTD_FRAMES): the
+# stream decode of one chunk (f_80115c80, the game's wrapper of zstd's buffer-less streaming API: x0 the stream object,
+# x1 and x2 the chunk, x3 the DDict or 0) and the resource loaders' whole-buffer decode (f_8010b380, zstd's
+# decompressMultiFrame inlined: x0 the context, x1 and x2 the output and its room, x3 and x4 the frames, x5 and x6 a raw
+# dictionary, x7 the DDict or 0). A callback that did the call answers 1, x0 the result, and the function returns.
+signature_offset = 0x24
+signature = "39400008 2a0203f7"   # (ldrb w8, [x0]; mov w23, w2)
+builds.e0f3ccfa = { fn = "f_80115c80" }
+
+[[site]]
+name = "zstd.frames"
+engine = "hos_site_zstd_frames"
+doc = "The game's whole-buffer zstd decode is about to run; a callback that answers non-zero has done it (x0 the result)"
+can_return = true
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:dctx", "x1:ptr:dst", "x2:u64:room", "x3:ptr:src", "x4:u64:size", "x7:ptr:ddict"]
+signature_offset = 0x20
+signature = "d11a43ff f9005be2"   # (sub sp, sp, #0x690; str x2, [sp, #0xb0])
+builds.e0f3ccfa = { fn = "f_8010b380" }
+
+# Above 60 fps with HOS_FPS_CLOTH_60=1, Havok cloth solved at most 60 times a second (game_core::fixes::high_fps).
+[[site]]
+name = "cloth.solve"
+engine = "hos_site_cloth_solve"
+doc = "A cloth's solve job is about to run; a callback that answers non-zero holds it (x0 = 0, the job's result)"
+can_return = true
+shape = "data"
+thread = "worker"
+# e0f3ccfa: Above 60 fps with HOS_FPS_CLOTH_60=1, Havok cloth solved at most 60 times a second (game_core::fixes::high_fps): the cloth's
+# solve job, f_81b47080 (run by the job runner f_8016b620 once a frame for each cloth near the camera). A held frame
+# returns at once with the job's own result, 0, before it saves anything.
+signature_offset = 0x28
+signature = "d107c3ff aa0103fb"   # (sub sp, sp, #0x1f0; mov x27, x1)
+builds.e0f3ccfa = { fn = "f_81b47080" }
+
+# Havok cloth on host kernels with HOS_NATIVE_CLOTH (game/crates/cloth: its kernels/*.cpp, and the hooks in src/): a kernel does a
+# pass or a loop of the cloth's step with the game's exact results, or declines and the lifted code runs it. Three whole
+# functions are entry sites; each loop's site jumps to the loop's way out when the host did the loop. The *End sites at
+# those ways out are check mode's compares, their callbacks installed only with HOS_NATIVE_CLOTH=check.
+
+[[site]]
+name = "cloth.bend"
+engine = "hos_site_cloth_bend"
+doc = "The cloth's bending pass is about to run (w0 the records); a callback that answers non-zero has done it"
+can_return = true
+shape = "data"
+thread = "worker"
+args = ["w0:u32:count", "x1:ptr:slots", "x3:ptr:records"]
+# e0f3ccfa: the bending pass, f_81c7f880 (one caller).
+signature = "7100041f 5400000b/ff00001f 90000008/9f00001f fd400080"   # (cmp w0, #1; b.lt *; adrp x8, *; ldr d0, [x4])
+builds.e0f3ccfa = { fn = "f_81c7f880" }
+
+[[site]]
+name = "cloth.anchor"
+engine = "hos_site_cloth_anchor"
+doc = "The cloth's skinned-anchor pass is about to run (x0 the constraint); a callback that answers non-zero has done it"
+can_return = true
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:constraint", "x1:ptr:slots", "x3:ptr:skin"]
+# e0f3ccfa: The skinned-anchor pass, f_81c7bd00 (one caller). f_81c7cb40, its caller's other branch, is the same code word for word
+# (its adrp pages aside), so nothing inside the function tells the two apart: the signature is its last instructions,
+# the alignment padding after it and the first word of the function that follows (f_81c7c100; f_81c7cb40's is another).
+signature_offset = 0x3e8
+signature = "2f00e407 14000000/fc000000 d65f03c0 00000000 00000000 00000000 bd406c00"   # (movi d7, #0; b *; ret; padding; f_81c7c100's ldr s0, [x0, #0x6c])
+builds.e0f3ccfa = { fn = "f_81c7bd00" }
+
+[[site]]
+name = "cloth.matrices"
+engine = "hos_site_cloth_matrices"
+doc = "Prepare Matrices is about to run (w4 the count, x5 the output); a callback that answers non-zero has done it"
+can_return = true
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:matrix", "w4:u32:count", "x5:ptr:out"]
+# e0f3ccfa: Prepare Matrices, f_81cdff40 (60 call sites). f_81b54500 (one caller, outside the cloth) is the same code word for word,
+# so the signature is the function's last two instructions and the first of the function that follows (f_81ce1a24).
+signature_offset = 0x1adc
+signature = "6cc53bef d65f03c0 d503237f"   # (ldp d15, d14, [sp], #0x50; ret; f_81ce1a24's pacibsp)
+builds.e0f3ccfa = { fn = "f_81cdff40" }
+
+[[site]]
+name = "cloth.links"
+engine = "hos_site_cloth_links"
+doc = "A connection constraint set's loop is set up, its first record next (w9 the count): non-zero, the host did every record"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x20:ptr:set", "w9:u32:count"]
+# e0f3ccfa: A connection constraint set's solve, f_81c86720: inside its Havok timer scope, the set-up loads the count (w9) and the records
+# from the set (x20) and ends with alignment nops; the site is the last nop, before the first record.
+signature_offset = 0x17c
+signature = "b9403289 7100053f 5400000b/ff00001f f940168a 12bff00b 9100114a"   # (ldr w9, [x20, #0x30]; cmp w9, #1; b.lt *; ldr x10, [x20, #0x28]; mov w11, #0x7fffff; add x10, x10, #4)
+builds.e0f3ccfa = { fn = "f_81c86720", offset = 0x19c, to = 0x258 }   # (the set-up's last nop) # (the loop's way out: ldrb w9, [x25])
+
+[[site]]
+name = "cloth.linksEnd"
+engine = "hos_site_cloth_links_end"
+doc = "A connection constraint set's loop has ended (its way out)"
+at = "before"
+shape = "event"
+thread = "worker"
+builds.e0f3ccfa = { fn = "f_81c86720", within = "cloth.links", offset = 0x258 }   # (the loop's way out)
+
+[[site]]
+name = "cloth.bendLinks"
+engine = "hos_site_cloth_bend_links"
+doc = "A bend hero set's loop is set up, its first record next (w9 the count): non-zero, the host did every record"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x20:ptr:set", "w9:u32:count"]
+# e0f3ccfa: A bend hero set's solve, f_81c7d2e0: as the links'.
+signature_offset = 0x17c
+signature = "b9403289 7100053f 5400000b/ff00001f 9000000b/9f00001f"   # (ldr w9, [x20, #0x30]; cmp w9, #1; b.lt *; adrp x11, *)
+builds.e0f3ccfa = { fn = "f_81c7d2e0", offset = 0x19c, to = 0x27c }   # (the set-up's nop, before the first record) # (the loop's way out: ldrb w9, [x25])
+
+[[site]]
+name = "cloth.bendLinksEnd"
+engine = "hos_site_cloth_bend_links_end"
+doc = "A bend hero set's loop has ended (its way out)"
+at = "before"
+shape = "event"
+thread = "worker"
+builds.e0f3ccfa = { fn = "f_81c7d2e0", within = "cloth.bendLinks", offset = 0x27c }   # (the loop's way out)
+
+[[site]]
+name = "cloth.tethers"
+engine = "hos_site_cloth_tethers"
+doc = "A tether set's loop is set up, its first record next (w9 the count): non-zero, the host did every record"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x20:ptr:set", "w9:u32:count"]
+# e0f3ccfa: A tether set's solve, f_81c88940: as the links'.
+signature_offset = 0x174
+signature = "b9403289 7100053f 5400000b/ff00001f f940168a 2f00e407"   # (ldr w9, [x20, #0x30]; cmp w9, #1; b.lt *; ldr x10, [x20, #0x28]; movi d7, #0)
+builds.e0f3ccfa = { fn = "f_81c88940", offset = 0x19c, to = 0x228 }   # (the set-up's last nop) # (the loop's way out: ldrb w9, [x24])
+
+[[site]]
+name = "cloth.tethersEnd"
+engine = "hos_site_cloth_tethers_end"
+doc = "A tether set's loop has ended (its way out)"
+at = "before"
+shape = "event"
+thread = "worker"
+builds.e0f3ccfa = { fn = "f_81c88940", within = "cloth.tethers", offset = 0x228 }   # (the loop's way out)
+
+[[site]]
+name = "cloth.boxes"
+engine = "hos_site_cloth_boxes"
+doc = "updateAabbs' particle loop is about to be set up (x20 the instance): non-zero, the host did the loop"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x20:ptr:instance"]
+# e0f3ccfa: hclSimClothInstance::updateAabbs, f_81b38800: the particle loop's set-up after the timer scope's begin (both of its paths
+# meet there), which loads the count from the instance (x20).
+signature_offset = 0x13c
+signature = "90000009/9f00001f f9434129 b9402a8a"   # (adrp x9, *; ldr x9, [x9, #0x680]; ldr w10, [x20, #0x28])
+builds.e0f3ccfa = { fn = "f_81b38800", offset = 0x13c, to = 0x214 }   # (the set-up's adrp) # (the loop's way out: ldr x10, [x20, #0x2d8])
+
+[[site]]
+name = "cloth.boxesEnd"
+engine = "hos_site_cloth_boxes_end"
+doc = "updateAabbs' particle loop has ended (its way out)"
+at = "before"
+shape = "event"
+thread = "worker"
+builds.e0f3ccfa = { fn = "f_81b38800", within = "cloth.boxes", offset = 0x214 }   # (the loop's way out)
+
+[[site]]
+name = "cloth.cull"
+engine = "hos_site_cloth_cull"
+doc = "The capsule collidable's cull loop is about to be set up (w22 the particles): non-zero, the host did the loop"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:instance", "x20:ptr:particles", "w22:u32:count"]
+# e0f3ccfa: The capsule collidable's cull, f_81b5a3c0: the loop's set-up tests the count (w22) and the form (w24 bit 0).
+signature_offset = 0x278
+signature = "710006df 36000018/fff8001f 5400000b/ff00001f f940228a"   # (cmp w22, #1; tbz w24, #0, *; b.lt *; ldr x10, [x20, #0x40])
+builds.e0f3ccfa = { fn = "f_81b5a3c0", offset = 0x278, to = 0x39c }   # (cmp w22, #1) # (the loop's way out: str w28, [sp, #0x70])
+
+[[site]]
+name = "cloth.cullEnd"
+engine = "hos_site_cloth_cull_end"
+doc = "The capsule collidable's cull loop has ended (its way out)"
+at = "before"
+shape = "event"
+thread = "worker"
+builds.e0f3ccfa = { fn = "f_81b5a3c0", within = "cloth.cull", offset = 0x39c }   # (the loop's way out)
+
+[[site]]
+name = "cloth.verlet"
+engine = "hos_site_cloth_verlet"
+doc = "_integrateTask's Verlet loop is about to be set up (w25 the particles): non-zero, the host did the loop"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x22:ptr:instance", "w25:u32:count"]
+# e0f3ccfa: hclSimulateOperator::_integrateTask, f_81c66a60: the Verlet loop's set-up after the timer scope's begin, which splits the
+# count (w25) into fours.
+signature_offset = 0x468
+signature = "f94007e8 11000f29"   # (ldr x8, [sp, #8]; add w9, w25, #3)
+builds.e0f3ccfa = { fn = "f_81c66a60", offset = 0x468, to = 0x650 }   # (ldr x8, [sp, #8]) # (the loop's way out)
+
+[[site]]
+name = "cloth.verletEnd"
+engine = "hos_site_cloth_verlet_end"
+doc = "_integrateTask's Verlet loop has ended (its way out)"
+at = "before"
+shape = "event"
+thread = "worker"
+builds.e0f3ccfa = { fn = "f_81c66a60", within = "cloth.verlet", offset = 0x650 }   # (the loop's way out)
+
+[[site]]
+name = "cloth.capsule"
+engine = "hos_site_cloth_capsule"
+doc = "The capsule collision is about to enter its record loop (x12 the records' end): non-zero, on to the loop's way out"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x20:ptr:collidable", "x12:u64:end"]
+# e0f3ccfa: The capsule collision, f_81b8c000: the branch into its record loop (mode 0), reached once a call; then the loop of the
+# count & 15 particles left over, and the routine's way out.
+signature_offset = 0x114
+signature = "ad0387e0 14000000/fc000000"   # (stp q0, q1, [sp, #0x70]; b *)
+builds.e0f3ccfa = { fn = "f_81b8c000", offset = 0x118, to = 0x58b4 }   # (b to the record loop) # (the record loop's way out)
+
+[[site]]
+name = "cloth.capsuleRecordsEnd"
+engine = "hos_site_cloth_capsule_records_end"
+doc = "The capsule collision's record loop has ended (its way out), before the particles left over (count & 15)"
+at = "before"
+shape = "event"
+thread = "worker"
+builds.e0f3ccfa = { fn = "f_81b8c000", within = "cloth.capsule", offset = 0x58b4 }   # (the record loop's way out)
+
+[[site]]
+name = "cloth.capsuleTail"
+engine = "hos_site_cloth_capsule_tail"
+doc = "The capsule collision is about to enter its loop of the particles left over (w9 = count & 15): non-zero, all done"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["w9:u32:rest", "x15:ptr:instance"]
+# (the guard: the count & 15 and the loop's constants the callback takes from the code before the site)
+guards = [
+    { offset = 0x58bc, signature = "72000d29 54000000/ff00001f 1e2e1000 2f00e401 12bff00a" },   # (ands w9, w9, #0xf; b.eq *; fmov s0, #1.0; movi d1, #0; mov w10, #0x7fffff)
+]
+builds.e0f3ccfa = { fn = "f_81b8c000", within = "cloth.capsule", offset = 0x58d0, to = 0x11068 }   # (b to the loop of the particles left over) # (the routine's way out)
+
+[[site]]
+name = "cloth.capsuleEnd"
+engine = "hos_site_cloth_capsule_end"
+doc = "The capsule collision is about to return (its way out)"
+at = "before"
+shape = "event"
+thread = "worker"
+builds.e0f3ccfa = { fn = "f_81b8c000", within = "cloth.capsule", offset = 0x11068 }   # (the routine's way out: add sp, sp, #0x4e0)
+
+[[site]]
+name = "cloth.sphere"
+engine = "hos_site_cloth_sphere"
+doc = "The sphere collision is about to enter its record loop (x12 the records' end): non-zero, on to the loop's way out"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x20:ptr:collidable", "x12:u64:end"]
+# e0f3ccfa: The sphere collision, f_81c1a240 mode 0: the branch into its record loop, after the small constant is put in the frame.
+signature_offset = 0xe0
+signature = "3dc09da0 3d8027e0 14000000/fc000000"   # (ldr q0, [x13, #0x270]; str q0, [sp, #0x90]; b *)
+builds.e0f3ccfa = { fn = "f_81c1a240", offset = 0xe8, to = 0x560c }   # (b to the record loop) # (the record loop's way out)
+
+[[site]]
+name = "cloth.sphereRecordsEnd"
+engine = "hos_site_cloth_sphere_records_end"
+doc = "The sphere collision's record loop has ended (its way out), before the particles left over (count & 15)"
+at = "before"
+shape = "event"
+thread = "worker"
+builds.e0f3ccfa = { fn = "f_81c1a240", within = "cloth.sphere", offset = 0x560c }   # (the record loop's way out)
+
+[[site]]
+name = "cloth.skin"
+engine = "hos_site_cloth_skin"
+doc = "Object Space Deform's block loop is at a block (w10 the block, w9 the blocks): non-zero, the host did every block"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x1:ptr:block", "w10:u32:index", "w9:u32:blocks"]
+# e0f3ccfa: Object Space Deform, f_81db9a40: the block loop's head, which the set-up branches to and each block's step reaches
+# after testing the block (w10) against the blocks (w9).
+signature_offset = 0x6bc8
+signature = "f9407aa1 14000000/fc000000 d503201f d503201f d503201f d503201f"   # (ldr x1, [x21, #0xf0]; b * (to the head); nop x4)
+# (the guard: the block's step and test before the head)
+guards = [
+    { offset = 0x6bec, signature = "1100054a 6b09015f 54000000/ff00001f" },   # (add w10, w10, #1; cmp w10, w9; b.eq *)
+]
+builds.e0f3ccfa = { fn = "f_81db9a40", offset = 0x6bf8, to = 0x7830 }   # (the loop's head: prfm pldl1keep, [x27, #0x80]) # (the loop's way out)
+
+[[site]]
+name = "cloth.skinEnd"
+engine = "hos_site_cloth_skin_end"
+doc = "Object Space Deform's block loop has ended (its way out)"
+at = "before"
+shape = "event"
+thread = "worker"
+builds.e0f3ccfa = { fn = "f_81db9a40", within = "cloth.skin", offset = 0x7830 }   # (the loop's way out)
+
+[[site]]
+name = "cloth.bones"
+engine = "hos_site_cloth_bones"
+doc = "Mesh Bone Deform's bone loop is about to be set up (x19, x21 the operator's objects): non-zero, the host did the loop"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:operator", "x21:ptr:mesh"]
+# e0f3ccfa: Mesh Bone Deform, f_81ce6500: the bone loop's set-up after the timer scope's begin. Three functions beside it share its
+# set-up, so the signature is two words of the timer scope's begin before it, and the set-up the callback mirrors a guard.
+signature_offset = 0xdc
+signature = "f9421508 b9400108"   # (ldr x8, [x8, #0x428]; ldr w8, [x8])
+guards = [
+    { offset = 0x124, signature = "b9403a68 34000008/ff00001f b9405aa8 7100051f 5400000b/ff00001f" },   # (ldr w8, [x19, #0x38]; cbz w8, *; ldr w8, [x21, #0x58]; cmp w8, #1; b.lt *)
+]
+builds.e0f3ccfa = { fn = "f_81ce6500", offset = 0x124, to = 0x35c }   # (ldr w8, [x19, #0x38]) # (the loop's way out)
+
+[[site]]
+name = "cloth.bonesEnd"
+engine = "hos_site_cloth_bones_end"
+doc = "Mesh Bone Deform's bone loop has ended (its way out)"
+at = "before"
+shape = "event"
+thread = "worker"
+builds.e0f3ccfa = { fn = "f_81ce6500", within = "cloth.bones", offset = 0x35c }   # (the loop's way out)
+
+# The software occlusion rasterizer and Hi-Z pyramid on host code (HOS_NATIVE_OCC_RASTER; game/crates/occ-raster).
+[[site]]
+name = "occ.raster"
+engine = "hos_site_occ_raster"
+doc = "Software occlusion heightfield rasterizer and Hi-Z pyramid (f_808226e0, x19 self, w8 pixel count): non-zero, host did the body"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:self"]
+# e0f3ccfa: f_808226e0's cell-raster and mip-build loops (+0x48c..+0x117c); the guard: the code at the way on, which
+# reads w8 and the object's stats.
+signature_offset = 0x48c
+signature = "7100047f 5400000b/ff00001f 1b097c62 aa1f03e1 d503201f f9432a6e"
+guards = [
+    { offset = 0x117c, signature = "39400669 37000009/fff8001f 6d5323e9 6d522beb" },
+]
+builds.e0f3ccfa = { fn = "f_808226e0", offset = 0x48c, to = 0x117c }   # (the cell loop's set-up) # (the way on after the Hi-Z pyramid)
+
+[[site]]
+name = "occ.rasterEnd"
+engine = "hos_site_occ_raster_end"
+doc = "Software occlusion rasterizer body and Hi-Z pyramid ended (its way out)"
+at = "before"
+shape = "event"
+thread = "worker"
+builds.e0f3ccfa = { fn = "f_808226e0", within = "occ.raster", offset = 0x117c }   # (the way on)
+
+# A movie's frame count above a 60 cap (issue 1742; game_core::video).
+[[site]]
+name = "movie.frameCount"
+engine = "hos_site_movie_frame_count"
+doc = "A movie player's count of its updates is about to step by one (add w8, w8, #1; x20 the player): the callback steps w8"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["x20:ptr:player", "w8:u32:count"]
+# e0f3ccfa: A movie's frame count above a 60 cap (issue 1742; game_core::video). The game's movie player counts its updates while a
+# movie plays (f_83b7c710: one more at +760 of the player, x20, each update), and a cutscene that shows a movie places
+# its narration, its rumble and its end by that count. The count grows by the frames' time instead (1 an update as
+# shipped while the host gives no frame time). The same three instructions are in the player's other branch, at +0x1f8,
+# which the text patch did not change either.
+signature_offset = 0xb4
+signature = "b942fa88 11000508 b902fa88 14000000/fc000000"   # (ldr w8, [x20, #0x2f8]; add w8, w8, #1; str w8, [x20, #0x2f8]; b *)
+builds.e0f3ccfa = { fn = "f_83b7c710", offset = 0xb8 }
+
+# Scene format (host/nn_vi.c hos_scene_rgba16f: a mod asks for it, the hdr system mod with Native HDR and PsychoV35).
+[[site]]
+name = "render.sceneFormat"
+engine = "hos_site_scene_format"
+doc = "The scene buffer's other format, R11G11B10F (mov w9, #0x1a), before the pick: the callback sets w9 in its place"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["w9:u32:format"]
+# e0f3ccfa: Scene format (host/nn_vi.c hos_scene_rgba16f: a mod asks for it, the hdr system mod with Native HDR and PsychoV35).
+# f_80672260 picks the format of the scene buffer the game tone maps into (main+0x652340: RGBA16F, 44, under two of its
+# flags, else R11G11B10F, 26: csel w9, w10, w9, ne) and makes the buffer again when the one it has differs (+440).
+# R11G11B10F has no sign and 6 bits of mantissa, so the native HDR banded; with the switch on both choices are RGBA16F
+# (RenoDX's monarch-oot-oz patch of main+0x65234C, github.com/clshortfuse/renodx, MIT).
+signature_offset = 0xe0
+signature = "5280058a 2a490ee9 7100013f 52800349 1a891149"   # (mov w10, #0x2c; orr w9, w23, w9, lsr #3; cmp w9, #0; mov w9, #0x1a; csel w9, w10, w9, ne)
+builds.e0f3ccfa = { fn = "f_80672260", offset = 0xec }
+
+# The mods' damage rules (game/crates/game-core's rules; docs/dev/reference/actors.md). Before player.lifeHit at the same
+# instruction, so it runs first: the Debug tab's scale is applied to the ruled hit.
+[[site]]
+name = "rules.lifeHit"
+doc = "An actor's life is about to be written by the damage's compare-and-swap: the mods' damage rules give the new life (w12)"
+at = "before"
+shape = "data"
+thread = "worker"
+rule = "life_rules_hit"
+value = "rules.life"
+args = ["x19:ptr:target", "x13:ptr:life", "w11:u32:old", "w12:u32:next", "w9:u32:hit"]
+signature_offset = 0x42c
+signature = "7201019f 1a8b13ec 2a0a03eb 88ab7dac 6b0a017f"   # (tst w12, #0x80000000; csel w12, wzr, w11, ne; mov w11, w10; cas w11, w12, [x13]; cmp w11, w10)
+builds.e0f3ccfa = { fn = "f_804bd8c0", offset = 0x438 }
+
+# Heart protection and Hero's last damage rules (game_core::engine, game_core::rules::life_last). The core's: its engine callbacks
+# here are heart protection (game_core::debug::hearts_protected: the Cheats mod's row, an input movie's, the test runs'
+# switch) and, at player.lifeWrite, the mods' last rules (Damage taken, TypeScript, is one); no mod has a handler here.
+[[site]]
+name = "player.lifeHit"
+engine = "hos_site_life_hit"
+doc = "An actor's life is about to be written by the damage's compare-and-swap (w11 the life, w12 the new life, w9 the hit)"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:actor", "x13:ptr:life", "w11:u32:old", "w12:u32:next", "w9:u32:hit"]
+# e0f3ccfa: The Debug tab's Damage taken and heart protection (mods/damage): an actor's life (x19 the actor) is written by one of
+# two compare-and-swaps of f_804bd8c0 (cas w11, w12, [x13]: the life loaded, w11, and the new life, w12). Before each, a
+# write that lowers the player's own life (x13 its life field, the pointer at +0x1c10 plus 8) takes the host's new life
+# instead. The first is the damage, x9 still the whole hit before the game clamped the life at 0; the second takes the
+# difference as the hit.
+signature_offset = 0x42c
+signature = "7201019f 1a8b13ec 2a0a03eb 88ab7dac 6b0a017f"   # (tst w12, #0x80000000; csel w12, wzr, w11, ne; mov w11, w10; cas w11, w12, [x13]; cmp w11, w10)
+builds.e0f3ccfa = { fn = "f_804bd8c0", offset = 0x438 }
+
+[[site]]
+name = "player.lifeWrite"
+engine = "hos_site_life_write"
+doc = "An actor's life is about to be written by the other compare-and-swap (w11 the life, w12 the new life)"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:actor", "x13:ptr:life", "w11:u32:old", "w12:u32:next"]
+signature_offset = 0x608
+signature = "0b0a016c 2a0a03eb 88ab7dac 6b0a017f"   # (add w12, w11, w10; mov w11, w10; cas w11, w12, [x13]; cmp w11, w10)
+builds.e0f3ccfa = { fn = "f_804bd8c0", offset = 0x610 }
+
+# Hero's update and the Debug tab's flight (game_core::debug).
+[[site]]
+name = "player.update"
+engine = "hos_site_player_update"
+doc = "An actor's movement update is about to test its flag byte (+0x6a5, w8) and move its body (x19 the actor)"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:actor"]
+# e0f3ccfa: Hero's update and the Debug tab's flight (game_core::debug). f_82c415e0, an actor's movement update (x19 the actor), tests
+# its flag byte at +0x6a5 (tbnz w8, #1) before it moves the body: hos_game_lift_player sees Hero there (the state tap,
+# the player service, the flight's lift); its pose matrix (x25) is written at +0x198, where its two paths meet, and the
+# flight's rotation goes over it. f_806d2530 hands a controller's transform (x0, the matrix x1) to its virtual method at
+# +0x94.
+signature_offset = 0x13c
+signature = "395a9668 910ca277 5280189c f9000bea 37080008/fff8001f"   # (ldrb w8, [x19, #0x6a5]; add x23, x19, #0x328; mov w28, #0xc4; str x10, [sp, #0x10]; tbnz w8, #1, *)
+builds.e0f3ccfa = { fn = "f_82c415e0", offset = 0x14c }
+
+[[site]]
+name = "player.pose"
+engine = "hos_site_player_pose"
+doc = "An actor's pose matrix (x25) has been written by its movement update (x19 the actor)"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:actor", "x25:ptr:matrix"]
+signature_offset = 0x194
+signature = "3d800b22 f9413a68 0a1c02d8"   # (str q2, [x25, #0x20]; ldr x8, [x19, #0x270]; and w24, w22, w28)
+builds.e0f3ccfa = { fn = "f_82c415e0", offset = 0x198 }
+
+[[site]]
+name = "player.flightRotation"
+engine = "hos_site_flight_rotation"
+doc = "A controller's transform is about to go to its virtual method (x0 the controller, x1 the matrix)"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:controller", "x1:ptr:matrix"]
+signature_offset = 0x88
+signature = "f9412908 bd002fe1 bd003fe0 d63f0100"   # (ldr x8, [x8, #0x250]; str s1, [sp, #0x2c]; str s0, [sp, #0x3c]; blr x8)
+builds.e0f3ccfa = { fn = "f_806d2530", offset = 0x94 }
+
+# The Debug tab's free camera (game_core::debug).
+[[site]]
+name = "camera.view"
+engine = "hos_site_camera_view"
+doc = "A camera's view is about to be gone through (the head of the views' loop; x20 the view)"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x20:ptr:view"]
+# e0f3ccfa: The Debug tab's free camera (game_core::debug): the head of f_804e48c0's loop
+# over a camera's views (x20 the view), each time round.
+signature_offset = 0x7a4
+signature = "2d060283 f9401268 b4000008/ff00001f"   # (stp s3, s0, [x20, #0x30]; ldr x8, [x19, #0x20]; cbz x8, *)
+builds.e0f3ccfa = { fn = "f_804e48c0", offset = 0x7a8 }
+
+# The Debug tab's Movement speed (game_core::debug).
+[[site]]
+name = "player.speedMove"
+engine = "hos_site_speed_per_frame"
+doc = "Hero's move has taken a controller into x0, its speed in metres a frame in s0, before it sets it (the first branch)"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:controller", "s0:f32:speed"]
+# e0f3ccfa: The Debug tab's Movement speed (game_core::debug): a character controller's forward speed (s0), on its way to
+# *(controller+40)+472, which the physics step moves the body by with its collisions; the host scales Hero's while the
+# row is above 1x. Four places set it, each after the controller is in x0: f_809552f0, the move Hero's own walk, run and
+# swim go through (the speed in metres a frame), at its two inlined calls of the setter; the setter itself, f_80559df0
+# (the controller's vtable +0x70, metres a second); and f_80964bf0, which takes the CCT component and inlines that
+# setter. The setter's code is in the game twice; its signature runs to the padding after it, which only this copy has.
+signature_offset = 0x134
+signature = "f9400500 52a84e09 1e270121 90000009/9f00001f"   # (ldr x0, [x8, #8]; mov w9, #0x42700000; fmov s1, w9; adrp x9, *)
+builds.e0f3ccfa = { fn = "f_809552f0", offset = 0x134 }
+
+[[site]]
+name = "player.speedMoveOther"
+engine = "hos_site_speed_per_frame"
+doc = "Hero's move has taken a controller into x0, its speed in metres a frame in s0, before it sets it (the second branch)"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:controller", "s0:f32:speed"]
+signature_offset = 0x1ec
+signature = "f9400500 52a84e09 1e270121 f9400008"   # (ldr x0, [x8, #8]; mov w9, #0x42700000; fmov s1, w9; ldr x8, [x0])
+builds.e0f3ccfa = { fn = "f_809552f0", offset = 0x1ec }
+
+[[site]]
+name = "player.speedSet"
+engine = "hos_site_speed_per_second"
+doc = "A character controller's forward speed is about to be set (x0 the controller, s0 the speed in metres a second)"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:controller", "s0:f32:speed"]
+signature_offset = 0x18
+signature = "b9402109 321f0129 b9002109 bd01d900 d65f03c0 00000000"   # (ldr w9, [x8, #0x20]; orr w9, w9, #2; str w9, [x8, #0x20]; str s0, [x8, #0x1d8]; ret; the padding)
+builds.e0f3ccfa = { fn = "f_80559df0" }
+
+[[site]]
+name = "player.speedSetComponent"
+engine = "hos_site_speed_per_second"
+doc = "A CCT component's controller has been taken into x0, its forward speed in s0 in metres a second, before it is set"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:controller", "s0:f32:speed"]
+signature = "f9400400 f9400008 f9403901 90000008/9f00001f"   # (ldr x0, [x0, #8]; ldr x8, [x0]; ldr x1, [x8, #0x70]; adrp x8, *)
+builds.e0f3ccfa = { fn = "f_80964bf0", offset = 0x0 }
+
+# A horse's jump blend above 60 fps (game_core::fixes::high_fps).
+[[site]]
+name = "horse.jumpStep"
+engine = "hos_site_horse_jump_step"
+doc = "A horse's jump tests its step (s10) against 1: an answer of non-zero takes the branch past the slow-motion one"
+at = "branch"
+shape = "data"
+thread = "worker"
+args = ["s10:f32:step"]
+# e0f3ccfa: A horse's jump blend above 60 fps (game_core::fixes::high_fps). A horse's jump state machine, f_82c59eb0 (s10 its step):
+# while the horse gets ready to jump it sets the blend frames into its JumpReady animation each frame, and with a step
+# under 1 (slow motion at 60 fps) it takes them from last frame's plus the step. Above 60 fps every step is under 1, and
+# Steed galloped through fences while her body went over them. The branch past the slow-motion branch (fcmp s10, 1.0;
+# b.pl) is taken too when the step is the whole frame's (the time object's step).
+signature_offset = 0xf64
+signature = "f85d83a8 1e2e1009 1e292140 54000005/ff00001f"   # (ldur x8, [x29, #-0x28]; fmov s9, #1.0; fcmp s10, s9; b.pl *)
+builds.e0f3ccfa = { fn = "f_82c59eb0", offset = 0xf70 }
+
+# A box light taken again from its pool starts neutral (game_core::fixes::box_light).
+[[site]]
+name = "light.boxAcquired"
+engine = "hos_site_light_box_acquired"
+doc = "A box light's pool-acquire callback has returned, with x20 the new light and both pool and light locks still held"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x20:ptr:box"]
+# e0f3ccfa: the box manager's acquire, f_831eaa90, after its virtual callback and before either unlock. The exact
+# unlock calls tell it from otherwise identical light-pool routines; the guard checks the light's lock taken before.
+signature_offset = 0x7c
+signature = "d63f0100 9100c280 9429de57 91002260 9429de55"
+guards = [{ offset = 0x5c, signature = "9100c280 9429de5c" }]
+builds.e0f3ccfa = { fn = "f_831eaa90", offset = 0x80 }
+
+# The texture data heap's compaction asked for once in a while (game_core::fixes::tex_compact, HOS_TEX_COMPACT_MS).
+[[site]]
+name = "texture.compactAsk"
+engine = "hos_site_tex_compact_ask"
+doc = "The texture manager tests whether it may ask for a compaction round (w8 its flags): an answer of non-zero does not ask"
+at = "branch"
+shape = "data"
+thread = "worker"
+args = ["w8:u32:flags"]
+# e0f3ccfa: The texture data heap's compaction asked for once in a while (game_core::fixes::tex_compact, HOS_TEX_COMPACT_MS). The
+# texture data manager's per-frame step, f_80797240: with no round asked for (+776) and its flag bit 1 set (+960, set
+# once at its setup) it asks the Compaction thread for one (+776 = 1). The test of bit 1 (tbz w8, #1 past the ask) also
+# asks the host whether it may ask now.
+signature_offset = 0x34
+signature = "394f0268 36080008/fff8001f 910c2268"   # (ldrb w8, [x19, #0x3c0]; tbz w8, #1, *; add x8, x19, #0x308)
+builds.e0f3ccfa = { fn = "f_80797240", offset = 0x38 }
+
+# The physics solver's step count above 60 fps (issue 1798; game_core::fixes::high_fps).
+[[site]]
+name = "physics.solverSteps"
+engine = "hos_site_solver_steps"
+doc = "The solver's step count has been cut from the frame step (w1; s0 the scaled step, s1 the steps a frame), before its store"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["w1:u32:steps", "s0:f32:scaled", "s1:f32:perFrame"]
+# e0f3ccfa: The physics solver's step count above 60 fps (issue 1798; game_core::fixes::high_fps): f_838ceb80 and f_838cfc10 (the same
+# code in both) cut frame step * steps a frame + 0.001 (s0; s1 the steps a frame) to the solver's step count (fcvtzs w1,
+# s0) and store it at +712 of the solver (x0). With the frames' own time the host rounds it up instead, at least 1, so
+# Hero stays on moving platforms.
+signature_offset = 0x60
+signature = "bd403b20 bd440d02 f9400008 5e21d821 1f010800 1e380001 b902c801"   # (ldr s0, [x25, #0x38]; ...; fmadd s0, s0, s1, s2; fcvtzs w1, s0; str w1, [x0, #0x2c8])
+builds.e0f3ccfa = { fn = "f_838ceb80", offset = 0x74 }
+
+[[site]]
+name = "physics.solverStepsOther"
+engine = "hos_site_solver_steps"
+doc = "The same in the solver's other update (w1; s0 the scaled step, s1 the steps a frame), before its store"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["w1:u32:steps", "s0:f32:scaled", "s1:f32:perFrame"]
+signature_offset = 0xfc
+signature = "bd403a60 bd440d02 f9400008 5e21d821 1f010800 1e380001 b902c801"   # (ldr s0, [x19, #0x38]; ...; fcvtzs w1, s0; str w1, [x0, #0x2c8])
+builds.e0f3ccfa = { fn = "f_838cfc10", offset = 0x110 }
+
+# Above a Frame rate cap of 60, the sound job at 60 Hz and the music manager's time and flags (game_core::fixes::high_fps; at
+# a cap of 60 the host hands back what the game computed).
+[[site]]
+name = "sound.job"
+engine = "hos_site_sound_job"
+doc = "The sound manager's job is about to run a phase (w2); a callback that answers non-zero holds it (phases 1 and 2 at 60 Hz above 60 fps)"
+can_return = true
+shape = "data"
+thread = "worker"
+args = ["w2:u32:phase"]
+# e0f3ccfa: Above a Frame rate cap of 60, the sound job at 60 Hz and the music manager's time and flags (game_core::fixes::high_fps; at
+# a cap of 60 the host hands back what the game computed). After zortos293/Lichii PR #1289 (auz466), which does the same
+# as a code patch for the emulator. - The sound manager's job, f_80435300 (its phase in w2; phase 0 loads the game step,
+# [[slot]]+0x10, the slot the pointer to the time object at 0x84c9e890, and hands it to the sound engine): its entry
+# asks the gate whether to run now (60 Hz above 60 fps, the other phases following phase 0), and the step it loads
+# becomes a whole one while the gate holds the job. - The music manager's update, f_83373400 (game::Bgm, run by that
+# job, so at 60 Hz too): its own loads of the time object's step (+16, s8) and seconds (+24, s9) are the host's, so it
+# counts a whole step and its seconds, not the frame's part (its clock ran at 60 / fps of the real one). Its entry takes
+# the change flags the gate held back, and its four reads of the battle manager's change flags ([x26]+2200) get them
+# with the byte: flags set for one frame the gate held are not lost (the battle music after a fight).
+signature_offset = 0x20
+signature = "35000002/ff00001f 90000008/9f00001f aa0003f3 f9444908 f9400108 bd401100"   # (cbnz w2, *; adrp x8, *; mov x19, x0; ldr x8, [x8, #0x890]; ldr x8, [x8]; ldr s0, [x8, #0x10])
+builds.e0f3ccfa = { fn = "f_80435300" }
+
+[[site]]
+name = "sound.jobStep"
+engine = "hos_site_sound_job_step"
+doc = "The sound job's phase 0 has loaded the frame step (s0) it hands the sound engine"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["s0:f32:step"]
+signature_offset = 0x20
+signature = "35000002/ff00001f 90000008/9f00001f aa0003f3 f9444908 f9400108 bd401100"
+builds.e0f3ccfa = { fn = "f_80435300", offset = 0x34 }
+
+[[site]]
+name = "sound.moduleUpdate"
+engine = "hos_site_sound_module"
+doc = "The sound job's phase 0 is about to call a module's first update (x0 the module); non-zero skips the call"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:module"]
+# e0f3ccfa: f_80435860, phase 0's second half: the modules' two loops over [x0+232] (vt+40, then vt+48), then the sound system's
+# update (f_8012f9c0). On a frame the gate held, the music manager's and the song playbacks' note module's calls are skipped.
+signature_offset = 0x30
+signature = "f84086a0 f9400009 b9401808 f9401529 12000101 d63f0120 f10022d6"   # (ldr x0, [x21], #8; ldr x9, [x0]; ldr w8, [x0, #0x18]; ldr x9, [x9, #0x28]; and w1, w8, #1; blr x9; subs x22, x22, #8)
+builds.e0f3ccfa = { fn = "f_80435860", offset = 0x44, to = 0x48 }   # (blr x9: the module's vt+40) # (subs x22, x22, #8: the next module)
+
+[[site]]
+name = "sound.moduleUpdateLate"
+engine = "hos_site_sound_module"
+doc = "The sound job's phase 0 is about to call a module's second update (x0 the module); non-zero skips the call"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:module"]
+signature_offset = 0x60
+signature = "f94002a0 39406008 37000008/fff8001f f9400008 f9401908 d63f0100 910022b5"   # (ldr x0, [x21]; ldrb w8, [x0, #0x18]; tbnz w8, #0, *; ldr x8, [x0]; ldr x8, [x8, #0x30]; blr x8; add x21, x21, #8)
+builds.e0f3ccfa = { fn = "f_80435860", offset = 0x74, to = 0x78 }   # (blr x8: the module's vt+48) # (add x21, x21, #8: the next module)
+
+[[site]]
+name = "music.update"
+engine = "hos_site_music_update"
+doc = "The music manager's update is about to run (each run of the sound job's phase that runs it)"
+shape = "data"
+thread = "worker"
+signature_offset = 0x3c
+signature = "f9444908 f9400108 bd401108 bd401909 f9435ef7"   # (ldr x8, [x8, #0x890]; ldr x8, [x8]; ldr s8, [x8, #0x10]; ldr s9, [x8, #0x18]; ldr x23, [x23, #0x6b8])
+builds.e0f3ccfa = { fn = "f_83373400" }
+
+[[site]]
+name = "music.time"
+engine = "hos_site_music_time"
+doc = "The music manager has loaded the time object's step (s8) and seconds (s9; x8 the time object)"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x8:ptr:time", "s8:f32:step", "s9:f32:seconds"]
+signature_offset = 0x3c
+signature = "f9444908 f9400108 bd401108 bd401909 f9435ef7"
+builds.e0f3ccfa = { fn = "f_83373400", offset = 0x48 }
+
+[[site]]
+name = "music.changeFlags"
+engine = "hos_site_music_change_flags"
+doc = "The music manager has read the battle manager's change flags (w8; x26 + 2200 the byte) to test bit 5"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x26:ptr:battle", "w8:u8:flags"]
+signature_offset = 0x280
+signature = "39626348 36280008/fff8001f"   # (ldrb w8, [x26, #0x898]; tbz w8, #5, *)
+builds.e0f3ccfa = { fn = "f_83373400", offset = 0x280 }
+
+[[site]]
+name = "music.changeFlags1"
+engine = "hos_site_music_change_flags"
+doc = "The music manager has read the change flags again (w8) to test bit 1"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x26:ptr:battle", "w8:u8:flags"]
+signature_offset = 0x3c0
+signature = "39626348 36080008/fff8001f"   # (ldrb w8, [x26, #0x898]; tbz w8, #1, *)
+builds.e0f3ccfa = { fn = "f_83373400", offset = 0x3c0 }
+
+[[site]]
+name = "music.changeFlags2"
+engine = "hos_site_music_change_flags"
+doc = "The music manager has read the change flags again (w8) to test bit 2"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x26:ptr:battle", "w8:u8:flags"]
+signature_offset = 0x550
+signature = "39626348 36100008/fff8001f"   # (ldrb w8, [x26, #0x898]; tbz w8, #2, *)
+builds.e0f3ccfa = { fn = "f_83373400", offset = 0x550 }
+
+[[site]]
+name = "music.changeFlags6"
+engine = "hos_site_music_change_flags"
+doc = "The music manager has read the change flags again (w8) to test bit 6"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x26:ptr:battle", "w8:u8:flags"]
+signature_offset = 0x64c
+signature = "39626348 36300008/fff8001f"   # (ldrb w8, [x26, #0x898]; tbz w8, #6, *)
+builds.e0f3ccfa = { fn = "f_83373400", offset = 0x64c }
+
+# Hero's driven body's target above 60 fps (issue 1494; game_core::fixes::high_fps).
+[[site]]
+name = "physics.driveTarget"
+engine = "hos_site_drive_target"
+doc = "A body driven to a target has been loaded (x23; x20 the controller), before its target (+0x3c) is read"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x20:ptr:controller", "x23:ptr:body"]
+# e0f3ccfa: Hero's driven body's target above 60 fps (issue 1494; game_core::fixes::high_fps). A rigid body's update before the physics
+# step, f_804f5030, on its path for a body driven to a target (x20 the controller): the game sets the target (+0x3c) to
+# the body's position plus this frame's move and asks for (target - position) / dt. Above 60 fps Havok's solve delivers
+# only part of it, the next target starts from where the body ended up, and Hero's pull-up onto a ledge fell short.
+# After the body's load, before the target is read, the host adds last update's shortfall to Hero's. The path is in the
+# function twice, the body loaded into x23 or x24.
+signature_offset = 0x1b4
+signature = "f9407a97 2d478682 bd404680"   # (ldr x23, [x20, #0xf0]; ldp s2, s1, [x20, #0x3c]; ldr s0, [x20, #0x44])
+builds.e0f3ccfa = { fn = "f_804f5030", offset = 0x1b4 }
+
+[[site]]
+name = "physics.driveTargetOther"
+engine = "hos_site_drive_target_other"
+doc = "The same on the path's other copy (x24 the body; x20 the controller), before the target is read"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x20:ptr:controller", "x24:ptr:body"]
+signature_offset = 0xe6c
+signature = "f9407a98 2d478682 bd404680"   # (ldr x24, [x20, #0xf0]; ldp s2, s1, [x20, #0x3c]; ldr s0, [x20, #0x44])
+builds.e0f3ccfa = { fn = "f_804f5030", offset = 0xe6c }
+
+# Below 60 fps, Havok cloth (Hero's cap, romfs Phive/Cloth; game_core::fixes::high_fps).
+[[site]]
+name = "cloth.time"
+engine = "hos_site_cloth_time"
+doc = "The cloth's per-frame setup has loaded its step context's time (s0, the low half of d0; x22 the context)"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x22:ptr:context", "s0:f32:seconds"]
+# e0f3ccfa: Below 60 fps, Havok cloth (Hero's cap, romfs Phive/Cloth; game_core::fixes::high_fps): the simulate operator's per-frame
+# setup, f_81b3aa48, loads its step context's time (x22 + 8, ldr d0) and stores it with a substep's (+44, +48 of its
+# frame data). The time is a 60th whatever the frame, so the cloth ran slow (0.3 of the clock at 18 fps). The host
+# multiplies it by the game's frame step while that is over 1 (the float f_83b6ea90 writes at 0x84d61fc8).
+signature_offset = 0x220
+signature = "fd4006c0 bd417ea1 1e211800"   # (ldr d0, [x22, #8]; ldr s1, [x21, #0x17c]; fdiv s0, s0, s1)
+builds.e0f3ccfa = { fn = "f_81b3aa48", offset = 0x220 }
+
+# Counters that add the frame step, or the step times a whole number, cut to whole frames (game/crates/game-core/src/video.rs
+# frame_whole, frame_whole_times; registered in game/crates/game-core/src/engine.rs).
+[[site]]
+name = "frame.wholePickup"
+engine = "hos_site_whole_pickup"
+doc = "The pick-up indicator's step toward the wallet has been made (s0), before its cut to whole frames (fcvtzs w12, s0)"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:indicator", "s0:f32:amount"]
+# e0f3ccfa: Counters that add the frame step, or the step times a whole number, cut to whole frames (host/frame_whole.h,
+# host/nn_vi.c hos_frame_whole). At 60 fps the step is 1; under a Frame rate cap above 60 it is the frame's own time,
+# under 1 (0.42 at 144 fps), and the cut is 0 every frame. Each site replaces its cut (fcvtzs or fcvtzu) with the host's
+# whole frames, the fractions carried per counter while the frames' own time is the step; otherwise cut as the game
+# does: - f_80a87e50, the pick-up indicator above Hero's head (a rupee, a GreatTree Stick): the count it shows (+864) moves
+# toward the wallet's (+860) by (int)(step * max(distance / 50, 1)) and the indicator fades when they meet (issue 1832).
+# - f_800672e0, the water renderer: its ripple simulation runs (int)step times the water's substeps (+76 of the pass)
+# each frame. Found by atk3001 for Lichii (zortos293/Lichii#1152), as ported to Fritchii (Frizti/Fritchii d389685a4,
+# 063dbb741): its remainder is kept per water object (x21). The substeps are carried, not the frames (issue 1199): w9
+# the whole substeps, w8 then 1, 2 or 3 every frame at 108 fps. - f_803edf70, the time of day: each frame it adds
+# (int)(2 * step) game seconds (+60) to the seconds of the day. (Its other cut, into w8 at +0x1f0 in the branch that
+# sets the time from another source, stays the game's.) - f_832b32b0, Scarecrow's Song playback, f_832b6840, the
+# eight-note recording (mode 10; its mode-13 cut stays the game's) and f_832b2690, the recording's completion: the
+# elapsed frames (+0x265fc, or the counter at x9) (issue 2668). - f_80652cb0, the floor web (the Great Tree's):
+# (int)step simulation steps a frame, clamped to 0..3; its remainder is kept per web (+2296), before the clamp
+# (https://upstream.invalid/NotRexed/Upstream/issues/2667).
+signature_offset = 0x4a8
+signature = "1e230181 1e210800 1e38000c 6b09011f"   # (ucvtf s1, w12; fmul s0, s0, s1; fcvtzs w12, s0; cmp w8, w9)
+builds.e0f3ccfa = { fn = "f_80a87e50", offset = 0x4b0 }
+
+[[site]]
+name = "frame.wholeWater"
+engine = "hos_site_whole_water"
+doc = "The water's substeps (w8) are loaded and its step (s0) is about to be cut to whole frames (fcvtzs w9, s0)"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["x21:ptr:water", "w8:u32:substeps", "s0:f32:amount"]
+signature_offset = 0x314
+signature = "b9404e68 1e380009 9000001b/9f00001f"   # (ldr w8, [x19, #0x4c]; fcvtzs w9, s0; adrp x27, *)
+builds.e0f3ccfa = { fn = "f_800672e0", offset = 0x318 }
+
+[[site]]
+name = "frame.wholeTimeOfDay"
+engine = "hos_site_whole_time_of_day"
+doc = "The time of day's game seconds this frame (2 * step, s0) are about to be cut to whole ones (fcvtzs w8, s0)"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:clock", "s0:f32:amount"]
+signature_offset = 0x4c
+signature = "1e202800 1e380008 b9003e68"   # (fadd s0, s0, s0; fcvtzs w8, s0; str w8, [x19, #0x3c])
+builds.e0f3ccfa = { fn = "f_803edf70", offset = 0x50 }
+
+[[site]]
+name = "frame.wholeScarecrowPlay"
+engine = "hos_site_whole_scarecrow"
+doc = "Scarecrow's Song playback's elapsed frames: the step (s0) about to be cut to whole frames (fcvtzu w8, s0)"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:song", "s0:f32:amount"]
+signature_offset = 0x15c
+signature = "bd401100 1e390008 0b080128 b8346a68"   # (ldr s0, [x8, #0x10]; fcvtzu w8, s0; add w8, w9, w8; str w8, [x19, x20])
+builds.e0f3ccfa = { fn = "f_832b32b0", offset = 0x160 }
+
+[[site]]
+name = "frame.wholeScarecrowRecord"
+engine = "hos_site_whole_scarecrow_record"
+doc = "The eight-note recording's elapsed frames (x9 the counter): the step (s0) about to be cut to whole frames (fcvtzu w8, s0)"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["x9:ptr:counter", "s0:f32:amount"]
+signature_offset = 0x2c4
+signature = "bd401100 1e390008 0b080148 14000000/fc000000"   # (ldr s0, [x8, #0x10]; fcvtzu w8, s0; add w8, w10, w8; b *)
+builds.e0f3ccfa = { fn = "f_832b6840", offset = 0x2c8 }
+
+[[site]]
+name = "frame.wholeScarecrowLast"
+engine = "hos_site_whole_scarecrow"
+doc = "The recording's last note's elapsed frames: the step (s0) about to be cut to whole frames (fcvtzu w8, s0)"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:song", "s0:f32:amount"]
+signature_offset = 0x34
+signature = "bd401100 1e390008 0b080128 b905fe88"   # (ldr s0, [x8, #0x10]; fcvtzu w8, s0; add w8, w9, w8; str w8, [x20, #0x5fc])
+builds.e0f3ccfa = { fn = "f_832b2690", offset = 0x38 }
+
+[[site]]
+name = "frame.wholeFloorWeb"
+engine = "hos_site_whole_floor_web"
+doc = "The floor web's simulation steps this frame (s0) are about to be cut to whole ones (fcvtzs w22, s0), before the 0..3 clamp"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:web", "s0:f32:amount"]
+signature_offset = 0x4c
+signature = "1e201900 1e380016 bd4b8a60"   # (fdiv s0, s8, s0; fcvtzs w22, s0; ldr s0, [x19, #0xb88])
+builds.e0f3ccfa = { fn = "f_80652cb0", offset = 0x50 }
+
+# A moving floor's carry above 60 fps (issue 439; game_core::fixes::high_fps).
+[[site]]
+name = "physics.floorCarry"
+engine = "hos_site_floor_carry"
+doc = "A character's floor carry tests the physics' 1/dt (s0) against 100: the tenth's branch taken only with a non-zero answer"
+at = "allow"
+shape = "data"
+thread = "worker"
+args = ["s0:f32:invDt"]
+# e0f3ccfa: A moving floor's carry above 60 fps (issue 439; game_core::fixes::high_fps). Three characters' update modules (f_80159dc0,
+# f_8015d490, f_838baa40) carry a character that stands on a moving floor by the floor's velocity, but first test the
+# physics time object's 1/dt (its +40, s0) against 100 and, above it (a frame under 10 ms: at 60 fps, time slowed below
+# 0.6), carry it by a tenth of it (b.gt to that branch). Above 100 fps every frame is under 10 ms, so Hero and the
+# enemies slid to the back of the Shadow Temple's barge. Each b.gt is taken only when the host agrees too: above a 60
+# fps cap, on a frame under a 60 fps one, 1/dt times the frame's step over 100, the game's test as at 60 fps.
+signature_offset = 0x298
+signature = "f9400328 f9406108 bd402900 52a85908 1e270101 1e212000 5400000c/ff00001f"   # (ldr x8, [x25]; ldr x8, [x8, #0xc0]; ldr s0, [x8, #0x28]; mov w8, #0x42c80000; fmov s1, w8; fcmp s0, s1; b.gt *)
+builds.e0f3ccfa = { fn = "f_80159dc0", offset = 0x2b0 }
+
+[[site]]
+name = "physics.floorCarryOther"
+engine = "hos_site_floor_carry"
+doc = "The same test in the second module (s0 the physics' 1/dt)"
+at = "allow"
+shape = "data"
+thread = "worker"
+args = ["s0:f32:invDt"]
+signature_offset = 0x270
+signature = "bd402900 52a85908 1e270101 1e212000 5400000c/ff00001f 39424b28 37080008/fff8001f f94006a0"   # (ldr s0, [x8, #0x28]; ...; b.gt *; ldrb w8, [x25, #0x92]; tbnz w8, #1, *; ldr x0, [x21, #8])
+builds.e0f3ccfa = { fn = "f_8015d490", offset = 0x280 }
+
+[[site]]
+name = "physics.floorCarryThird"
+engine = "hos_site_floor_carry"
+doc = "The same test in the third module (s0 the physics' 1/dt)"
+at = "allow"
+shape = "data"
+thread = "worker"
+args = ["s0:f32:invDt"]
+signature_offset = 0x1dc
+signature = "bd402900 52a85908 1e270101 1e212000 5400000c/ff00001f 39424b28 37080008/fff8001f f9400680"   # (ldr s0, [x8, #0x28]; ...; b.gt *; ldrb w8, [x25, #0x92]; tbnz w8, #1, *; ldr x0, [x20, #8])
+builds.e0f3ccfa = { fn = "f_838baa40", offset = 0x1ec }
+
+# The OptimizeChangeBank thread's allocations tried again when their heap is full (issue 1697; game_core::fixes::heap_retry;
+# from TomShafford/Upstream 55d68e8cd6 and 65c1998222).
+[[site]]
+name = "heap.gpuAlloc"
+engine = "hos_site_gpu_alloc"
+doc = "A model's material block asks for its GPU memory (bl f_80522050; x1 the request): the callback makes the call"
+at = "replace"
+shape = "data"
+thread = "worker"
+hot = true
+args = ["x1:ptr:request", "x2:u64:size"]
+# e0f3ccfa: The OptimizeChangeBank thread's allocations tried again when their heap is full (issue 1697; game_core::fixes::heap_retry;
+# from TomShafford/Upstream 55d68e8cd6 and 65c1998222). f_804566e0 makes a model's material block: two calls of
+# f_80522050, its GPU memory (x1 the request), and two tryAllocs (blr x8: x0 the heap, x1 the size, x2 the alignment) of
+# CPU buffers at its MatBlock's +200 and +168. A full heap's null went on and the game crashed writing through it. Each
+# call is the host's: the GPU memory through hos_game_gpu_alloc (the game's call, then the heap's parents), a CPU buffer
+# the game's tryAlloc and, for a null, the heap's parents (hos_game_heap_retry). f_80522050's other callers stay as they
+# are.
+signature_offset = 0x82c
+signature = "91000108/ffc003ff f90033e8 a9044ff7 94000000/fc000000"   # (add x8, x8, *; str x8, [sp, #0x60]; stp x23, x19, [sp, #0x40]; bl *)
+builds.e0f3ccfa = { fn = "f_804566e0", offset = 0x838 }
+
+[[site]]
+name = "heap.gpuAllocOther"
+engine = "hos_site_gpu_alloc"
+doc = "The material block's other GPU memory (bl f_80522050; x1 the request): the callback makes the call"
+at = "replace"
+shape = "data"
+thread = "worker"
+hot = true
+args = ["x1:ptr:request", "x2:u64:size"]
+signature_offset = 0x9a8
+signature = "91000108/ffc003ff f90033e8 a9044fe9 94000000/fc000000"   # (add x8, x8, *; str x8, [sp, #0x60]; stp x9, x19, [sp, #0x40]; bl *)
+builds.e0f3ccfa = { fn = "f_804566e0", offset = 0x9b4 }
+
+[[site]]
+name = "heap.cpuAlloc"
+engine = "hos_site_heap_alloc"
+doc = "A heap's tryAlloc for the MatBlock's +200 buffer (blr x8; x0 the heap, x1 the size, x2 the alignment): the callback calls it"
+at = "replace"
+shape = "data"
+thread = "worker"
+hot = true
+args = ["x0:ptr:heap", "x1:u64:size", "x2:u64:align"]
+signature_offset = 0x220
+signature = "52800102 aa1503e1 f9401908 d63f0100 a90d577f f9006760"   # (mov w2, #8; mov x1, x21; ldr x8, [x8, #0x30]; blr x8; stp xzr, x21, [x27, #0xd0]; str x0, [x27, #0xc8])
+builds.e0f3ccfa = { fn = "f_804566e0", offset = 0x22c }
+
+[[site]]
+name = "heap.cpuAllocOther"
+engine = "hos_site_heap_alloc"
+doc = "A heap's tryAlloc for the MatBlock's +168 buffer (blr x8; x0 the heap, x1 the size, x2 the alignment): the callback calls it"
+at = "replace"
+shape = "data"
+thread = "worker"
+hot = true
+args = ["x0:ptr:heap", "x1:u64:size", "x2:u64:align"]
+signature_offset = 0x6b4
+signature = "52800114 aa1603e1 f9401908 d63f0100"   # (mov w20, #8; mov x1, x22; ldr x8, [x8, #0x30]; blr x8)
+builds.e0f3ccfa = { fn = "f_804566e0", offset = 0x6c0 }
+
+# What the material block's build takes further down from the same heap (issue 2437 and the v3.0.0 crash reports): a
+# null one is tried in the heap's parents too, and the parent that had room is written to the heaps' holder, so the rest of
+# the build takes its memory there. Each callback reads the holder where its function keeps it.
+[[site]]
+name = "heap.objectAlloc"
+engine = "hos_site_heap_alloc_x21"
+doc = "A heap's tryAlloc for f_8044f420's 0x238-byte object (blr x8; x0 the heap, x1 the size, x2 the alignment, x21 the heaps' holder): the callback calls it"
+at = "replace"
+shape = "data"
+thread = "worker"
+hot = true
+args = ["x0:ptr:heap", "x1:u64:size", "x2:u64:align", "x21:ptr:holder"]
+# e0f3ccfa: What that build takes further down from the same heap, each a tryAlloc (blr x8: x0 the heap, x1 the size, x2 the
+# alignment) whose null the game wrote through (issue 2437 and the v3.0.0 crash reports): f_8044f420's 0x238-byte object,
+# f_8044ed60's two buffers for it and f_80443000's buffer and 0x310-byte object. A null one is tried in the heap's parents
+# and the parent that had room is written to the heaps' holder, which each callback reads where its function keeps it
+# (x21; x22; [sp]): the signatures cover the load of the heap from it, where there is one.
+signature_offset = 0x240
+signature = "52804701 52800102 f9401908 d63f0100 aa0003f7 91004000"   # (mov w1, #0x238; mov w2, #8; ldr x8, [x8, #0x30]; blr x8; mov x23, x0; add x0, x0, #0x10)
+builds.e0f3ccfa = { fn = "f_8044f420", offset = 0x24c }
+
+[[site]]
+name = "heap.objectBuffer"
+engine = "hos_site_heap_alloc_x22"
+doc = "A heap's tryAlloc for the first of f_8044ed60's two buffers (blr x8; x0 the heap, x1 the size, x2 the alignment, x22 the heaps' holder): the callback calls it"
+at = "replace"
+shape = "data"
+thread = "worker"
+hot = true
+args = ["x0:ptr:heap", "x1:u64:size", "x2:u64:align", "x22:ptr:holder"]
+signature_offset = 0x24c
+signature = "f94006c0 b4000000/ff00001f f9400008 52800102 aa1803e1 f9401908 d63f0100"   # (ldr x0, [x22, #8]; cbz x0, *; ldr x8, [x0]; mov w2, #8; mov x1, x24; ldr x8, [x8, #0x30]; blr x8)
+builds.e0f3ccfa = { fn = "f_8044ed60", offset = 0x264 }
+
+[[site]]
+name = "heap.objectBufferOther"
+engine = "hos_site_heap_alloc_x22"
+doc = "A heap's tryAlloc for the second of f_8044ed60's two buffers (blr x8; x0 the heap, x1 the size, x2 the alignment, x22 the heaps' holder): the callback calls it"
+at = "replace"
+shape = "data"
+thread = "worker"
+hot = true
+args = ["x0:ptr:heap", "x1:u64:size", "x2:u64:align", "x22:ptr:holder"]
+signature_offset = 0x2f8
+signature = "f94006c0 b4000000/ff00001f f9400008 52800102 aa1703e1 f9401908 d63f0100"   # (ldr x0, [x22, #8]; cbz x0, *; ldr x8, [x0]; mov w2, #8; mov x1, x23; ldr x8, [x8, #0x30]; blr x8)
+builds.e0f3ccfa = { fn = "f_8044ed60", offset = 0x310 }
+
+[[site]]
+name = "heap.blockBuffer"
+engine = "hos_site_heap_alloc_sp0"
+doc = "A heap's tryAlloc for f_80443000's buffer (blr x8; x0 the heap, x1 the size, x2 the alignment; the heaps' holder at [sp]): the callback calls it"
+at = "replace"
+shape = "data"
+thread = "worker"
+hot = true
+args = ["x0:ptr:heap", "x1:u64:size", "x2:u64:align"]
+signature_offset = 0x1e0
+signature = "f94003e8 f9400500 b4000000/ff00001f f9400008 52800102 aa1603e1 f9401908 d63f0100"   # (ldr x8, [sp]; ldr x0, [x8, #8]; cbz x0, *; ldr x8, [x0]; mov w2, #8; mov x1, x22; ldr x8, [x8, #0x30]; blr x8)
+builds.e0f3ccfa = { fn = "f_80443000", offset = 0x1fc }
+
+[[site]]
+name = "heap.blockObject"
+engine = "hos_site_heap_alloc_sp0"
+doc = "A heap's tryAlloc for f_80443000's 0x310-byte object (blr x8; x0 the heap, x1 the size, x2 the alignment; the heaps' holder at [sp]): the callback calls it"
+at = "replace"
+shape = "data"
+thread = "worker"
+hot = true
+args = ["x0:ptr:heap", "x1:u64:size", "x2:u64:align"]
+signature_offset = 0xe10
+signature = "f94003e8 f9400500 b4000000/ff00001f f9400008 52806201 52800102 f9401908 d63f0100"   # (ldr x8, [sp]; ldr x0, [x8, #8]; cbz x0, *; ldr x8, [x0]; mov w1, #0x310; mov w2, #8; ldr x8, [x8, #0x30]; blr x8)
+builds.e0f3ccfa = { fn = "f_80443000", offset = 0xe2c }
+
+# f_804566e0's two reads of its heap's free size (the memory the build took): a build handed to a parent reads its own heap
+# both times, and the second puts it back in the holder.
+[[site]]
+name = "heap.restOwn"
+engine = "hos_site_heap_rest_own"
+doc = "f_804566e0 is about to ask its heap's free size after the +200 buffer (before blr x8; x0 the heap, x8 its getFreeSize; the heaps' holder at [sp, #56]): the callback may name the build's own heap"
+at = "before"
+shape = "data"
+thread = "worker"
+hot = true
+args = ["x0:ptr:heap", "x8:ptr:method"]
+# e0f3ccfa: f_804566e0's two getFreeSize calls of its heap (x0 the heap and x8 the method, loaded through the holder at sp+56), for the
+# MatBlock's count of the memory the build took: a build handed to a parent reads its own heap both times, and the second
+# puts it back in the holder (before sites on each blr x8).
+signature_offset = 0x238
+signature = "f9401fe8 f9400500 f9400008 f9404108 d63f0100 f9400b68"   # (ldr x8, [sp, #0x38]; ldr x0, [x8, #8]; ldr x8, [x0]; ldr x8, [x8, #0x80]; blr x8; ldr x8, [x27, #0x10])
+builds.e0f3ccfa = { fn = "f_804566e0", offset = 0x248 }
+
+[[site]]
+name = "heap.restEnd"
+engine = "hos_site_heap_rest_end"
+doc = "f_804566e0 is about to ask its heap's free size at the build's end (before blr x8; x0 the heap, x8 its getFreeSize; the heaps' holder at [sp, #56]): the callback puts the build's own heap back"
+at = "before"
+shape = "data"
+thread = "worker"
+hot = true
+args = ["x0:ptr:heap", "x8:ptr:method"]
+signature_offset = 0xa98
+signature = "f9401fe8 f9400500 f9400008 f9404108 d63f0100 f9400fe8"   # (ldr x8, [sp, #0x38]; ldr x0, [x8, #8]; ldr x8, [x0]; ldr x8, [x8, #0x80]; blr x8; ldr x8, [sp, #0x18])
+builds.e0f3ccfa = { fn = "f_804566e0", offset = 0xaa8 }
+
+# A song's playback after the clayflute above 60 fps (game_core::fixes::high_fps).
+[[site]]
+name = "song.noteCue"
+engine = "hos_site_song_cue_played"
+doc = "The song just played has asked whether the note flag is set (x0, f_832b7b50's answer): the callback may clear it"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x0:u64:flag"]
+# e0f3ccfa: A song's playback after the clayflute above 60 fps (game_core::fixes::high_fps). The clayflute's state machine f_8019bad0 runs
+# f_832b2af0 in state 5 (the song just played) and f_832b2dc0 in state 6 (its other melody playback): each update while
+# the melody plays it calls f_832b7b50, whether the note flag the sound engine sets for one of its runs at each of the
+# melody's notes is set (x0 bit 0), and goes on to the next note when it is. Above 60 fps the sound job runs at 60 Hz
+# and the playback went on two or three notes at each. After each call its answer goes through the host: a before site
+# on the instruction after the call, which nothing else jumps to (no label in the lifted C).
+signature_offset = 0x188
+signature = "91008100 aa0803f6 94000000/fc000000 b94286c3 36000000/fff8001f"   # (add x0, x8, #0x20; mov x22, x8; bl *; ldr w3, [x22, #0x284]; tbz w0, #0, *)
+builds.e0f3ccfa = { fn = "f_832b2af0", offset = 0x194 }
+
+[[site]]
+name = "song.noteCueOther"
+engine = "hos_site_song_cue_other"
+doc = "The clayflute's other melody playback has asked whether the note flag is set (x0): the callback may clear it"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x0:u64:flag"]
+signature_offset = 0x10c
+signature = "91008100 94000000/fc000000 36000000/fff8001f b94286d4"   # (add x0, x8, #0x20; bl *; tbz w0, #0, *; ldr w20, [x22, #0x284])
+builds.e0f3ccfa = { fn = "f_832b2dc0", offset = 0x114 }
+
+# The clayflute's note controls (host/nn_hid.c: the five notes swapped for the host's own controls while the game waits
+# for notes).
+[[site]]
+name = "clayflute.waitStart"
+engine = "hos_site_oc_wait_start"
+doc = "The note-wait action is starting: the input kind loaded (w1)"
+at = "after"
+shape = "event"
+thread = "worker"
+args = ["w1:u32:kind"]
+# e0f3ccfa: The clayflute's note controls (host/nn_hid.c: the five notes swapped for the host's own controls while the game waits
+# for notes). The note-wait action (ExecuteWaitClayFluteInputCommon: its start f_828a9190, its tick f_828a9280) tells the
+# host: the start decides from the input kind (1 and 3 the field clayflute, 2 a song lesson, 7 the DeepWoods maskimps'
+# songs, 10 the scarecrow's recording, 11 its recall: the note buttons; 13 a dialogue's, which stays the game's), every
+# running tick re-arms it (the input resets between note windows end one wait without ending the action) and stamps the
+# beat; the not-running branch, the tick's three gates when they refuse (the mode check, the input context, the wait's
+# owner: say a dialogue took the buttons), the done store and the input reset clear it.
+signature_offset = 0x48
+signature = "b9402261 aa0003f4 94000000/fc000000 f9401a68"   # (ldr w1, [x19, #0x20]; mov x20, x0; bl *; ldr x8, [x19, #0x30])
+builds.e0f3ccfa = { fn = "f_828a9190", offset = 0x48 }
+
+[[site]]
+name = "clayflute.waitTick"
+engine = "hos_site_oc_wait_tick"
+doc = "The note-wait action's tick tests whether it runs (w8 bit 1)"
+at = "before"
+shape = "event"
+thread = "worker"
+args = ["w8:u8:flags"]
+signature_offset = 0x18
+signature = "39406008 36080008/fff8001f f9400008 aa0103f5"   # (ldrb w8, [x0, #0x18]; tbz w8, #1, *; ldr x8, [x0]; mov x21, x1)
+builds.e0f3ccfa = { fn = "f_828a9280", offset = 0x1c }
+
+[[site]]
+name = "clayflute.waitMode"
+engine = "hos_site_oc_wait_mode"
+doc = "The tick's mode check is about to branch (b.ne away when the mode refuses: z clear)"
+at = "before"
+shape = "event"
+thread = "worker"
+signature_offset = 0x48
+signature = "721e051f 54000001/ff00001f 90000008/9f00001f 91192108"   # (tst w8, #0xc; b.ne *; adrp x8, *; add x8, x8, #0x648)
+builds.e0f3ccfa = { fn = "f_828a9280", offset = 0x4c }
+
+[[site]]
+name = "clayflute.waitContext"
+engine = "hos_site_oc_wait_none"
+doc = "The tick has asked for the input context (x0; 0: gone)"
+at = "before"
+shape = "event"
+thread = "worker"
+args = ["x0:ptr:context"]
+signature_offset = 0x58
+signature = "f9400100 94000000/fc000000 b5000000/ff00001f a9434ff4"   # (ldr x0, [x8]; bl *; cbnz x0, *; ldp x20, x19, [sp, #0x30])
+builds.e0f3ccfa = { fn = "f_828a9280", offset = 0x60 }
+
+[[site]]
+name = "clayflute.waitOwner"
+engine = "hos_site_oc_wait_none"
+doc = "The tick has asked for the wait's owner (x0; 0: it refused)"
+at = "before"
+shape = "event"
+thread = "worker"
+args = ["x0:ptr:owner"]
+signature_offset = 0x90
+signature = "aa0803e0 94000000/fc000000 b4000000/ff00001f b9402269"   # (mov x0, x8; bl *; cbz x0, *; ldr w9, [x19, #0x20])
+builds.e0f3ccfa = { fn = "f_828a9280", offset = 0x98 }
+
+[[site]]
+name = "clayflute.waitDone"
+engine = "hos_site_oc_wait_end"
+doc = "The note-wait action has stored that it finished (str w9, [x19, #0x18])"
+at = "after"
+shape = "event"
+thread = "worker"
+signature_offset = 0x100
+signature = "52b00009 33007509 b9001a69 14000000/fc000000 721f093f"   # (mov w9, #-0x80000000; bfxil w9, w8, #0, #0x1e; str w9, [x19, #0x18]; b *; tst w9, #0xe)
+builds.e0f3ccfa = { fn = "f_828a9280", offset = 0x108 }
+
+[[site]]
+name = "clayflute.waitReset"
+engine = "hos_site_oc_wait_end"
+doc = "The tick's input reset has returned (the instruction after the call, which nothing else reaches)"
+at = "before"
+shape = "event"
+thread = "worker"
+signature_offset = 0x15c
+signature = "52800061 94000000/fc000000 90000008/9f00001f 91208908"   # (mov w1, #3; bl *; adrp x8, *; add x8, x8, #0x822)
+builds.e0f3ccfa = { fn = "f_828a9280", offset = 0x164 }
+
+# The songs the clayflute recognises: claysong/game's songPlayed and the content flags mods bind to "clayflute.sung"
+# (game/crates/game-core/src/clayflute.rs on_clayflute_melody, registered in game/crates/game-core/src/engine.rs).
+[[site]]
+name = "clayflute.melody"
+engine = "hos_site_clayflute_melody"
+doc = "The melody query has its answer (w1: the song the clayflute recognised, 0 to 12, or -1 for none)"
+at = "before"
+shape = "event"
+thread = "worker"
+args = ["w1:u32:melody"]
+# e0f3ccfa: the event flows ask the query node QueryMelodyTypeForNormal (its query f_82a7c980) right after the note-wait
+# action ends, before they branch on the song (Dm_SY_ClayFlute's song switches). It reads the clayflute component (f_806aac40
+# of the actor its global holds) +0x220: 0 to 12 a song, 13 none, answered as -1 (csinv w1, w8, wzr, ne), then tail-calls
+# the shared answer setter f_80854e00 with the answer in w1. Before the ldp after the csinv, which nothing else jumps to
+# (the cbz at +0x24 goes past it, to +0x48).
+signature_offset = 0x28
+signature = "b9422008 91008260 f9400bf3 7100351f 5a9f1101 a8c27bfd"   # (ldr w8, [x0, #0x220]; add x0, x19, #0x20; ldr x19, [sp, #0x10]; cmp w8, #0xd; csinv w1, w8, wzr, ne; ldp x29, x30, [sp], #0x20)
+builds.e0f3ccfa = { fn = "f_82a7c980", offset = 0x3c }
+
+# A looping animation one frame long (the frozen Zoras under the ice in adult RiverClan's Domain: start 0, end 1) is one pose
+# (issue 988; game/crates/game-core/src/video.rs on_anim_loop_step, registered in game/crates/game-core/src/engine.rs).
+[[site]]
+name = "anim.loopStep"
+engine = "hos_site_loop_step"
+doc = "An animation entry's clock multiplies its step (s8) by the speed (fmul s2, s8, s1; x20 the entry): the callback makes it with the host's step"
+at = "replace"
+shape = "data"
+thread = "worker"
+hot = true
+args = ["x20:ptr:entry", "s8:f32:step"]
+# e0f3ccfa: A looping animation one frame long (the frozen Zoras under the ice in adult RiverClan's Domain: start 0, end 1) is one pose
+# (issue 988; host/loop_step.h through host/nn_vi.c's hos_loop_step and hos_loop_pose and game_core::engine). Under a Frame
+# rate cap above 60 the step is the frame's own time, the phase moved by it each frame, and each frame drew another
+# phase. The time a skeleton is drawn at comes from two places: - f_802cfca0 advances the clock of each animation entry
+# ([x20]: flags +0, time +4, speed +12, start +16, end +20). Its two advances multiply the step (s8) by the definition's
+# speed: a loop of one frame or less takes the step as whole frames, carried per entry; - f_80944aa0 writes the time the
+# skeletons are drawn at (x22: the value +0, its range +4, +8): a range of one frame or less is drawn at its start. Each
+# instruction is replaced: the callback does its work with the host's operand (the multiply through the runtime's exact
+# float helper, the value and FPSR the lift's own give; the store through recomp_store32, which marks its page), and s8
+# / s0 keep the game's value. A cap of 60 (hos_frame_seconds_bits 0) leaves both values as the game has them.
+signature_offset = 0x15c
+signature = "b9000288 37180009/fff8001f 1e210902 bd400e81"   # (str w8, [x20]; tbnz w9, #3, *; fmul s2, s8, s1; ldr s1, [x20, #0xc])
+builds.e0f3ccfa = { fn = "f_802cfca0", offset = 0x164 }
+
+[[site]]
+name = "anim.loopStepOther"
+engine = "hos_site_loop_step_other"
+doc = "The clock's other advance multiplies its step (s8) by the speed (fmul s1, s8, s0): the callback makes it with the host's step"
+at = "replace"
+shape = "data"
+thread = "worker"
+hot = true
+args = ["x20:ptr:entry", "s8:f32:step"]
+signature_offset = 0x528
+signature = "b9000288 37180009/fff8001f 1e200901 bd400e80"   # (str w8, [x20]; tbnz w9, #3, *; fmul s1, s8, s0; ldr s0, [x20, #0xc])
+builds.e0f3ccfa = { fn = "f_802cfca0", offset = 0x530 }
+
+[[site]]
+name = "anim.loopPose"
+engine = "hos_site_loop_pose"
+doc = "A skeleton's time (s0) is stored for drawing (str s0, [x22]; its range at +4, +8): the callback stores the host's time"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["x22:ptr:at", "s0:f32:time"]
+signature_offset = 0x3a4
+signature = "2d408ac1 a94102c8 d63f0100 bd0002c0"   # (ldp s1, s2, [x22, #4]; ldp x8, x0, [x22, #0x10]; blr x8; str s0, [x22])
+builds.e0f3ccfa = { fn = "f_80944aa0", offset = 0x3b0 }
+
+# The saved steering rate above 60 fps (issue 312; game_core::fixes::high_fps).
+[[site]]
+name = "steer.rateLower"
+engine = "hos_site_turn_rate_lower"
+doc = "The saved rate's first bound is about to be made (fmul s1, s0, s1): the callback makes it (s8 the step)"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["s0:f32:turn", "s1:f32:bound", "s8:f32:step"]
+# e0f3ccfa: The saved steering rate above 60 fps (issue 312; game_core::fixes::high_fps). f_8263e8e0, the steering update: after
+# applying a turn it clamps the saved rate (+36) to the turn's magnitude times the step (s8). The turn was already
+# scaled by the step, so a rate-limited update keeps rate * step squared: above 60 fps Arachnid can keep circling the
+# ceiling without reaching her next point. For 0 < step < 1 both bounds are divided by the step instead (the turn back
+# to a rate); at a step of 1 or more, and for a step that is not a number, the game's multiply. Each bound's fmul is
+# replaced, its work done through the runtime's exact float helpers (recomp_fpe_*: the value and the FPSR bits the
+# lift's own fast helpers give).
+signature_offset = 0x230
+signature = "1e2abc00 6d432beb 1e210801 1e280800 6d4423e9"   # (fcsel s0, s0, s10, lt; ldp d11, d10, [sp, #0x30]; fmul s1, s0, s1; fmul s0, s0, s8; ldp d9, d8, [sp, #0x40])
+builds.e0f3ccfa = { fn = "f_8263e8e0", offset = 0x238 }
+
+[[site]]
+name = "steer.rateUpper"
+engine = "hos_site_turn_rate_upper"
+doc = "The saved rate's other bound is about to be made (fmul s0, s0, s8): the callback makes it"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["s0:f32:turn", "s8:f32:step"]
+signature_offset = 0x230
+signature = "1e2abc00 6d432beb 1e210801 1e280800 6d4423e9"
+builds.e0f3ccfa = { fn = "f_8263e8e0", offset = 0x23c }
+
+# GuideWisp's turn above 60 fps (game_core::fixes::high_fps).
+[[site]]
+name = "guidewisp.turnHeading"
+engine = "hos_site_guidewisp_turn_heading"
+doc = "GuideWisp's level heading has been turned by this frame's part (s0, s1, s2), before it is projected onto her up vector's plane (s8, s9, s10)"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["s0:f32:headingX", "s1:f32:headingY", "s2:f32:headingZ", "s8:f32:upX", "s9:f32:upY", "s10:f32:upZ"]
+# e0f3ccfa: GuideWisp's turn above 60 fps (game_core::fixes::high_fps). f_808b5ff0, the work of NaviUtilCalcRotationModule, turns her
+# level heading and her up vector (banked while she turns) toward their targets with f_808b7510, by the frame's step,
+# and makes her rotation from them: right = up x heading, forward = right x up. The second cross projects the heading
+# onto up's plane, which swings it to the side once a frame, unscaled. The callback gives the heading in up's plane with
+# the step's part of that swing, so the crosses keep it. Not on the path that takes the target's heading at once
+# (IsImmediately, which jumps past this).
+signature_offset = 0x9f8
+signature = "385943a8 0a140114 1e2a0823"   # (ldurb w8, [x29, #-0x6c]; and w20, w8, w20; fmul s3, s1, s10)
+builds.e0f3ccfa = { fn = "f_808b5ff0", offset = 0x9f8 }
+
+# The game's job barriers waiting for their work (game_core::fixes::barrier has the protocol and why; HOS_GAME_BARRIER_WAIT, on
+# by default).
+[[site]]
+name = "barrier.sleepClaim"
+engine = "hos_site_barrier_sleep_claim"
+doc = "A job's thread with nothing to claim sleeps 20 us (bl SleepThread's stub; x24 the job block P; it polls P+0x1f4 and P+0x1fc against w22)"
+at = "replace"
+shape = "event"
+thread = "worker"
+hot = true
+# e0f3ccfa: The game's job barriers waiting for their work (game_core::fixes::barrier has the protocol and why; HOS_GAME_BARRIER_WAIT, on
+# by default). Three parallel-for jobs (f_800998a0, f_800738e0, f_8007e200) are run by several threads over one job
+# block P: every pass over the job's items takes an item by an atomic OR (ldset) into a claim mask in P and, the item
+# done, ORs it into a done mask; a thread with nothing to take sleeps (bl to SleepThread's stub, which the lift calls as
+# f_85106220, of the tick frequency / 50000: 20 us) and goes back to its loop until the masks it polls are full. Each
+# sleep is a replace site: hos_game_barrier_wait(P, the polled words' offsets, the values the loop's pass saw, the full
+# mask), and the game's sleep when the switch is off or the wait says so. Each OR into a polled word is followed by an
+# after site, hos_game_barrier_wake(P), P the register the OR's address was made from. What the waits are told (read from
+# the supported build's code with every path followed back from each sleep): f_800998a0 (P in x24 at each sleep; the
+# full mask stored at x29-100 once): sleep at +0xbd4 polls the claim masks P+0x1f4 and P+0x1fc against w22, read at the
+# call; +0x1990 polls P+0x200 through its value at that loop's head (w25) against w22; +0x174c polls P+0x208 through its
+# value at that loop's head (w19) against the full mask read again from x29-100. The ORs into P+0x1f4, P+0x1fc, P+0x200
+# and P+0x208 are the only writes of those words in the function. f_800738e0 (P in x19, the entry's x0): sleep at +0xec8
+# polls P+0x210 and P+0x218 through their values at that loop's head (w25, w28) against the full mask at sp+16; the ORs
+# into them are in the two passes before the loop. f_8007e200 (P in x26): sleep at +0x708 polls P+0x220 through its
+# value at that loop's head (w21) against ~w28; the OR into it is in the pass before the loop. Every site resolves
+# exactly once or the build stops: a sleep never waits for a wake that is not there.
+signature_offset = 0xbd4
+signature = "94000000/fc000000 14000000/fc000000 90000008/9f00001f f9446908"   # (bl *; b *; adrp x8, *; ldr x8, [x8, #0x8d0])
+# (the guards: the code the wait's words and registers come from, elsewhere in the function)
+guards = [
+    { offset = 0x144, signature = "b819c3a8" },   # (stur w8, [x29, #-0x64]: the full mask's slot)
+    { offset = 0xb84, signature = "b941f708 ???????? b859c3b6" },   # (ldr w8, [x24, #0x1f4]; *; ldur w22, [x29, #-0x64])
+    { offset = 0xe50, signature = "b941ff08" },   # (ldr w8, [x24, #0x1fc])
+]
+builds.e0f3ccfa = { fn = "f_800998a0", offset = 0xbd4 }
+
+[[site]]
+name = "barrier.sleepGather"
+engine = "hos_site_barrier_sleep_gather"
+doc = "The job's second loop sleeps 20 us (it polls P+0x200, its loop head's value in w25, against w22)"
+at = "replace"
+shape = "event"
+thread = "worker"
+hot = true
+signature_offset = 0x198c
+signature = "94000000/fc000000 94000000/fc000000 5280002b"   # (bl *; bl *; mov w11, #1)
+# (the guards: the code the wait's words and registers come from, elsewhere in the function)
+guards = [
+    { offset = 0x144, signature = "b819c3a8" },   # (stur w8, [x29, #-0x64])
+    { offset = 0xec8, signature = "b9420319" },   # (ldr w25, [x24, #0x200]: the loop head's load)
+    { offset = 0xf4c, signature = "b9006bf9" },   # (str w25, [sp, #0x68])
+    { offset = 0x1118, signature = "b859c3b6 b9406bf9" },   # (ldur w22, [x29, #-0x64]; ldr w25, [sp, #0x68])
+]
+builds.e0f3ccfa = { fn = "f_800998a0", offset = 0x1990 }
+
+[[site]]
+name = "barrier.sleepDone"
+engine = "hos_site_barrier_sleep_done"
+doc = "The job's last loop sleeps 20 us (it polls P+0x208, its loop head's value in w19, against the full mask at x29-100)"
+at = "replace"
+shape = "event"
+thread = "worker"
+hot = true
+signature_offset = 0x174c
+signature = "94000000/fc000000 14000000/fc000000 d5033bbf 14000000/fc000000"   # (bl *; b *; dmb ish; b *)
+# (the guards: the code the wait's words and registers come from, elsewhere in the function)
+guards = [
+    { offset = 0x144, signature = "b819c3a8" },   # (stur w8, [x29, #-0x64])
+    { offset = 0x117c, signature = "b9420b13" },   # (ldr w19, [x24, #0x208]: the loop head's load)
+    { offset = 0x1194, signature = "b9004bf3" },   # (str w19, [sp, #0x48])
+    { offset = 0x16d4, signature = "b9404bf3" },   # (ldr w19, [sp, #0x48])
+]
+builds.e0f3ccfa = { fn = "f_800998a0", offset = 0x174c }
+
+[[site]]
+name = "barrier.sleepOther"
+engine = "hos_site_barrier_sleep_other"
+doc = "The second job's loop sleeps 20 us (x19 P; it polls P+0x210 and P+0x218, in w25 and w28, against the full mask at sp+16)"
+at = "replace"
+shape = "event"
+thread = "worker"
+hot = true
+signature_offset = 0xec4
+signature = "94000000/fc000000 94000000/fc000000 14000000/fc000000 a9474ff4"   # (bl *; bl *; b *; ldp x20, x19, [sp, #0x70])
+# (the guards: the code the wait's words and registers come from, elsewhere in the function)
+guards = [
+    { offset = 0x544, signature = "b90013e8" },   # (str w8, [sp, #0x10]: the full mask's slot)
+    { offset = 0x558, signature = "b9421279 ???????? b9421a7c" },   # (ldr w25, [x19, #0x210]; *; ldr w28, [x19, #0x218]: the loop head's loads)
+    { offset = 0xe74, signature = "b94013e9" },   # (ldr w9, [sp, #0x10])
+]
+builds.e0f3ccfa = { fn = "f_800738e0", offset = 0xec8 }
+
+[[site]]
+name = "barrier.sleepThird"
+engine = "hos_site_barrier_sleep_third"
+doc = "The third job's loop sleeps 20 us (x26 P; it polls P+0x220, in w21, against ~w28)"
+at = "replace"
+shape = "event"
+thread = "worker"
+hot = true
+signature_offset = 0x708
+signature = "94000000/fc000000 14000000/fc000000 5285e01b"   # (bl *; b *; mov w27, #0x2f00)
+# (the guards: the code the wait's words and registers come from, elsewhere in the function)
+guards = [
+    { offset = 0x3c, signature = "b90047e9" },   # (str w9, [sp, #0x44]: the inverted full mask's slot)
+    { offset = 0x4c0, signature = "b9422355" },   # (ldr w21, [x26, #0x220]: the loop head's load)
+    { offset = 0x4cc, signature = "b94047fc" },   # (ldr w28, [sp, #0x44])
+    { offset = 0x6c0, signature = "4a1c02a8" },   # (eor w8, w21, w28)
+]
+builds.e0f3ccfa = { fn = "f_8007e200", offset = 0x708 }
+
+[[site]]
+name = "barrier.orClaim"
+engine = "hos_site_barrier_wake_x24"
+doc = "An item's bit has been ORed into the polled word P+0x1f4 (ldset; x24 P): the waiters woken"
+at = "after"
+shape = "event"
+thread = "worker"
+hot = true
+args = ["x24:ptr:block"]
+signature_offset = 0xe0c
+signature = "9107d308 b8373108"   # (add x8, x24, #0x1f4; ldset w23, w8, [x8])
+builds.e0f3ccfa = { fn = "f_800998a0", offset = 0xe10 }
+
+[[site]]
+name = "barrier.orClaimOther"
+engine = "hos_site_barrier_wake_x24"
+doc = "An item's bit has been ORed into the polled word P+0x1fc (ldset; x24 P): the waiters woken"
+at = "after"
+shape = "event"
+thread = "worker"
+hot = true
+args = ["x24:ptr:block"]
+signature_offset = 0xe20
+signature = "9107f308 b8373108"   # (add x8, x24, #0x1fc; ldset w23, w8, [x8])
+builds.e0f3ccfa = { fn = "f_800998a0", offset = 0xe24 }
+
+[[site]]
+name = "barrier.orGather"
+engine = "hos_site_barrier_wake_x24"
+doc = "An item's bit has been ORed into the polled word P+0x200 (ldset; x24 P): the waiters woken"
+at = "after"
+shape = "event"
+thread = "worker"
+hot = true
+args = ["x24:ptr:block"]
+signature_offset = 0xe44
+signature = "91080308 b8373108"   # (add x8, x24, #0x200; ldset w23, w8, [x8])
+builds.e0f3ccfa = { fn = "f_800998a0", offset = 0xe48 }
+
+[[site]]
+name = "barrier.orDone"
+engine = "hos_site_barrier_wake_x24"
+doc = "An item's bit has been ORed into the polled word P+0x208 (ldset; x24 P): the waiters woken"
+at = "after"
+shape = "event"
+thread = "worker"
+hot = true
+args = ["x24:ptr:block"]
+signature_offset = 0x1140
+signature = "91082308 5280002b b94073e9 b8293108"   # (add x8, x24, #0x208; mov w11, #1; ldr w9, [sp, #0x70]; ldset w9, w8, [x8])
+builds.e0f3ccfa = { fn = "f_800998a0", offset = 0x114c }
+
+[[site]]
+name = "barrier.orOther"
+engine = "hos_site_barrier_wake_x19"
+doc = "An item's bit has been ORed into the polled word P+0x210 (ldset; x19 P): the waiters woken"
+at = "after"
+shape = "event"
+thread = "worker"
+hot = true
+args = ["x19:ptr:block"]
+signature_offset = 0x70
+signature = "9108427b 94000000/fc000000 d5033bbf b83a3368"   # (add x27, x19, #0x210; bl *; dmb ish; ldset w26, w8, [x27])
+builds.e0f3ccfa = { fn = "f_800738e0", offset = 0x7c }
+
+[[site]]
+name = "barrier.orOtherSecond"
+engine = "hos_site_barrier_wake_x19"
+doc = "An item's bit has been ORed into the polled word P+0x218 (ldset; x19 P): the waiters woken"
+at = "after"
+shape = "event"
+thread = "worker"
+hot = true
+args = ["x19:ptr:block"]
+signature_offset = 0x520
+signature = "91086268 1ad52069 d5033bbf b8293108"   # (add x8, x19, #0x218; lsl w9, w3, w21; dmb ish; ldset w9, w8, [x8])
+builds.e0f3ccfa = { fn = "f_800738e0", offset = 0x52c }
+
+[[site]]
+name = "barrier.orThird"
+engine = "hos_site_barrier_wake_x26"
+doc = "An item's bit has been ORed into the polled word P+0x220 (ldset; x26 P): the waiters woken"
+at = "after"
+shape = "event"
+thread = "worker"
+hot = true
+args = ["x26:ptr:block"]
+signature_offset = 0x300
+signature = "91088348 1ad522e9 d5033bbf b8293108"   # (add x8, x26, #0x220; lsl w9, w23, w21; dmb ish; ldset w9, w8, [x8])
+builds.e0f3ccfa = { fn = "f_8007e200", offset = 0x30c }
+
+# Dynamic resolution (Lichii's "Max Resolution" patch; host/nn_vi.c hos_fixed_resolution, hos_dynres_runs and
+# hos_fixed_scale_bits).
+[[site]]
+name = "dynres.fixedPath"
+engine = "hos_site_dynres_fixed_path"
+doc = "The 3D's resolution path is chosen: an answer of non-zero takes the fixed path whatever the config flag (w8 bit 0)"
+at = "branch"
+shape = "data"
+thread = "worker"
+args = ["w8:u32:flags"]
+# e0f3ccfa: Dynamic resolution (Lichii's "Max Resolution" patch, main+0x805BD0; host/nn_vi.c hos_fixed_resolution, hos_dynres_runs
+# and hos_fixed_scale_bits). f_80825aa0 tests the engine's config flag at +0x94 (tbz w8, #0): clear, the fixed path;
+# set, the path that follows the GPU-time controller, which made a new set of render targets at each size.
+signature_offset = 0x12c
+signature = "b9409508 36000008/fff8001f"   # (ldr w8, [x8, #0x94]; tbz w8, #0, *)
+builds.e0f3ccfa = { fn = "f_80825aa0", offset = 0x130 }
+
+[[site]]
+name = "dynres.dynamicFrame"
+engine = "hos_site_dynres_dynamic_frame"
+doc = "A frame takes the dynamic path (the instruction after the test, reached only from it)"
+at = "before"
+shape = "event"
+thread = "worker"
+signature_offset = 0x12c
+signature = "b9409508 36000008/fff8001f"
+builds.e0f3ccfa = { fn = "f_80825aa0", offset = 0x134 }
+
+[[site]]
+name = "dynres.fixedScale"
+engine = "hos_site_dynres_fixed_scale"
+doc = "The fixed path's scale, 1.0 (mov w9, #0x3f800000): the callback sets w9 in its place"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["w9:u32:scaleBits"]
+signature_offset = 0x978
+signature = "d2c00028 9a888128 52a7f009"   # (mov x8, #0x100000000; csel x8, x9, x8, hi; mov w9, #0x3f800000)
+builds.e0f3ccfa = { fn = "f_80825aa0", offset = 0x980 }
+
+# The fixed path's scale (hos_fixed_scale_bits: the Insert menu's Resolution) reaching the 3D (game_core::render's callbacks,
+# installed by game_core::engine).
+[[site]]
+name = "render.fixedScaleApply"
+engine = "hos_site_fixed_scale_apply"
+doc = "The 3D's scale flags are about to be updated (w8 ORed into +0xe2c; x20 the object), on every way into the update"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x20:ptr:object", "w8:u32:recompute"]
+# e0f3ccfa: The fixed path's scale (hos_fixed_scale_bits: the Insert menu's Resolution) reaching the 3D, in the caller f_831f3200
+# (x20 its object; game_core::render, installed by game_core::engine). It recomputes the 3D's scale (+0xe5c = scale * +0xe58
+# / +0xe50) only while +0xe2c bit 3 is set (w8 ORed into it at +0xd00). The dynamic path sets it on a level change; the
+# fixed path's flag 1 calls f_831f41d0, whose bit 3 the apply block clears in the same frame, before any recompute. So
+# the fixed path kept the dynamic path's last scale (0.75 docked: 1536x864 at every setting). On the fixed path the
+# recompute is also asked for while the 3D's scale is not the chosen one, and the flags +0xe20 bits 3/4 (a hardcoded
+# 0.75 / 0.5 in place of the scale) are not looked at.
+signature_offset = 0xcf8
+signature = "52800108 b94e2e89 2a080128 b90e2e88 f9471288 f27d051f"   # (mov w8, #8; ldr w9, [x20, #0xe2c]; orr w8, w9, w8; str w8, [x20, #0xe2c]; ldr x8, [x20, #0xe20]; tst x8, #0x18)
+builds.e0f3ccfa = { fn = "f_831f3200", offset = 0xcfc }
+
+[[site]]
+name = "render.fixedScaleFlags"
+engine = "hos_site_fixed_scale_flags"
+doc = "The 3D's scale override flags have been loaded (x8 from +0xe20; x20 the object)"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x20:ptr:object", "x8:u64:flags"]
+signature_offset = 0xcf8
+signature = "52800108 b94e2e89 2a080128 b90e2e88 f9471288 f27d051f"
+builds.e0f3ccfa = { fn = "f_831f3200", offset = 0xd08 }
+
+# The present and the output preview's window swap (host/nvn_native.c holds their state; host/hos_thread.c the present
+# poll's sleeps). Their C handlers were HLE code that matched the guest's return address (x30) in nvnEventGetValue,
+# SleepThread, ReceiveLightMessageQueue, WaitEvent and nvnWindowInitialize; installed by game_core::engine.
+# e0f3ccfa: f_805902c0 is the game's present: it reads its frame's NVN event through nvnEventGetValue (blr x8, x8 from [x24])
+# once, and while it is not 1, loops `SleepThread(ConvertToTimeSpan(frequency / 1000)); nvnEventGetValue(...)`.
+[[site]]
+name = "present.eventPoll"
+engine = "hos_site_present_event_poll"
+doc = "The present asks for its frame's event (blr x8, nvnEventGetValue; x0 the event): the callback answers it"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:event", "x8:ptr:getValue"]
+signature_offset = 0x1c8
+signature = "b94166c8 910382d7 f9400318/ffc003ff 8b081ae0 f9400308 d63f0100 7100041f"   # (ldr w8, [x22, #0x164]; add x23, x22, #0xe0; ldr x24, [x24, *]; add x0, x23, x8, lsl #6; ldr x8, [x24]; blr x8; cmp w0, #1)
+builds.e0f3ccfa = { fn = "f_805902c0", offset = 0x1dc }
+
+[[site]]
+name = "present.eventPollLoop"
+engine = "hos_site_present_event_poll"
+doc = "The present asks for its frame's event again, after a poll's sleep (blr x8, nvnEventGetValue): the callback answers it"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:event", "x8:ptr:getValue"]
+signature_offset = 0x260
+signature = "b94166c8 8b081ae0 f9400308 d63f0100 7100041f"   # (ldr w8, [x22, #0x164]; add x0, x23, x8, lsl #6; ldr x8, [x24]; blr x8; cmp w0, #1)
+builds.e0f3ccfa = { fn = "f_805902c0", offset = 0x26c }
+
+[[site]]
+name = "present.pollSleep"
+engine = "hos_site_present_poll_sleep"
+doc = "The present's poll is about to sleep a step (bl SleepThread; x0 the time span): its sleep is the present poll's"
+at = "before"
+shape = "event"
+thread = "worker"
+args = ["x0:i64:span", "x22:ptr:present", "x23:ptr:events", "x24:ptr:getValueSlot"]
+signature_offset = 0x24c
+signature = "9b5a7d08 9347fd09 8b48fd20 94000000/fc000000 94000000/fc000000 b94166c8"   # (smulh x8, x8, x26; asr x9, x8, #7; add x0, x9, x8, lsr #63; bl *; bl *; ldr w8, [x22, #0x164])
+builds.e0f3ccfa = { fn = "f_805902c0", offset = 0x25c }
+
+# e0f3ccfa: f_834a3060 receives from a light message queue (bl ReceiveLightMessageQueue when w1 is 0); the presentation
+# thread's idle wait for its next present is one of its calls (the thread's name tells it: host/nvn_native.c).
+[[site]]
+name = "present.queueWait"
+engine = "hos_site_present_queue_wait"
+doc = "A thread is about to wait on a light message queue (bl ReceiveLightMessageQueue; x1 the queue): the presentation thread's wait is watched"
+at = "before"
+shape = "event"
+thread = "worker"
+args = ["x0:ptr:out", "x1:ptr:queue"]
+signature_offset = 0x4
+signature = "d10083ff a9017bfd 910043fd aa0003e8 910023e0 35000001/ff00001f aa0803e1 94000000/fc000000"   # (sub sp, sp, #0x20; stp x29, x30, [sp, #0x10]; add x29, sp, #0x10; mov x8, x0; add x0, sp, #8; cbnz w1, *; mov x1, x8; bl *)
+builds.e0f3ccfa = { fn = "f_834a3060", offset = 0x20 }
+
+# e0f3ccfa: f_81207a50 waits on its receiver's event (+0x1f8, bl WaitEvent) before the window's next acquisition.
+[[site]]
+name = "present.preAcquire"
+engine = "hos_site_present_pre_acquire"
+doc = "The window's receiver has waited for its event, before the next acquisition (x19 the receiver): the preview window is published or rolled back"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:receiver"]
+signature_offset = 0x4
+signature = "a9be7bfd f9000bf3 910003fd aa0003f3 9107e000 94000000/fc000000 39493e68 52800069"   # (stp x29, x30, [sp, #-0x20]!; str x19, [sp, #0x10]; mov x29, sp; mov x19, x0; add x0, x0, #0x1f8; bl *; ldrb w8, [x19, #0x24f]; mov w9, #3)
+builds.e0f3ccfa = { fn = "f_81207a50", offset = 0x1c }
+
+# e0f3ccfa: f_8114e4f0 makes the game's window: nvnWindowInitialize (blr x8) of its owner's window (x0 = [x19, #0x70]).
+[[site]]
+name = "present.windowMade"
+engine = "hos_site_present_window_made"
+doc = "The window owner's window is initialised (blr x8, nvnWindowInitialize; x0 the window, x19 its owner): the callback makes the call and records the owner"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:window", "x8:ptr:initialize", "x19:ptr:owner"]
+signature_offset = 0x470
+signature = "f9403a60 910063e1 f9400108/ffc003ff f9400108 d63f0100 90000008/9f00001f a9470660"   # (ldr x0, [x19, #0x70]; add x1, sp, #0x18; ldr x8, [x8, *]; ldr x8, [x8]; blr x8; adrp x8, *; ldp x0, x1, [x19, #0x70])
+builds.e0f3ccfa = { fn = "f_8114e4f0", offset = 0x480 }
+
+# The frame's real time in place of the nominal rate, for a Frame rate cap above 60 (host/nn_vi.c realtime_step writes
+# hos_frame_seconds_bits, 0 at a cap of 60).
+[[site]]
+name = "frame.stepDivide"
+doc = "The frame's step has been divided (s8 = s1 / s0): base * the frame's seconds in its place while the host gives them"
+at = "after"
+shape = "data"
+thread = "worker"
+rule = "mul_f32"
+value = "frame.seconds"
+args = ["s8:f32:out", "s1:f32:in"]
+# e0f3ccfa: The frame's real time in place of the nominal rate, for a Frame rate cap above 60 (host/nn_vi.c realtime_step writes
+# hos_frame_seconds_bits, 0 at a cap of 60). The engine's two step divides, base / nominal rate: f_80706be0's, the
+# frame's step added to the game clock (x19 its object), and f_83b6ea90's, the global step the rest of the engine reads.
+# Data rules, inlined: base * the frame's seconds when the host gives them, the game's own quotient otherwise.
+signature_offset = 0xe0
+signature = "1e220c21 1e201828"   # (fcsel s1, s1, s2, eq; fdiv s8, s1, s0)
+builds.e0f3ccfa = { fn = "f_80706be0", offset = 0xe4 }
+
+[[site]]
+name = "frame.stepProbe"
+doc = "The frame's step object (x19), which tells the host the step hook is in this build and where the game clock is"
+at = "after"
+shape = "data"
+thread = "worker"
+rule = "note_u64"
+value = "frame.stepObject"
+args = ["x19:ptr:what"]
+signature_offset = 0xe0
+signature = "1e220c21 1e201828"
+builds.e0f3ccfa = { fn = "f_80706be0", offset = 0xe4 }
+
+[[site]]
+name = "frame.globalStepDivide"
+doc = "The global step has been divided (s0 = s1 / s0): base * the frame's seconds in its place while the host gives them"
+at = "after"
+shape = "data"
+thread = "worker"
+rule = "mul_f32"
+value = "frame.seconds"
+args = ["s0:f32:out", "s1:f32:in"]
+signature_offset = 0x64
+signature = "5e21d800 1e201820 bd000100"   # (scvtf s0, s0; fdiv s0, s1, s0; str s0, [x8])
+builds.e0f3ccfa = { fn = "f_83b6ea90", offset = 0x68 }
+
+# The neighbouring map the OptimizeChangeBank thread preloads, kept while the game's choice only flickers
+# (game_core::fixes::ocb_hold has why, the rule and the hold).
+[[site]]
+name = "preload.choice"
+engine = "hos_site_preload_choice"
+doc = "The preload manager chose the neighbouring map to preload (w21 the unit, bit 31 none; x19 the manager), before it tests that choice"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:manager", "w21:u32:unit"]
+# e0f3ccfa: The neighbouring map the OptimizeChangeBank thread preloads, kept while the game's choice only flickers
+# (game_core::fixes::ocb_hold has why, the rule and the hold). f_832b9880 is the preload manager's update: at +0x548
+# the unit it chose is in w21 (bit 31: none) and the manager in x19; from there it asks for that unit and lets the
+# others go. The site runs on every way into that instruction (after its label, as the text patch it replaced did), and
+# its callback puts the host's choice in x21 before the game tests it.
+signature_offset = 0x548
+signature = "37f80015/fff8001f 52802508 710042bf aa1303e0"   # (tbnz w21, #31, *; mov w8, #0x128; cmp w21, #0x10; mov x0, x19)
+builds.e0f3ccfa = { fn = "f_832b9880", offset = 0x548 }
+
+# A jump's takeoff above 60 fps (game_core::fixes::high_fps).
+[[site]]
+name = "jump.takeoffSpeed"
+engine = "hos_site_jump_takeoff_speed"
+doc = "A jump's takeoff speed has been stored to the vector at x19 (its last part, str s2, [x19, #8])"
+at = "after"
+shape = "event"
+thread = "worker"
+args = ["x19:ptr:velocity"]
+# e0f3ccfa: A jump's takeoff above 60 fps (game_core::fixes::high_fps). f_80b97d10 writes a jump's takeoff speed
+# (sqrt(2 g h) - g dt / 2 along the character's up) to the vector in x19; after its last store the host keeps it
+# (hos_game_jump_speed). f_804f5030 hands Havok a body's velocity with the world's set-velocity call (its vtable +0x190:
+# x2 the linear velocity, x19 the body's object); before that call the host gives a body handed the takeoff's speed the
+# rest of a 60 fps takeoff step's rise on its next update (hos_game_takeoff_velocity). The same call is written twice in
+# f_804f5030 (a copy at +0x920); the site is the one the text patch it replaced had, the one after the driven body's
+# other copy (physics.driveTargetOther), found by what it is rather than by words of its own.
+signature_offset = 0x8c
+signature = "fd4013e8 2d000660 bd000a62"   # (ldr d8, [sp, #0x20]; stp s0, s1, [x19]; str s2, [x19, #8])
+builds.e0f3ccfa = { fn = "f_80b97d10", offset = 0x94 }
+
+[[site]]
+name = "jump.takeoffVelocity"
+engine = "hos_site_jump_takeoff_velocity"
+doc = "A body's linear velocity (x2; x19 the body's object) is about to be handed to Havok by the world's set-velocity call (blr x8)"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:object", "x2:ptr:velocity"]
+[site.builds.e0f3ccfa]
+fn = "f_804f5030"
+within = "physics.driveTargetOther"   # (its function, f_804f5030)
+# (the set-velocity call through the world's vtable slot 0x190 (ldr x8, [x8, #0x190]; blr x8, at +0x1664): of the two
+# after the driven body's other copy, the second; the first hands Havok a zero velocity)
+point = { from = "physics.driveTargetOther", vcall = 0x190, ordinal = 1, of = 2 }
+
+# The gameplay field of view (game/crates/game-core/src/camera/lens.rs). The core's: its engine callback here serves the public
+# camera API (the mods' setFovScale factors, which the Field of view mod's setting is; game_core::camera's fov_hook and
+# near_hook, api::services::camera: a mod's camera hears the angle, an override puts its own in place).
+[[site]]
+name = "camera.lens"
+engine = "hos_site_camera_lens"
+doc = "The camera update has loaded the camera's vertical angle into s0 (x19 the camera), before it builds the projection"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:camera", "s0:f32:angle"]
+# e0f3ccfa: The gameplay field of view (game/crates/game-core/src/fov.rs): the camera update loads its vertical angle (+0x13c) and then
+# writes the angle and its half-angle's sine, cosine and tangent into sead's perspective projection. After that load the
+# host scales the angle, so the game builds both its rendering and its CPU culling from the chosen one.
+signature_offset = 0xa38
+signature = "bd413e60 1e210808 bd00a280"   # (ldr s0, [x19, #0x13c]; fmul s8, s0, s1; str s0, [x20, #0xa0])
+builds.e0f3ccfa = { fn = "f_804e48c0", offset = 0xa38 }
+
+# The temporal upscalers' camera jitter (host/rx_backend.c hos_dlss_jitter_clip; DLSS, FSR 4 and FSR 3.1).
+[[site]]
+name = "jitter.viewRows"
+engine = "hos_site_jitter_view_rows"
+doc = "The view-projection block has loaded the projection's rows 0 and 1 (q19, q20; then q21, q22 here; x28 the view)"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x28:ptr:view"]
+# e0f3ccfa: The temporal upscalers' camera jitter (host/rx_backend.c hos_dlss_jitter_clip; DLSS, FSR 4 and FSR 3.1). The game
+# fills each view's uniform buffers in f_806dc520: for each view (x28) it loads the view's projection rows (at +0x1a8,
+# 16 bytes apart) and writes them, and what it makes from them, into the buffers the draws read. After those loads the
+# host adds the jitter to the third lane of the first two rows (P[0][2], P[1][2]) in the registers only: the game's own
+# views keep their projection, so the shadow cascades' fit and culling never see it.
+signature_offset = 0x1e8
+signature = "ad415915 1e214044"   # (ldp q21, q22, [x8, #0x20]; fneg s4, s2)
+builds.e0f3ccfa = { fn = "f_806dc520", offset = 0x1e8 }
+
+[[site]]
+name = "jitter.viewRowX"
+engine = "hos_site_jitter_view_row_x"
+doc = "The second block has loaded the projection's row 0 into q26 (x28 the view)"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x28:ptr:view"]
+signature_offset = 0xa6c
+signature = "3dc0013a 9106e389"   # (ldr q26, [x9]; add x9, x28, #0x1b8)
+builds.e0f3ccfa = { fn = "f_806dc520", offset = 0xa6c }
+
+[[site]]
+name = "jitter.viewRowY"
+engine = "hos_site_jitter_view_row_y"
+doc = "The second block has loaded the projection's row 1 into q6 (x28 the view)"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x28:ptr:view"]
+signature_offset = 0xa7c
+signature = "3dc00126 91072389"   # (ldr q6, [x9]; add x9, x28, #0x1c8)
+builds.e0f3ccfa = { fn = "f_806dc520", offset = 0xa7c }
+
+# Foliage impostors on the performance path (#2736; game/crates/game-core/src/engine.rs on_foliage_impostor_flags).
+[[site]]
+name = "foliage.impostorFlags"
+engine = "hos_site_foliage_impostor_flags"
+doc = "Build the performance-mode foliage flags while preserving the scene's impostor transition setting"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["w8:u32:sceneFlags", "w9:u32:performanceFlags"]
+# e0f3ccfa: the performance path forces every change of impostor view to finish in one update (bit 16 of w9 set). The
+# callback puts the scene's choice for that bit (w8) back before the game selects its quality flags, which also keeps
+# an explicit request to skip the fade.
+signature_offset = 0x388
+signature = "12137909 721d055f 32100129 1a890108"
+builds.e0f3ccfa = { fn = "f_80587c80", offset = 0x390 }
+
+# NVN2 pool flags for two unmapped, GPU-only pools (#2902; game/crates/game-core/src/engine.rs on_pool_*_flags): the
+# game makes them CPU-cached; on PC they are CPU_NO_ACCESS. HOS_POOL_FLAGS_SITES=0: the game's flags.
+[[site]]
+name = "pool.descFlags"
+engine = "hos_site_pool_desc_flags"
+doc = "Set NVN memory pool flags (w1 = 0x22) for the unmapped descriptor pool: 0x21 marks it CPU_NO_ACCESS on PC"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["w1:u32:flags"]
+signature_offset = 0x128
+signature = "f0021a28 910003e0 52800441 f947f908 f9400108 d63f0100"
+builds.e0f3ccfa = { fn = "f_80966440", offset = 0x130 }
+
+[[site]]
+name = "pool.eventFlags"
+engine = "hos_site_pool_event_flags"
+doc = "Set NVN memory pool flags (w1 = 0x12) for the 4 KB NVNevent pool: 0x11 marks it CPU_NO_ACCESS on PC"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["w1:u32:flags"]
+signature_offset = 0x244
+signature = "9001ea28 910163e0 52800241 f947f908 f9400108 d63f0100 52820000 52820002"
+builds.e0f3ccfa = { fn = "f_80f69040", offset = 0x24c }
+
+# ---- The output size (the Insert menu's Output resolution, host/nn_applet.c hos_output_size; 2560 x 1440 as the game
+# ships) and what grows with it: the window's and the frame's sizes, the 3D's largest size, the render targets' GPU pool
+# (hos_rt_pool_size, the host's policy, with the sun shadows' grant) and the "Graphics" heap that holds it; and a native
+# output rebuild deferred while a detached output is published (host/nvn_native.c). The callbacks: game_core::output (Rust,
+# over the host's sizes) and, for output.nativeRebuild, the host's C. No inline rule form writes these, so each is an
+# engine site. Each was a hand patch of builder/crates/edits, found by its instructions in its function.
+[[site]]
+name = "output.nativeRebuild"
+engine = "hos_defer_native_output_rebuild"
+doc = "The native output is about to be rebuilt (x0 its owner); a callback that answers non-zero has deferred it, and the function returns"
+can_return = true
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:owner"]
+# e0f3ccfa: f_80547fc0 rebuilds the native output when its owner's +0xc8 is 1; the host defers it while a detached output
+# of a live Output resolution change is published (#1859), and keeps the state itself (host/nvn_native.c).
+signature = "39432008 7100051f 54000000/ff00001f d65f03c0"   # (ldrb w8, [x0, #0xc8]; cmp w8, #1; b.eq *; ret)
+builds.e0f3ccfa = { fn = "f_80547fc0" }
+
+[[site]]
+name = "output.windowSize"
+engine = "hos_site_output_window_size"
+doc = "nnMain has made the display size {2560, 1440} in x8 (its movk) for the framework's create argument, before it stores it: the output's in its place"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x8:u64:size"]
+# e0f3ccfa: nnMain stores it at the create argument's +20 and +24, and the window's textures are made at that size. Before
+# the widescreen mod's wide.outSize at the same instruction (the core's rows come first), which then sees the output's.
+signature_offset = 0x204
+signature = "f2c0b408 f80142a8"   # (movk x8, #0x5a0, lsl #32; stur x8, [x21, #0x14])
+builds.e0f3ccfa = { fn = "f_81222ce0", offset = 0x204 }
+
+[[site]]
+name = "output.displayList"
+engine = "hos_site_output_display_list"
+doc = "The display-size object is being set up from its config (x20): the docked size list's first entry (+8, +12: 2560 x 1440) becomes the output's"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x20:ptr:config"]
+# e0f3ccfa: f_810a7b70, after it keeps the config (x1) in x20; that entry is the frame's base size.
+signature_offset = 0x18
+signature = "910b5015 aa0103f4"   # (add x21, x0, #0x2d4; mov x20, x1)
+builds.e0f3ccfa = { fn = "f_810a7b70", offset = 0x1c }
+
+[[site]]
+name = "output.sceneSize"
+engine = "hos_site_output_scene_size"
+doc = "The 3D's largest size, ResolutionParam's BaseResolution (3/4 of 2560 x 1440), was loaded into w24 and w25: scaled with the output"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["w24:u32:width", "w25:u32:height"]
+# e0f3ccfa: f_80ea2f30, after the ldp of the call's answer (f_831cca50). Above that size the game takes a smaller upscale
+# network.
+signature_offset = 0xc8
+signature = "94000000/fc000000 29406418"   # (bl *; ldp w24, w25, [x0])
+builds.e0f3ccfa = { fn = "f_80ea2f30", offset = 0xcc }
+
+[[site]]
+name = "output.sceneWidth"
+engine = "hos_site_output_scene_width"
+doc = "The 3D's largest width as a constant, 1920.0, was made in w8 on the function's other path: 3/4 of the output's width in its place"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["w8:u32:width"]
+# e0f3ccfa: f_80ea2f30 stores it at its config's +3668, then makes the height, 1080.0, in w8 (output.sceneHeight).
+signature_offset = 0x10c
+signature = "52a89e08 b90e5668 52a890e8"   # (mov w8, #0x44f00000; str w8, [x19, #0xe54]; mov w8, #0x44870000)
+builds.e0f3ccfa = { fn = "f_80ea2f30", offset = 0x10c }
+
+[[site]]
+name = "output.sceneHeight"
+engine = "hos_site_output_scene_height"
+doc = "The 3D's largest height as a constant, 1080.0, was made in w8: 3/4 of the output's height in its place"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["w8:u32:height"]
+signature_offset = 0x10c
+signature = "52a89e08 b90e5668 52a890e8"   # (mov w8, #0x44f00000; str w8, [x19, #0xe54]; mov w8, #0x44870000)
+builds.e0f3ccfa = { fn = "f_80ea2f30", offset = 0x114 }
+
+[[site]]
+name = "output.rtPool"
+engine = "hos_site_output_rt_pool"
+doc = "The graphics config (x19) is about to be read for the render targets' GPU pool (+1464, 0x13100000 as shipped): the host's size for this output in its place"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:config"]
+# e0f3ccfa: f_836ce9d0. The pool was sized for 2560 x 1440, so a 4K 3D ran out of it; the host scales it with the
+# output's pixels and adds the sun shadows' room (hos_rt_pool_size, host/shadow_res.h), so the storage and the pool agree.
+signature_offset = 0x80
+signature = "38366abf 39587668"   # (strb wzr, [x21, x22]; ldrb w8, [x19, #0x61d])
+builds.e0f3ccfa = { fn = "f_836ce9d0", offset = 0x84 }
+
+[[site]]
+name = "output.graphicsHeap"
+engine = "hos_site_output_graphics_heap"
+doc = "A module heap is about to be made, its size in x0: the Graphics heap, which holds the render targets' pool, grown by as much as the pool"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x0:u64:size"]
+# e0f3ccfa: f_83b7b340 makes the module heaps (the bl to f_809df710); the Graphics heap is 0x34900000, once, then kept
+# at 0x348ffe20.
+signature_offset = 0xf4
+signature = "52800025 aa1703e2 94000000/fc000000 f9000260"   # (mov w5, #1; mov x2, x23; bl *; str x0, [x19])
+builds.e0f3ccfa = { fn = "f_83b7b340", offset = 0xfc }
+
+[[site]]
+name = "output.graphicsHeapUse"
+engine = "hos_site_output_graphics_heap_use"
+doc = "A module heap's use (x0) is about to be taken off its module's budget (x21[x22]), which aborts below zero: the Graphics heap's counts as the shipped one"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x0:u64:used", "x21:ptr:budgets", "x22:u64:index"]
+# e0f3ccfa: f_83b7b340, right after the heap's vtable +120 call (blr x8); only that call reaches this instruction.
+signature_offset = 0x198
+signature = "f9403d08 d63f0100 f8767aa8"   # (ldr x8, [x8, #0x78]; blr x8; ldr x8, [x21, x22, lsl #3])
+builds.e0f3ccfa = { fn = "f_83b7b340", offset = 0x1a0 }
+
+[[site]]
+name = "output.afterGraphicsHeap"
+engine = "hos_site_output_after_graphics_heap"
+doc = "The graphics init is about to make a heap of what the Graphics heap can still give (x0): it keeps its shipped size, not the pool's growth"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x0:u64:size"]
+# e0f3ccfa: f_80b72340, the bl to f_809df700; with the growth it left too little for the pool.
+signature_offset = 0x60
+signature = "f9000fe8 52800024 94000000/fc000000"   # (str x8, [sp, #0x18]; mov w4, #1; bl *)
+builds.e0f3ccfa = { fn = "f_80b72340", offset = 0x68 }
+
+# The gameplay HUD's placement (#1855, the widescreen mod): a menu screen's update runs inside hos_gameplay_hud_screen
+# (game/crates/longshot-game's sysmods.rs), which calls the update itself, between code before and after it that keeps
+# its state on the host's stack, every way out of the update included. menu.update is at the same function's entry,
+# inside the wrapper.
+[[site]]
+name = "hud.screenUpdate"
+doc = "A menu screen's update (x0 the screen) runs inside the host's wrapper, which calls it"
+at = "wrap"
+wrapper = "hos_gameplay_hud_screen"
+shape = "event"
+thread = "worker"
+args = ["x0:ptr:screen"]
+within = "menu.update"
+builds.e0f3ccfa = { fn = "f_802f1380" }
+
+# ---- the mod API's sites that hand registers to the game side (game/crates/game-core: texts, rays, items, actors), placed
+# again from the C era's table
+
+[[site]]
+name = "text.opened"
+doc = "A dialog screen's text lookup has answered (w0 0: found, the text at the screen's +0x318, from the file and label x20 and x21 point at)"
+at = "before"
+shape = "event"
+thread = "worker"
+args = ["w0:u32:result", "x19:ptr:screen", "x20:ptr:file", "x21:ptr:label"]
+signature_offset = 0x3c
+signature = "910c6261 aa0203f5 aa1403e2 aa1503e3 94000000/fc000000 35000000/ff00001f"   # (add x1, x19, #0x318; mov x21, x2; mov x2, x20; mov x3, x21; bl *; cbnz w0, *)
+builds.e0f3ccfa = { fn = "f_80a8c460", offset = 0x50 }
+
+[[site]]
+name = "text.set"
+doc = "A dialog screen's update is about to set its text on its letter animation (x0 the control, x1 the text, w2 its bytes)"
+at = "before"
+shape = "event"
+thread = "worker"
+args = ["x0:ptr:control", "x1:ptr:text", "w2:u32:length", "x19:ptr:screen"]
+signature_offset = 0x4b4
+signature = "aa1f03e4 f9401408 f9000909 f9400008 f9418e61 b9432262 f9401d08 d63f0100"   # (mov x4, xzr; ...; ldr x1, [x19, #0x318]; ldr w2, [x19, #0x320]; ldr x8, [x8, #0x38]; blr x8)
+builds.e0f3ccfa = { fn = "f_80795090", offset = 0x4d0 }
+
+[[site]]
+name = "physics.stepped"
+doc = "The physics manager's step has ended: the world stepped (x0 the world's lock, about to be released)"
+at = "after"
+shape = "event"
+thread = "worker"
+args = ["x0:ptr:lock"]
+# e0f3ccfa: f_838cf8e0 is the manager's end of a step, the one play runs (its unit is hot in the shipped profile, where
+# the two whole steps, f_838cffb0 and physics.steppedOther's f_838d0080, are cold: a listener on f_838cffb0 heard nothing
+# in a minute of play). It ends the step's work, then releases the world's lock (the world at [x19 + 0xc8 + 8 * w20],
+# its lock at +0x88) when it has a world; the site is the lock's add, before its release.
+signature_offset = 0x124
+signature = "91032268 8b140d09 9a883128 f9400108 b4000008/ff00001f 91022100 94000000/fc000000"   # (add x8, x19, #0xc8; add x9, x8, x20, lsl #3; csel x8, x9, x8, lo; ldr x8, [x8]; cbz x8, *; add x0, x8, #0x88; bl *)
+builds.e0f3ccfa = { fn = "f_838cf8e0", offset = 0x138 }
+
+[[site]]
+name = "physics.steppedOther"
+doc = "The same in the manager's other step (x0 the world's lock, about to be released)"
+at = "after"
+shape = "event"
+thread = "worker"
+args = ["x0:ptr:lock"]
+signature_offset = 0x94
+signature = "aa1303e0 aa1503e1 aa1603e2 94000000/fc000000 91022280 94000000/fc000000"   # (mov x0, x19; mov x1, x21; mov x2, x22; bl *; add x0, x20, #0x88; bl *)
+builds.e0f3ccfa = { fn = "f_838d0080", offset = 0xa4 }
+
+[[site]]
+name = "nav.updated"
+doc = "The navmesh manager's update job has ended: its navmesh world stepped, its locks released (its return)"
+at = "return"
+shape = "event"
+thread = "worker"
+args = []
+# e0f3ccfa: f_80781b00 is the navmesh manager's update (x0 the manager, [0x84eaedb0]'s; run as a job, f_80781ae0's
+# delegate): it takes the manager's reader/writer lock (+0x98, its state +0xc0) exclusively, steps the navmesh world
+# (hkaiWorld::step, through f_81f2e278), releases it, and takes and releases its other lock (+0xc8). Its one return comes
+# after every release: the mods' navmesh queries (game_core::nav) are made there, on the update's own thread, so the
+# main thread never waits on the lock (docs/dev/reference/nav.md). The signature is the step's call: ldr s0, [x20];
+# ldr x0, [x19]; bl *; ldr x0, [x19, #0x10].
+signature_offset = 0x104
+signature = "bd400280 f9400260 94000000/fc000000 f9400a60"
+builds.e0f3ccfa = { fn = "f_80781b00" }
+
+[[site]]
+name = "items.pouchAdd"
+doc = "An item is about to be added to the pouch: x1 its name's string, w3 the count, w4 the game's reason"
+shape = "event"
+thread = "worker"
+args = ["x1:ptr:name", "w3:i32:count", "w4:u32:reason"]
+signature_offset = 0x20
+signature = "d11083ff b90073e7 2a0503f7 aa0403f8"   # (sub sp, sp, #0x420; str w7, [sp, #0x70]; mov w23, w5; mov x24, x4)
+builds.e0f3ccfa = { fn = "f_8112d570" }
+
+[[site]]
+name = "items.pouchAdded"
+doc = "The pouch's add returned: w0 bit 0 whether the item was added"
+at = "return"
+shape = "event"
+thread = "worker"
+args = ["w0:u32:added"]
+signature_offset = 0x20
+signature = "d11083ff b90073e7 2a0503f7 aa0403f8"
+builds.e0f3ccfa = { fn = "f_8112d570" }
+
+[[site]]
+name = "save.load"
+doc = "The sequence's load of the save data runs (its request was set): the game's flags are about to be the save's"
+at = "before"
+shape = "event"
+thread = "worker"
+args = ["x0:ptr:sequence"]
+signature_offset = 0x3c
+signature = "d13203ff 5284c308"   # (sub sp, sp, #0xc80; mov w8, #0x2618)
+builds.e0f3ccfa = { fn = "f_832518e0", offset = 0x10 }     # (pacibsp, past ldr w8, [x0, #0x388]; tst w8, #0xff; b.ne; ret)
+
+[[site]]
+name = "actors.update"
+doc = "A GameActor's frame begins (x0 the actor): the actor service notes that it is live"
+shape = "event"
+thread = "worker"
+hot = true
+args = ["x0:ptr:actor"]
+signature_offset = 0x24
+signature = "d10f83ff aa0103f4 aa0003f3 94000000/fc000000 b946a668"   # (sub sp, sp, #0x3e0; mov x20, x1; mov x19, x0; bl *; ldr w8, [x19, #0x6a4])
+builds.e0f3ccfa = { fn = "f_82c3d740" }
+
+# ---- the mod API's rule sites (game/crates/game-core: rules, rewards, actors' writes, attach, queries, lights), placed again
+# from the C era's table: each an inline rule over a table of this file's [[table]]s (at the end), read by the lifter's
+# own code (builder/crates/edits rules). actors.write and actors.bind are at actors.update's entry, after it, in this
+# order.
+
+# The mods' writes to actors (docs/dev/reference/actors.md).
+[[site]]
+name = "actors.write"
+doc = "A GameActor's frame begins (x0 the actor): the mods' queued writes to it (life, position) are made"
+shape = "data"
+thread = "worker"
+rule = "actor_writes"
+value = "actors.writes"
+args = ["x0:ptr:actor"]
+signature_offset = 0x24
+signature = "d10f83ff aa0103f4 aa0003f3 94000000/fc000000 b946a668"   # (as actors.update's)
+builds.e0f3ccfa = { fn = "f_82c3d740" }
+
+# The mods' attachments (docs/dev/reference/actors.md#attaching).
+[[site]]
+name = "actors.bind"
+doc = "A GameActor's frame begins (x0 the actor): the mods' asked binds and clears of its model bind are made"
+shape = "data"
+thread = "worker"
+rule = "actor_binds"
+value = "actors.binds"
+args = ["x0:ptr:actor"]
+signature_offset = 0x24
+signature = "d10f83ff aa0103f4 aa0003f3 94000000/fc000000 b946a668"   # (as actors.update's)
+builds.e0f3ccfa = { fn = "f_82c3d740" }
+
+# The mods' animation plays and variables (docs/dev/reference/actors.md#animations): made at the actor's own update, as
+# its behaviour's own animation nodes ask.
+[[site]]
+name = "actors.animate"
+doc = "A GameActor's frame begins (x0 the actor): the mods' asked animation plays and animation variables of it are made"
+shape = "data"
+thread = "worker"
+rule = "actor_animate"
+value = "actors.animOps"
+args = ["x0:ptr:actor"]
+signature_offset = 0x24
+signature = "d10f83ff aa0103f4 aa0003f3 94000000/fc000000 b946a668"   # (as actors.update's)
+builds.e0f3ccfa = { fn = "f_82c3d740" }
+
+# The game's central animation play (docs/dev/reference/actors.md#animations): every state an animation controller is
+# asked to play goes through it; the mods' rules may change or cancel the play, and the plays are told.
+[[site]]
+name = "actors.animPlay"
+engine = "hos_site_anim_play"
+doc = "An animation controller is asked to play a state (x0 the controller, x1 the name's holder, w2 the slot, s1 the cross-fade in frames, w4 to w6 flags); a callback that answers non-zero cancels the play (x0 its result, 0)"
+can_return = true
+shape = "data"
+thread = "worker"
+hot = true
+args = ["x0:ptr:controller", "x1:ptr:name", "w2:i32:slot", "s1:f32:blend", "w4:bool:quiet", "w5:bool:second", "w6:bool:direct"]
+signature_offset = 8
+signature = "6d0523e9 a9067bfd a90767fa a9085ff8 a90957f6 a90a4ff4 910183fd 2a1f03f8"   # (the play's prologue)
+builds.e0f3ccfa = { fn = "f_802228f0" }
+
+# Where the game's controller advances its animations (docs/dev/reference/actors.md#animations): the slots' speeds are
+# final for the frame (the player's reset is before it), the time steps by them next.
+[[site]]
+name = "actors.animAdvance"
+doc = "An animation controller is about to advance its animations (x0 the controller): the mods' held slot speeds are written in its slots"
+shape = "data"
+thread = "worker"
+hot = true
+rule = "anim_advance"
+value = "actors.animRates"
+args = ["x0:ptr:controller"]
+signature = "d503237f d10103ff fd000be8 a901fbfd f90017f5 a9034ff4 910063fd b9412c08"   # (the advance's entry)
+builds.e0f3ccfa = { fn = "f_802bd4a0" }
+
+# Holding an actor still (docs/dev/reference/actors.md#holding-an-actor-still): after the frame's flags are rebuilt,
+# before the update tests their skip bit.
+[[site]]
+name = "actors.hold"
+doc = "A GameActor's frame flags were just rebuilt (x19 the actor), the skip test next: the mods' held actors skip their update"
+at = "before"
+shape = "data"
+thread = "worker"
+hot = true
+rule = "actor_hold"
+value = "actors.holds"
+args = ["x19:ptr:actor"]
+offset = 0x34
+signature_offset = 0x24
+signature = "d10f83ff aa0103f4 aa0003f3 94000000/fc000000 b946a668 37300008/fff8001f"   # (as actors.update's; then tbnz w8, #6, *)
+builds.e0f3ccfa = { fn = "f_82c3d740", offset = 0x34 }
+
+# Posing an actor's bones (docs/dev/reference/actors.md#posing): a skeleton's local transforms are final, its world
+# matrices are made next.
+[[site]]
+name = "actors.pose"
+doc = "A skeleton is about to make its bones' world matrices from their local transforms (x0 the skeleton): the mods' poses are put in its local transforms"
+shape = "data"
+thread = "worker"
+hot = true
+rule = "skeleton_pose"
+value = "actors.poses"
+args = ["x0:ptr:skeleton"]
+signature_offset = 0x18
+signature = "79409408 a941cc14"   # (ldrh w8, [x0, #0x4a]; ldp x20, x19, [x0, #0x18])
+builds.e0f3ccfa = { fn = "f_81500ff0" }
+
+# The step's sibling methods, the same skeleton (x0; its local transforms at +0x18, world matrices at +0x20), each for
+# another kind of skeleton: the same rule on each (most of a scene's skeletons go through the first two).
+[[site]]
+name = "actors.poseInline"
+doc = "A skeleton (its bones made in the method itself) is about to make its bones' world matrices (x0 the skeleton): the mods' poses"
+shape = "data"
+thread = "worker"
+hot = true
+rule = "skeleton_pose"
+value = "actors.poses"
+args = ["x0:ptr:skeleton"]
+signature_offset = 0
+signature = "a941a009 52a1800b b940012a 6a2a017f 540002c1 f9401c2a f940142b f900150b"   # (ldp x9, x8, [x0, #0x18]; mov w11, #0x0c000000; ldr w10, [x9]; bics; b.ne; ...)
+builds.e0f3ccfa = { fn = "f_81500720" }
+
+[[site]]
+name = "actors.poseLoop"
+doc = "A skeleton (its bones made by a loop it tail-calls) is about to make its bones' world matrices (x0 the skeleton): the mods' poses"
+shape = "data"
+thread = "worker"
+hot = true
+rule = "skeleton_pose"
+value = "actors.poses"
+args = ["x0:ptr:skeleton"]
+signature_offset = 0
+signature = "a941a009 79409403 52a1800b"   # (ldp x9, x8, [x0, #0x18]; ldrh w3, [x0, #0x4a]; mov w11, #0x0c000000)
+builds.e0f3ccfa = { fn = "f_81500960" }
+
+[[site]]
+name = "actors.poseCall"
+doc = "A skeleton (with a per-bone callback) is about to make its bones' world matrices (x0 the skeleton): the mods' poses"
+shape = "data"
+thread = "worker"
+hot = true
+rule = "skeleton_pose"
+value = "actors.poses"
+args = ["x0:ptr:skeleton"]
+signature_offset = 0x18
+signature = "910103fd 79409408 910063a9 b9001bbf 52a1800c"   # (add x29, sp, #0x40; ldrh w8, [x0, #0x4a]; add x9, x29, #0x18; str wzr, [x29, #0x18]; mov w12, #0x0c000000)
+builds.e0f3ccfa = { fn = "f_81500a80" }
+
+[[site]]
+name = "actors.poseCallOther"
+doc = "A skeleton (with a per-bone callback, another kind) is about to make its bones' world matrices (x0 the skeleton): the mods' poses"
+shape = "data"
+thread = "worker"
+hot = true
+rule = "skeleton_pose"
+value = "actors.poses"
+args = ["x0:ptr:skeleton"]
+signature_offset = 0x20
+signature = "79409408 a941d015 910073e9 52a1800a"   # (ldrh w8, [x0, #0x4a]; ldp x21, x20, [x0, #0x18]; add x9, sp, #0x1c; mov w10, #0x0c000000)
+builds.e0f3ccfa = { fn = "f_81500d00" }
+
+# The mods' actor-life rules (docs/dev/reference/actors.md#an-actors-life-at-spawn).
+[[site]]
+name = "rules.lifeInitMax"
+doc = "A life component is about to store the maximum its data gives (w8) in its parameter (x9; x19 the component): the mods' actor-life rules"
+at = "before"
+shape = "data"
+thread = "worker"
+rule = "spawn_rules_max"
+value = "rules.spawn"
+args = ["x19:ptr:target", "x9:ptr:cell", "w8:u32:value"]
+signature_offset = 0x198
+signature = "f94e0e69 b9000928 f94e0a60 b4000000/ff00001f"   # (ldr x9, [x19, #0x1c18]; str w8, [x9, #8]; ldr x0, [x19, #0x1c10]; cbz x0, *)
+builds.e0f3ccfa = { fn = "f_808f8c50", offset = 0x19c }
+
+[[site]]
+name = "rules.lifeInit"
+doc = "A life component is about to store the life its data gives (w8) in its parameter (x9; x19 the component): held to the ruled maximum"
+at = "before"
+shape = "data"
+thread = "worker"
+rule = "spawn_rules_life"
+value = "rules.spawn"
+args = ["x19:ptr:target", "x9:ptr:cell", "w8:u32:value"]
+signature_offset = 0x358
+signature = "f94e0a69 b9000928 5283a308"   # (ldr x9, [x19, #0x1c10]; str w8, [x9, #8]; mov w8, #0x1d18)
+builds.e0f3ccfa = { fn = "f_808f8c50", offset = 0x35c }
+
+# The mods' answers to behaviour-tree queries (docs/dev/reference/actors.md#answers).
+[[site]]
+name = "actors.answers.isDead"
+doc = "QueryDeathIsDead is about to store its answer (w21) through its node's +0x20 (x0 the node): the mods' answers stand"
+at = "before"
+shape = "data"
+thread = "worker"
+rule = "query_answer"
+value = "actors.answers.isDead"
+args = ["x0:ptr:node", "w21:u32:answer"]
+signature_offset = 0x64
+signature = "6b15011f 540004e1 f9400268 927ef508 39000115"   # (cmp w8, w21; b.ne; ldr x8, [x19]; and x8, x8, #~3; strb w21, [x8])
+guards = [
+    { offset = 0x18, signature = "f9400408 f9400508 f940f908" },   # (ldr x8, [x0, #8]; ldr x8, [x8, #8]; ldr x8, [x8, #0x1f0])
+    { offset = 0x124, signature = "aa1603e0" },   # (mov x0, x22: the node back, after the notifier)
+    { offset = 0x13c, signature = "aa1603e0" },   # (mov x0, x22)
+]
+builds.e0f3ccfa = { fn = "f_808541b0", offset = 0x74 }
+
+[[site]]
+name = "actors.answers.isThrown"
+doc = "QueryLiftableIsThrownState is about to store its answer (w19) through its node's +0x20 (x0 the node): the mods' answers stand"
+at = "before"
+shape = "data"
+thread = "worker"
+rule = "query_answer"
+value = "actors.answers.isThrown"
+args = ["x0:ptr:node", "w19:u32:answer"]
+signature_offset = 0x5c
+signature = "7100191f 1a9f17e8 0a080133 f9401008 360800c8 f27ef508 54000080 39400108 6b13011f 54000301 f9401008 927ef508 39000113"   # (cmp w8, #6; cset w8, eq; and w19, w9, w8; ldr x8, [x0, #0x20]; tbz; ands; b.eq; ldrb; cmp w8, w19; b.ne; ldr x8, [x0, #0x20]; and x8, x8, #~3; strb w19, [x8]: the shortest run found once)
+guards = [
+    { offset = 0x38, signature = "f9400408 f9400508 f940f908" },   # (the node's actor chain)
+    { offset = 0x100, signature = "aa1403e0" },   # (mov x0, x20: the node back, after the notifier)
+    { offset = 0x118, signature = "aa1403e0" },   # (mov x0, x20)
+]
+builds.e0f3ccfa = { fn = "f_82a6b220", offset = 0x8c }
+
+[[site]]
+name = "actors.answers.isPutAway"
+doc = "QueryLiftableIsPutState is about to hand its answer (w1) to the shared setter (x19 the node): the mods' answers stand"
+at = "before"
+shape = "data"
+thread = "worker"
+rule = "query_answer"
+value = "actors.answers.isPutAway"
+args = ["x19:ptr:node", "w1:u32:answer"]
+signature_offset = 0x30
+signature = "54000121 52800021 14000002 2a1f03e1 91008260"   # (b.ne; mov w1, #1; b +8; mov w1, wzr; add x0, x19, #0x20)
+guards = [
+    { offset = 0x10, signature = "aa0003f3 94000000/fc000000 94000000/fc000000" },   # (mov x19, x0; bl (the actor); bl (its liftable))
+    { offset = 0x5c, signature = "0a090101 17fffff8" },   # (and w1, w8, w9; b +0x40)
+]
+builds.e0f3ccfa = { fn = "f_82a6aeb0", offset = 0x40 }
+
+# The mods' lit bombs (docs/dev/reference/actors.md#bombs).
+[[site]]
+name = "actors.lights"
+doc = "QueryShootableGetState is about to store its answer (w19) through its node's +0x20 (x0 the node + 0x20): the mods' lit bombs answer 2"
+at = "before"
+shape = "data"
+thread = "worker"
+rule = "actor_lights"
+value = "actors.lights"
+args = ["x0:ptr:slot", "w19:u32:state"]
+signature_offset = 0x94
+signature = "2a1f03f3 f9400008 a9417bfd 927ef508 b9000113"   # (mov w19, wzr; ldr x8, [x0]; ldp x29, x30, [sp, #0x10]; and x8, x8, #~3; str w19, [x8])
+guards = [
+    { offset = 0x14, signature = "f9400408 f9400508 f940f908" },   # (ldr x8, [x0, #8]; ldr x8, [x8, #8]; ldr x8, [x8, #0x1f0])
+    { offset = 0x34, signature = "f8420c08" },   # (ldr x8, [x0, #0x20]!)
+    { offset = 0x8c, signature = "f8420c08" },   # (ldr x8, [x0, #0x20]!)
+]
+builds.e0f3ccfa = { fn = "f_82b03400", offset = 0xa4 }
+
+# The mods' rewards (docs/dev/reference/items.md, "What a placement gives").
+[[site]]
+name = "rewards.drop"
+doc = "An actor's drop was read from its placement (x24 the drop's record, x22 the reader's record of the actor): the mods' rewards apply"
+at = "before"
+shape = "data"
+thread = "worker"
+rule = "reward_rules_drop"
+value = "rewards.drop"
+args = ["x24:ptr:drop", "x22:ptr:info"]
+signature_offset = 0x298
+signature = "39413028 910a8274 aa1803e0 390ac268 94000000/fc000000 f9400308"   # (ldrb w8, [x1, #0x4c]; add x20, x19, #0x2a0; mov x0, x24; strb w8, [x19, #0x2b0]; bl *; ldr x8, [x24])
+builds.e0f3ccfa = { fn = "f_82f145e0", offset = 0x2ac }
+
+[[site]]
+name = "rewards.dropOther"
+doc = "An actor's drop was read from its placement (x22 the drop's record, x23 the reader's record of the actor): the mods' rewards apply"
+at = "before"
+shape = "data"
+thread = "worker"
+rule = "reward_rules_drop"
+value = "rewards.drop"
+args = ["x22:ptr:drop", "x23:ptr:info"]
+signature_offset = 0x260
+signature = "39413048 aa1603e0 aa0203e1 390ac268 94000000/fc000000 f94026c8"   # (ldrb w8, [x2, #0x4c]; mov x0, x22; mov x1, x2; strb w8, [x19, #0x2b0]; bl *; ldr x8, [x22, #0x48])
+builds.e0f3ccfa = { fn = "f_82f162f0", offset = 0x274 }
+
+# The mods' gifts (docs/dev/reference/items.md, "What an event gives").
+[[site]]
+name = "rewards.gift"
+doc = "An event action is about to give an item by name (x29 its frame, the name's buffer at [x29-0x98]; x19 the node): the mods' gifts apply"
+at = "before"
+shape = "data"
+thread = "worker"
+rule = "reward_rules_gift"
+value = "rewards.gift"
+args = ["x29:ptr:frame", "x19:ptr:node"]
+signature_offset = 0x254
+signature = "f9400be8 b9801be9 8b090108 381ff11f f9400be8 39400108 34000008/ff00001f f85683a8 b89703a9"
+builds.e0f3ccfa = { fn = "f_828d4a70", offset = 0x254 }
+
+[[site]]
+name = "rewards.giftCount"
+doc = "The same action's count (w3, loaded from its parameter; x29 its frame) is about to be tested and handed to the add: a gift's count applies"
+at = "before"
+shape = "data"
+thread = "worker"
+rule = "reward_rules_count"
+value = "rewards.gift"
+args = ["x29:ptr:frame", "w3:u32:count"]
+signature_offset = 0x5f0
+signature = "f9401a69 927ef529 b9400123 7100047f 5400000b/ff00001f f85683a8"   # (ldr x9, [x19, #0x30]; and x9, x9, #~3; ldr w3, [x9]; cmp w3, #1; b.lt *; ldur x8, [x29, #-0x98])
+builds.e0f3ccfa = { fn = "f_828d4a70", offset = 0x5fc }
+
+# The mods' scale rules (docs/dev/reference/actors.md, "Heals and falls"; docs/dev/reference/items.md, "Rupee gains").
+[[site]]
+name = "rules.heal"
+doc = "A pickup's heal was just worked out (w8, its unit amount times the count), before it is stored for the heal: the mods' heal rules apply"
+at = "before"
+shape = "data"
+thread = "worker"
+rule = "scale_rules"
+value = "rules.heals"
+args = ["w8:u32:value"]
+signature_offset = 0x58
+signature = "1b147ec8 f901967f f9418e60"   # (mul w8, w22, w20; str xzr, [x19, #0x328]; ldr x0, [x19, #0x318])
+builds.e0f3ccfa = { fn = "f_833c84f0", offset = 0x5c }
+
+[[site]]
+name = "rules.fall"
+doc = "A fall's damage was just loaded (w8), before it is stored in the damage dealt: the mods' fall rules apply"
+at = "before"
+shape = "data"
+thread = "worker"
+rule = "scale_rules"
+value = "rules.falls"
+args = ["w8:u32:value"]
+signature_offset = 0x1ec
+signature = "b9400e68 52808009 b9000be8 b9002be9"   # (ldr w8, [x19, #0xc]; mov w9, #0x400; str w8, [sp, #8]; str w9, [sp, #0x28])
+builds.e0f3ccfa = { fn = "f_804a2740", offset = 0x1f4 }
+
+[[site]]
+name = "rules.rupees"
+doc = "The pouch's add is about to add rupees to the wallet (w28 the amount, w24 the reason's number): the mods' rupee rules apply"
+at = "before"
+shape = "data"
+thread = "worker"
+rule = "scale_rules_by"
+value = "rules.rupees"
+args = ["w28:u32:value", "w24:u32:key"]
+signature_offset = 0x8b0
+signature = "52877a88 8b0802c8 b83c0108 b93bdad8"   # (mov w8, #0x3bd4; add x8, x22, x8; ldadd w28, w8, [x8]; str w24, [x22, #0x3bd8])
+builds.e0f3ccfa = { fn = "f_8112d570", offset = 0x8b0 }
+
+# The mods' bottles (docs/dev/reference/items.md, "What a bottle is filled with").
+[[site]]
+name = "rules.bottle"
+doc = "OneShotPushToEmptyBottle is about to fill an empty bottle with the content its parameter names (w2, its number): the mods' bottles apply"
+at = "before"
+shape = "data"
+thread = "worker"
+rule = "bottle_rules"
+value = "rules.bottles"
+args = ["w2:u32:content"]
+signature_offset = 0x14c
+signature = "927ef508 b9400102 f9401a68 927ef508 b9400105 94000000/fc000000"   # (and x8, x8, #~3; ldr w2, [x8]; ldr x8, [x19, #0x30]; and x8, x8, #~3; ldr w5, [x8]; bl *)
+builds.e0f3ccfa = { fn = "f_829364c0", offset = 0x160 }
+
+# The mods' prices (docs/dev/reference/items.md, "What a shop asks").
+[[site]]
+name = "rules.price"
+doc = "A shop's entry's price was just read for its offer (w0; x21 the node, x22 the Shop component, x25 the entry's offset): the mods' prices apply"
+at = "before"
+shape = "data"
+thread = "worker"
+rule = "price_rules"
+value = "rules.prices"
+args = ["x21:ptr:node", "x22:ptr:shop", "x25:u64:at", "w0:u32:price"]
+signature_offset = 0x110
+signature = "aa1703fc 8b190100 2a1f03e1 94000000/fc000000 f100235f 91028339"   # (mov x28, x23; add x0, x8, x25; mov w1, wzr; bl *; cmp x26, #8; add x25, x25, #0xa0)
+builds.e0f3ccfa = { fn = "f_828a9d40", offset = 0x120 }
+
+[[site]]
+name = "rules.priceOther"
+doc = "A shop's entry's price was just read for its offer, in the second walk (w0; the entry's offset in x23): the mods' prices apply"
+at = "before"
+shape = "data"
+thread = "worker"
+rule = "price_rules"
+value = "rules.prices"
+args = ["x21:ptr:node", "x22:ptr:shop", "x25:u64:at", "w0:u32:price"]
+signature_offset = 0x1f0
+signature = "f94016c8 2a1f03e1 8b170100 94000000/fc000000 f100231f 910282f7"   # (ldr x8, [x22, #0x28]; mov w1, wzr; add x0, x8, x23; bl *; cmp x24, #8; add x23, x23, #0xa0)
+[site.builds.e0f3ccfa]
+fn = "f_828a9d40"
+offset = 0x200
+args = ["x21:ptr:node", "x22:ptr:shop", "x23:u64:at", "w0:u32:price"]
+
+[[site]]
+name = "items.shortcutConfirm"
+engine = "game_equipment_confirm"
+doc = "Custom confirmation skips native equip and continues through the selected tile's normal animation"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:model"]
+signature_offset = 0x1b4
+signature = "52800023 52800024 2a1903e2 aa1503e1 94000000/fc000000 f9403668"
+guards = [{ offset = 0x24, signature = "aa0003f3" }]
+builds.e0f3ccfa = { fn = "f_833e98f0", offset = 0x1c4, to = 0x1c8 }
+
+[[site]]
+name = "items.nativeSelected"
+doc = "Native equipment selection resumes the game's item use"
+shape = "event"
+thread = "worker"
+args = ["x0:ptr:pouch", "w1:u32:age", "w2:i32:item", "w3:u32:reason", "w4:u32:flag"]
+signature_offset = 0x20
+signature = "d14007ff d12c43ff b001d376 2a0403f7"
+builds.e0f3ccfa = { fn = "f_81231c00" }
+
+[[site]]
+name = "items.usableVisual"
+doc = "Custom shortcut icons use generic item geometry while keeping their own actor name"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:widget", "x1:ptr:name", "w2:i32:kind"]
+signature_offset = 0x10
+signature = "a9035ff8 a90457f6 a9054ff4 910003fd f9404408 b9809009 aa0103f7 2a0603f5"
+builds.e0f3ccfa = { fn = "f_80a95ef0" }
+
+[[site]]
+name = "items.usableCount"
+doc = "A registered custom item's displayed ammo or charges, independent of native inventory"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:widget", "w1:i32:count", "w2:i32:maximum", "w3:u32:atMaximum"]
+signature_offset = 0x20
+signature = "2a0103f4 aa0003f3 9103c000 2a0303f5 1a81c102 d00198e1 9128b421 97de13c9"
+builds.e0f3ccfa = { fn = "f_80a95df0" }
+
+[[site]]
+name = "items.usableStock"
+doc = "Whether a registered custom item's count is visible in its selector tile"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:widget", "w1:u32:visible"]
+signature = "f9401800 36000041 173c504a 173c5081"
+builds.e0f3ccfa = { fn = "f_833dcdd0" }
+
+[[site]]
+name = "items.usableSelected"
+doc = "The native selector's equipped border follows custom confirmation"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:widget", "w1:u32:state"]
+signature_offset = 0x10
+signature = "f9401c08 aa0003f3 aa0103f4 f9401100 973c573c 1e204001 1e220280 1e202020"
+builds.e0f3ccfa = { fn = "f_833dce60" }
+
+[[site]]
+name = "items.inventoryCurrent"
+doc = "The Items page has no native equipped item while a custom item is selected"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["w0:i32:nativeItem"]
+signature_offset = 0x5c
+signature = "f9400380 f90013e1 94000000/fc000000 f9400388 b90033e0"
+builds.e0f3ccfa = { fn = "f_80a913b0", offset = 0x68 }
+
+[[site]]
+name = "items.inventorySelected"
+doc = "The inventory slot's actor name identifies the equipped custom item"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x25:ptr:actorName", "w26:u32:selected"]
+signature_offset = 0x2f8
+signature = "3100053f 7a4912a0 f9404369 f947d210 1a9f17fa 7100591f"
+builds.e0f3ccfa = { fn = "f_80a913b0", offset = 0x30c }
+
+[[site]]
+name = "items.inventorySelectedFrame"
+engine = "game_equipment_inventory_selected_frame"
+doc = "Choose the Items page's equipped animation frame by actor name on its slot refresh"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x25:ptr:actorName", "s10:f32:normal", "s11:f32:equipped", "s0:f32:frame"]
+signature_offset = 0x45c
+signature = "6b0902bf 3a410924 f9403e69 1e2b0d40 8b080d28 f9400108 f9402500"
+builds.e0f3ccfa = { fn = "f_80a913b0", offset = 0x468, to = 0x46c }
+
+[[site]]
+name = "items.customFocusCurrent"
+doc = "A custom selection can search the reopened shortcut list even without a native item"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["w0:i32:nativeItem"]
+signature_offset = 0xb0
+signature = "f9400348 39570101 94000000/fc000000 3100041f 54000001/ff00001f"
+builds.e0f3ccfa = { fn = "f_833e8c40", offset = 0xbc }
+
+[[site]]
+name = "items.customFocusMatch"
+engine = "game_equipment_focus_match"
+doc = "Reopening the shortcut matches the confirmed custom actor name instead of the stale native selection"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x8:ptr:candidate", "x9:ptr:selected"]
+signature_offset = 0x1f4
+signature = "aa1803e0 94000000/fc000000 f9400008 f94007e9 eb09011f 54000000/ff00001f"
+guards = [{ offset = 0x2b4, signature = "f9403660 52800024 2a1603e1 2a1f03e2" }]
+builds.e0f3ccfa = { fn = "f_833e8c40", offset = 0x204, to = 0x2b4 }
+
+[[site]]
+name = "items.customHudTick"
+doc = "Custom selection and displayed count changes invalidate the normal assigned-item HUD"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:hud"]
+signature_offset = 0x24
+signature = "f0024d78 aa0003f3 f9406b18 b9437a61 f9400300 94000000/fc000000"
+guards = [{ offset = 0x198, signature = "394e2268 7100051f 54000000/ff00001f" }]
+builds.e0f3ccfa = { fn = "f_802ef010" }
+
+[[site]]
+name = "items.customHudCurrent"
+doc = "Keep the assigned-item display active when only a custom item is equipped"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:hud", "w0:i32:nativeItem"]
+signature_offset = 0xc0
+signature = "b9435661 94000000/fc000000 f0024d75 f940c2b5 3100041f 54000000/ff00001f"
+builds.e0f3ccfa = { fn = "f_802ef010", offset = 0xd0 }
+
+[[site]]
+name = "items.customHudName"
+doc = "The normal assigned-item HUD displays the confirmed custom actor, without dispatching a native item"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:hud", "x29:ptr:frame", "w20:i32:iconKind", "w21:u32:hideCount"]
+signature_offset = 0xd4
+signature = "d10183a0 910183e1 94000000/fc000000 2a1f03f5 f85a03a8"
+guards = [{ offset = 0x98, signature = "f90033f8 f81a03a8 52800808 b81a83a8" }]
+builds.e0f3ccfa = { fn = "f_80a95770", offset = 0xe4 }
+
+[[site]]
+name = "items.inventoryBind"
+engine = "game_equipment_inventoryBind"
+doc = "Bind an independent item row only when its named pause-menu pane exists"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:page", "x22:u64:index", "x24:ptr:row"]
+signature_offset = 0x29c
+signature = "f8767918 90000008/9f00001f f947f908"
+guards = [{ offset = 0x5c8, signature = "f9400be8 910006d6" }]
+builds.e0f3ccfa = { fn = "f_80f985b0", offset = 0x2a0, to = 0x5c8 }
+
+[[site]]
+name = "items.inventoryRefreshRow"
+engine = "game_equipment_inventoryRefreshRow"
+doc = "Refresh only inventory rows that have a layout widget"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:page", "x23:u64:index"]
+signature_offset = 0xc8
+signature = "b90013e8 f9400380 12800008"
+guards = [{ offset = 0x5dc, signature = "910006f7 aa1903e0" }]
+builds.e0f3ccfa = { fn = "f_80a913b0", offset = 0xcc, to = 0x5dc }
+
+[[site]]
+name = "items.inventoryUpdateWidget"
+engine = "game_equipment_inventoryUpdateWidget"
+doc = "Skip unbound widgets in the Items page update"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x21:ptr:widget"]
+signature_offset = 0x20
+signature = "f9406af7 f94002e8 f9400508 f940a900 94000000/fc000000 aa0003f4 94000000/fc000000 7100041f"
+guards = [{ offset = 0x58, signature = "f8687935 f94012b6 3940eac8" }, { offset = 0xa4, signature = "91000718 aa1403e0" }]
+builds.e0f3ccfa = { fn = "f_80a8c630", offset = 0x5c, to = 0xa4 }
+
+[[site]]
+name = "items.inventoryFocusWidget"
+engine = "game_equipment_inventoryFocusWidget"
+doc = "Skip an unbound widget during the equipped-item focus search"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x12:ptr:widget"]
+signature_offset = 0x1138
+signature = "f868796c b940e18d b94033ee"
+guards = [{ offset = 0x114c, signature = "91000508 eb08013f" }]
+builds.e0f3ccfa = { fn = "f_80a913b0", offset = 0x113c, to = 0x114c }
+
+[[site]]
+name = "items.inventoryButtonWidget"
+engine = "game_equipment_inventoryButtonWidget"
+doc = "Skip unbound widgets while finding the activated inventory button"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x8:ptr:widget"]
+signature_offset = 0x70
+signature = "f9400348 f9407509 eb13013f"
+guards = [{ offset = 0x80, signature = "9100235a eb16035f" }]
+builds.e0f3ccfa = { fn = "f_833dd5a0", offset = 0x74, to = 0x80 }
+
+[[site]]
+name = "items.inventoryIconWidget"
+engine = "game_equipment_inventoryIconWidget"
+doc = "Skip an unbound Items page button when updating its icon and shadow"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x8:ptr:widget"]
+signature_offset = 0x20
+signature = "f9403c13 d37df114 52800035 f9400268 f9404516 f9401ad7 f94012e0"
+guards = [{ offset = 0x84, signature = "91002273 f1002294 54000001/ff00001f" }]
+builds.e0f3ccfa = { fn = "f_80792f80", offset = 0x30, to = 0x84 }
+
+[[site]]
+name = "items.inventoryEquipWidget"
+engine = "game_equipment_inventoryEquipWidget"
+doc = "Skip unbound widgets while matching the equipped inventory button"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x24:ptr:widget"]
+signature_offset = 0xe4
+signature = "f8686ab8 f940770a eb13015f"
+guards = [{ offset = 0xf4, signature = "91002108 eb08013f" }]
+builds.e0f3ccfa = { fn = "f_833dd5a0", offset = 0xe8, to = 0xf4 }
+
+[[site]]
+name = "items.inventoryEquipRefresh"
+engine = "game_equipment_inventoryEquipRefresh"
+doc = "Refresh only bound widgets after equipping an inventory item"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x24:ptr:widget"]
+signature_offset = 0x110
+signature = "f94002b8 f9407708 eb13011f"
+guards = [{ offset = 0x154, signature = "910022b5 eb1b02bf" }]
+builds.e0f3ccfa = { fn = "f_833dd5a0", offset = 0x114, to = 0x154 }
+
+[[site]]
+name = "items.shortcutOrder"
+doc = "Order independent tiles in the completed Quick Select Items list before it is unlocked"
+at = "before"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:shortcut", "x21:ptr:table"]
+signature_offset = 0x16c
+signature = "910006d6 aa1503e0 94000000/fc000000 eb20c2df 5400000b/ff00001f 8b180260 94000000/fc000000"
+guards = [{ offset = 0xcf0, signature = "52877218 14000000/fc000000" }]
+builds.e0f3ccfa = { fn = "f_80a8e0d0", offset = 0x180 }
+
+[[site]]
+name = "items.inventoryOpenWidget"
+engine = "game_equipment_inventoryOpenWidget"
+doc = "Skip an unbound button in the Items page opening animation"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x8:ptr:widget"]
+signature_offset = 0x78
+signature = "f9418409 b9807128 34000008/ff00001f f9403d34 d37df115 f8408688 f9403d13 f9401260"
+guards = [{ offset = 0xac, signature = "f10022b5 54000001/ff00001f" }]
+builds.e0f3ccfa = { fn = "f_802edc90", offset = 0x90, to = 0xac }
+
+[[site]]
+name = "items.inventoryCloseWidget"
+engine = "game_equipment_inventoryCloseWidget"
+doc = "Skip an unbound button in the reverse Items page transition"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x8:ptr:widget"]
+signature_offset = 0x818
+signature = "f9418689 b9807128 34000008/ff00001f f9403d36 d37df117 f84086c8 f9404115 f94012a0"
+guards = [{ offset = 0x84c, signature = "f10022f7 54000001/ff00001f" }]
+builds.e0f3ccfa = { fn = "f_83417190", offset = 0x830, to = 0x84c }
+
+[[site]]
+name = "items.inventoryFrameWidget"
+engine = "game_equipment_inventoryFrameWidget"
+doc = "Skip an unbound button when reading the active Items page animation frame"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x8:ptr:widget"]
+signature_offset = 0x18
+signature = "f9403c13 d37df114 f9400268 f9403108 f9401100"
+guards = [{ offset = 0x90, signature = "91002273 f1002294" }]
+builds.e0f3ccfa = { fn = "f_802f3350", offset = 0x24, to = 0x90 }
+
+[[site]]
+name = "items.inventoryCursorWidget"
+engine = "game_equipment_inventoryCursorWidget"
+doc = "Skip an unbound button when updating the Items page cursor"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x22:ptr:widget"]
+signature_offset = 0x1e4
+signature = "f9403e97 d37df138 2a1f03f3 f94002f6 f94076c8 eb15011f"
+guards = [{ offset = 0x208, signature = "910022f7 f1002318" }]
+builds.e0f3ccfa = { fn = "f_802ebd20", offset = 0x1f4, to = 0x208 }
+
+# ---- The named locations: a function or a datum of the game's that the game side's Rust reads by its name
+# (game/crates/game-core/src/locations.rs), each with where it is in each build (docs/dev/reference/hooks.md, "Named
+# locations").
+# the items (game_core::items)
+[[location]]
+name = "items.pouchAdd"           # (the pouch's add: the site items.pouchAdd's function)
+builds.e0f3ccfa = { fn = "f_8112d570" }
+[[location]]
+name = "items.addOrRemove"        # (the event action that adds to or removes from the pouch, called to give)
+builds.e0f3ccfa = { fn = "f_828d4a70" }
+[[location]]
+name = "items.pouchCount"         # (the pouch manager's count of one content)
+builds.e0f3ccfa = { fn = "f_805b63e0" }
+[[location]]
+name = "items.pouch"              # (the pouch's slot: the add's x0)
+builds.e0f3ccfa = { data = 0x84c9e0d0 }
+[[location]]
+name = "items.pouchState"         # (the state the action looks at)
+builds.e0f3ccfa = { data = 0x84c9e2a8 }
+[[location]]
+name = "items.actorDb"            # (the actor database the action looks the name up in)
+builds.e0f3ccfa = { data = 0x84eb6888 }
+[[location]]
+name = "items.actorInfo"          # (the pouch actor info table)
+builds.e0f3ccfa = { data = 0x84e8c060 }
+[[location]]
+name = "items.pouchManager"       # (the pouch manager the count asks)
+builds.e0f3ccfa = { data = 0x84e98e28 }
+[[location]]
+name = "items.reasonScript"       # (the reason's text the action is given: the script's)
+builds.e0f3ccfa = { data = 0x83f0a6d8 }
+# the actors (game_core::actors) and Hero (game_core::player)
+[[location]]
+name = "actors.update"            # (GameActor's per-frame method: the site actors.update's function)
+builds.e0f3ccfa = { fn = "f_82c3d740" }
+[[location]]
+name = "anim.request"             # (an animation play asked for by a request record: game_core::anim)
+builds.e0f3ccfa = { fn = "f_80aee1b0" }
+[[location]]
+name = "anim.remove"              # (a slot's animation removed with a cross-fade)
+builds.e0f3ccfa = { fn = "f_80759630" }
+[[location]]
+name = "anim.setInt"              # (an animation variable set by name: whole number)
+builds.e0f3ccfa = { fn = "f_837d97d0" }
+[[location]]
+name = "anim.setFloat"            # (the same, a float)
+builds.e0f3ccfa = { fn = "f_837d9d00" }
+[[location]]
+name = "anim.setBool"             # (the same, a boolean)
+builds.e0f3ccfa = { fn = "f_80463ba0" }
+[[location]]
+name = "anim.graph"               # (the state graph's class: a simple one's vtable)
+builds.e0f3ccfa = { data = 0x84c49bf0 }
+[[location]]
+name = "anim.graphParts"          # (a composite state graph's class)
+builds.e0f3ccfa = { data = 0x84c49ed8 }
+[[location]]
+name = "actors.vtable"            # (GameActor's class: Hero's actor's too)
+builds.e0f3ccfa = { data = 0x84b45e18 }
+[[location]]
+name = "actors.cctChangePosition" # (the character controller's position method)
+builds.e0f3ccfa = { fn = "f_806d2530" }
+[[location]]
+name = "actors.cctChangeRotation"
+builds.e0f3ccfa = { fn = "f_806d8910" }
+[[location]]
+name = "actors.cctSetVelocity"
+builds.e0f3ccfa = { fn = "f_80559cd0" }
+[[location]]
+name = "actors.bodySetVelocity"   # (a rigid body's linear velocity)
+builds.e0f3ccfa = { fn = "f_8014dbe0" }
+[[location]]
+name = "actors.bodySetTransform"  # (a rigid body's transform)
+builds.e0f3ccfa = { fn = "f_806d21c0" }
+[[location]]
+name = "actors.registerDamage"    # (registers an internal hit)
+builds.e0f3ccfa = { fn = "f_804a58d0" }
+[[location]]
+name = "actors.shootableState"    # (the Shootable query's execute: the site actors.lights's function)
+builds.e0f3ccfa = { fn = "f_82b03400" }
+[[location]]
+name = "actors.bsaVerbName"       # (the query that names a BSA action's verb: ActorInfo.behaviour's names)
+builds.e0f3ccfa = { fn = "f_829d9470" }
+# attaching (game_core::attach)
+[[location]]
+name = "attach.modelBindVtable"   # (the ModelBind component's class)
+builds.e0f3ccfa = { data = 0x84c81350 }
+[[location]]
+name = "attach.modelBindSet"
+builds.e0f3ccfa = { fn = "f_808b01e0" }
+[[location]]
+name = "attach.modelBindClear"
+builds.e0f3ccfa = { fn = "f_80980340" }
+[[location]]
+name = "attach.connectionSet"           # (points an empty actor hero at an actor)
+builds.e0f3ccfa = { fn = "f_802dc440" }
+[[location]]
+name = "attach.connectionClass"         # (an actor hero's class's slot)
+builds.e0f3ccfa = { data = 0x84c9e270 }
+# the mods' rays (game_core::rays): the game's synchronous ray query, as its ground check f_80e865e0 builds one on its stack:
+# the executor, the query's vtable, the slot holding its collision filter's vtable, and the filter's set-up from a
+# preset of the game's collision table
+[[location]]
+name = "rays.execute"             # (the query's executor: takes the world's lock shared, casts, answers in the query)
+builds.e0f3ccfa = { fn = "f_80e86730" }
+[[location]]
+name = "rays.filterInit"          # (a collision filter set from one of the game's presets: x0 the filter, w1 the preset)
+builds.e0f3ccfa = { fn = "f_803f3bf0" }
+[[location]]
+name = "rays.queryVtable"         # (the ray query's vtable; the object holds it + 0x10)
+builds.e0f3ccfa = { data = 0x8499fb90 }
+[[location]]
+name = "rays.filterVtableSlot"    # (the slot holding the filter's vtable; the filter holds it + 0x10)
+builds.e0f3ccfa = { data = 0x84cd7580 }
+# every hit along a ray: the game's own every-hit ray query, as f_83010540 builds it on its stack (made, cast by
+# rays.execute, its hits read, its hit list cleared)
+[[location]]
+name = "rays.allInit"             # (x0 the query, w1 its own layer, w2 its sub-layer, w3 0: its hit list made, every hit)
+builds.e0f3ccfa = { fn = "f_83010ac0" }
+[[location]]
+name = "rays.hitsVtable"          # (a hit list's vtable, as the list holds it: checked before its clear is called)
+builds.e0f3ccfa = { data = 0x84c51540 }
+[[location]]
+name = "rays.hitsClear"           # (x0 the hit list: its records let go; the list's vtable +0x10)
+builds.e0f3ccfa = { fn = "f_8387e420" }
+# the mods' shape casts and overlaps (game_core::rays, as the game's AI builds its sphere query, f_82ac68d0)
+[[location]]
+name = "shapes.queryInit"         # (the query: x0 it, then 0, the mode, its own layer, its sub-layer, 1, 0)
+builds.e0f3ccfa = { fn = "f_80a65640" }
+[[location]]
+name = "shapes.execute"           # (x0 the query: runs it under the world's lock, the hits in its collector)
+builds.e0f3ccfa = { fn = "f_805efbc0" }
+[[location]]
+name = "shapes.sphereBuild"       # (x0 the holder; s0 the radius)
+builds.e0f3ccfa = { fn = "f_803bd550" }
+[[location]]
+name = "shapes.capsuleBuild"      # (x0 the holder, x1 and x2 its caps' centres; s0 the radius)
+builds.e0f3ccfa = { fn = "f_80d1eba0" }
+[[location]]
+name = "shapes.boxBuild"          # (x0 the holder, x1 its half extents, x2 its centre)
+builds.e0f3ccfa = { fn = "f_8047e6f0" }
+[[location]]
+name = "shapes.sphereClassSlot"   # (the slot holding the sphere query's class; the object holds it + 0x10)
+builds.e0f3ccfa = { data = 0x84c9f290 }
+[[location]]
+name = "shapes.capsuleClassSlot"
+builds.e0f3ccfa = { data = 0x84c9eac0 }
+[[location]]
+name = "shapes.boxClassSlot"
+builds.e0f3ccfa = { data = 0x84c9f4e8 }
+[[location]]
+name = "shapes.sphereFree"        # (each class's destructor, its vtable's + 0x58: checked before a query is made)
+builds.e0f3ccfa = { fn = "f_80a65ad0" }
+[[location]]
+name = "shapes.capsuleFree"
+builds.e0f3ccfa = { fn = "f_811269f0" }
+[[location]]
+name = "shapes.boxFree"
+builds.e0f3ccfa = { fn = "f_8271b1c0" }
+# the mods' navmesh queries (game_core::nav)
+[[location]]
+name = "nav.closest"             # (x0 the navmesh manager, x1 the request, x2 the point out (float[3]), x3 0: w0 found; takes the manager's lock shared)
+builds.e0f3ccfa = { fn = "f_80542dc0" }
+[[location]]
+name = "nav.manager"             # (the variable holding the navmesh manager; 0 while it has none)
+builds.e0f3ccfa = { data = 0x84eaedb0 }
+# the answered queries (game_core::queries)
+[[location]]
+name = "queries.dead"
+builds.e0f3ccfa = { fn = "f_808541b0" }
+[[location]]
+name = "queries.thrown"
+builds.e0f3ccfa = { fn = "f_82a6b220" }
+[[location]]
+name = "queries.put"
+builds.e0f3ccfa = { fn = "f_82a6aeb0" }
+# pausing and the layers (game_core::pause)
+[[location]]
+name = "pause.request"
+builds.e0f3ccfa = { fn = "f_80b1b980" }
+[[location]]
+name = "pause.release"
+builds.e0f3ccfa = { fn = "f_80b1ba70" }
+[[location]]
+name = "pause.manager"            # (the pause manager's slot)
+builds.e0f3ccfa = { data = 0x84eb7e38 }
+[[location]]
+name = "pause.layerSetVisible"    # (the event action that shows or hides a layer)
+builds.e0f3ccfa = { fn = "f_82959180" }
+[[location]]
+name = "pause.layerNames"         # (the layers' names' slot)
+builds.e0f3ccfa = { data = 0x84eb50a8 }
+[[location]]
+name = "pause.layerList"          # (the render layers' slot)
+builds.e0f3ccfa = { data = 0x84ea1cf0 }
+# the player camera's mouse look (game_core::camera::mouse)
+[[location]]
+name = "camera.viewInputs"        # (the slot of the object the player camera's inputs are in: an input recording's)
+builds.e0f3ccfa = { data = 0x84c9ede0 }
+# the game's thread wrapper and its core cache (host/hos_thread.c reads them, by their names: the CPU pinning)
+[[location]]
+name = "thread.wrapperEntry"      # (the entry of the game's thread wrapper, whose argument's +0xb0 is the mask and +0xb8 the thread)
+builds.e0f3ccfa = { fn = "f_834a2e50" }
+[[location]]
+name = "thread.coreTlsKey"        # (the TLS slot of the core cache, which f_834aa7e0 allocates)
+builds.e0f3ccfa = { data = 0x84e9f7ac }
+[[location]]
+name = "thread.coreTlsOwner"      # (the slot of the object whose +0x48 is the core cache's TLS slot)
+builds.e0f3ccfa = { data = 0x84e9f668 }
+# the simulated turf (the grass system mod reads them, by their names: game/mods/grass src/turf.rs)
+[[location]]
+name = "turf.sceneManager"        # (the slot of the scene manager: its +0xf0 native scene, +0x2a90 the turf holder, +0x150 the resource)
+builds.e0f3ccfa = { data = 0x84e42540 }
+[[location]]
+name = "turf.resourceVtable"      # (the turf resource's class: the first word of the area's turf resource)
+builds.e0f3ccfa = { data = 0x84b43228 }
+# the game's state and flags (game_core::state, game_core::flags)
+[[location]]
+name = "state.eventMgr"           # (the event manager's holder)
+builds.e0f3ccfa = { data = 0x84c9e090 }
+[[location]]
+name = "state.world"              # (the world's slot)
+builds.e0f3ccfa = { data = 0x84c9e898 }
+[[location]]
+name = "state.worldClockTime"     # (the clock's time method, the default one)
+builds.e0f3ccfa = { fn = "f_802c8de0" }
+[[location]]
+name = "flags.manager"            # (the game data manager's holder)
+builds.e0f3ccfa = { data = 0x84c9e180 }
+[[location]]
+name = "flags.setBool"            # (a Bool flag's setter)
+builds.e0f3ccfa = { fn = "f_806a2b20" }
+[[location]]
+name = "flags.setEnum"            # (an Enum flag's setter: the Bool one's queue in the Enum container)
+builds.e0f3ccfa = { fn = "f_80400980" }
+[[location]]
+name = "flags.addInt"             # (an Int flag's adder, its queue's entries marked 1)
+builds.e0f3ccfa = { fn = "f_80fe42d0" }
+# the rewards and the rules (game_core::rewards, game_core::rules)
+[[location]]
+name = "rewards.dropRead"
+builds.e0f3ccfa = { fn = "f_80bf1c00" }
+[[location]]
+name = "rules.lifeApply"          # (the life component's apply of the frame's hits: the site rules.lifeHit's function)
+builds.e0f3ccfa = { fn = "f_804bd8c0" }
+[[location]]
+name = "rules.lifeVtable"         # (the life component's class)
+builds.e0f3ccfa = { data = 0x84b6c460 }
+[[location]]
+name = "rules.lifeInit"           # (sets a life component's maximum and life: the sites rules.lifeInit*'s function)
+builds.e0f3ccfa = { fn = "f_808f8c50" }
+[[location]]
+name = "rules.priceRead"          # (a shop entry's price: the function the sites rules.price* follow the calls of)
+builds.e0f3ccfa = { fn = "f_82ed6f90" }
+[[location]]
+name = "rules.healPickup"         # (a pickup's heal: the site rules.heal's function)
+builds.e0f3ccfa = { fn = "f_833c84f0" }
+[[location]]
+name = "rules.fallDamage"         # (a fall's damage: the site rules.fall's function)
+builds.e0f3ccfa = { fn = "f_804a2740" }
+[[location]]
+name = "rules.bottlePush"         # (OneShotPushToEmptyBottle's execute: the site rules.bottle's function)
+builds.e0f3ccfa = { fn = "f_829364c0" }
+[[location]]
+name = "rules.bottleContent"      # (the pouch's lookup of a content's number by its name)
+builds.e0f3ccfa = { fn = "f_80a90030" }
+# spawning (game_core::spawn)
+[[location]]
+name = "spawn.actorMgr"           # (the actor manager's slot)
+builds.e0f3ccfa = { data = 0x84eb1888 }
+[[location]]
+name = "spawn.actorSys"           # (the queue of pending creates' holder)
+builds.e0f3ccfa = { data = 0x84eb0d90 }
+[[location]]
+name = "spawn.matchVtable"        # (the matcher that finds a pending create)
+builds.e0f3ccfa = { data = 0x84c795e0 }
+[[location]]
+name = "spawn.emptyText"          # (an empty text in read-only data)
+builds.e0f3ccfa = { data = 0x83f04f8c }
+[[location]]
+name = "spawn.create"
+builds.e0f3ccfa = { fn = "f_80392a70" }
+[[location]]
+name = "spawn.take"
+builds.e0f3ccfa = { fn = "f_8038fbd0" }
+[[location]]
+name = "spawn.drop"
+builds.e0f3ccfa = { fn = "f_8038fde0" }
+[[location]]
+name = "spawn.queueFind"
+builds.e0f3ccfa = { fn = "f_80b4e020" }
+[[location]]
+name = "spawn.requestFree"
+builds.e0f3ccfa = { fn = "f_80b4e6e0" }
+[[location]]
+name = "spawn.requestDelete"
+builds.e0f3ccfa = { fn = "f_80b4e2e0" }
+[[location]]
+name = "spawn.actorDelete"
+builds.e0f3ccfa = { fn = "f_800c6490" }
+[[location]]
+name = "spawn.setMatrix"
+builds.e0f3ccfa = { fn = "f_80c8fd60" }
+[[location]]
+name = "spawn.fadeDelete"         # (the delete with a fade: OneShotGenericDeleteThisActor's other)
+builds.e0f3ccfa = { fn = "f_80d0feb0" }
+[[location]]
+name = "spawn.respawnSet"         # (whether a placed actor comes back: OneShotActorChangeIsRespawn's call)
+builds.e0f3ccfa = { fn = "f_80f27130" }
+# the engine's sites' callbacks (game_core::engine, and the widescreen mod's access)
+[[location]]
+name = "time.slot"                # (the time object's pointer)
+builds.e0f3ccfa = { data = 0x84c9e890 }
+[[location]]
+name = "cloth.clock"              # (the cloth's clock word)
+builds.e0f3ccfa = { data = 0x84d61fc8 }
+[[location]]
+name = "wide.keepShortcutBg"      # (the screens whose wide layout is kept: their classes)
+builds.e0f3ccfa = { data = 0x84c0d098 }
+[[location]]
+name = "wide.keepCommon"
+builds.e0f3ccfa = { data = 0x84c04fb0 }
+[[location]]
+name = "wide.keepEventFade"
+builds.e0f3ccfa = { data = 0x84c061c8 }
+[[location]]
+name = "wide.keepLoadingFade"
+builds.e0f3ccfa = { data = 0x84c07b30 }
+[[location]]
+name = "wide.keepSystemOverlay"
+builds.e0f3ccfa = { data = 0x84c0f4a0 }
+# the present and the output preview (host/nvn_native.c, through hos_locations_resolved)
+[[location]]
+name = "present.framework"        # (the slot of the game's framework, whose +0xd8 is its graphics: the preview's swap)
+builds.e0f3ccfa = { data = 0x84ea2de0 }
+
+# The values the data rules read (a rule site's `value`): each a C variable of the host's, volatile, defined by the
+# host's feature that owns it (`symbol`, of the C type `type`). game-sites' build.rs declares each; the lift's rule code
+# reads it (docs/dev/reference/hooks.md, "Inline data rules").
+[[value]]
+name = "frame.seconds"
+doc = "The frame's real time at the step divides, a float's bits (host/nn_vi.c)"
+type = "uint32_t"
+symbol = "hos_frame_seconds_bits"
+[[value]]
+name = "frame.stepObject"
+doc = "The object the step probe saw last (host/nn_vi.c)"
+type = "uint64_t"
+symbol = "hos_step_probe"
+
+# The tables the data rules read (a rule site's `value` that names one): each a `const void *volatile` the game side
+# publishes whole (game_sites::Tables), with its readers' counter hos_table_readers_<name's identifier>; game-sites'
+# build.rs defines both. The order is game_sites' TABLES'.
+[[table]]
+name = "events.skips"
+symbol = "hos_event_skips_table"
+[[table]]
+name = "rules.life"
+symbol = "hos_rules_life_table"
+[[table]]
+name = "rules.spawn"
+symbol = "hos_rules_spawn_table"
+[[table]]
+name = "rules.heals"
+symbol = "hos_rules_heals_table"
+[[table]]
+name = "rules.falls"
+symbol = "hos_rules_falls_table"
+[[table]]
+name = "rules.rupees"
+symbol = "hos_rules_rupees_table"
+[[table]]
+name = "actors.writes"
+symbol = "hos_actor_writes_table"
+[[table]]
+name = "actors.binds"
+symbol = "hos_actor_binds_table"
+[[table]]
+name = "actors.animOps"
+symbol = "hos_actor_anim_ops_table"
+[[table]]
+name = "actors.animRates"
+symbol = "hos_actor_anim_rates_table"
+[[table]]
+name = "actors.animRules"
+symbol = "hos_actor_anim_rules_table"
+[[table]]
+name = "actors.holds"
+symbol = "hos_actor_holds_table"
+[[table]]
+name = "actors.poses"
+symbol = "hos_actor_poses_table"
+[[table]]
+name = "actors.answers.isDead"
+symbol = "hos_query_dead_table"
+[[table]]
+name = "actors.answers.isThrown"
+symbol = "hos_query_thrown_table"
+[[table]]
+name = "actors.answers.isPutAway"
+symbol = "hos_query_put_table"
+[[table]]
+name = "actors.lights"
+symbol = "hos_actor_lights_table"
+[[table]]
+name = "rewards.drop"
+symbol = "hos_rewards_drop_table"
+[[table]]
+name = "rewards.gift"
+symbol = "hos_rewards_gift_table"
+[[table]]
+name = "rules.prices"
+symbol = "hos_rules_prices_table"
+[[table]]
+name = "rules.bottles"
+symbol = "hos_rules_bottles_table"

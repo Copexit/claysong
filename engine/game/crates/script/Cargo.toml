@@ -1,0 +1,32 @@
+[package]
+name = "script"
+description = "Script mods: the Engine trait, QuickJS-ng behind its own small bindings, budgets and faults, TypeScript through oxc, source maps"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+build = "build.rs"
+# (the vendored QuickJS-ng is compiled by build.rs and linked once: no other crate may hero a second copy)
+links = "claysong_quickjs"
+
+[dependencies]
+api.workspace = true
+host-sys.workspace = true
+game-sites.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+# (the game's TypeScript compiler, oxc, re-exported by script::ts)
+ts-transform.workspace = true
+
+[build-dependencies]
+cc.workspace = true
+
+[dev-dependencies]
+host-sys = { workspace = true, features = ["fake"] }
+guest = { workspace = true, features = ["fake"] }
+game-sites = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,29 @@
+# The module "claysong/nav": the game's navmesh, where its characters can walk (api::services::nav over game_core::nav).
+# A query is asked at the serial point, made on the navmesh manager's update job's own thread at its return (never from
+# the main thread: the update holds the manager's lock while it may wait on jobs the main thread runs), and answered at
+# the next serial point. docs/dev/reference/nav.md has what was read of the game and what a run showed.
+
+[namespace]
+name = "nav"
+since = "0.1"
+doc = "The game's navmesh: the surfaces its characters walk on, as its own AI asks of them."
+
+[[function]]
+name = "closest"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """The point on the game's navmesh closest to `position`, looked for within `options.radius` metres of it (along \
+the ground and up and down alike; left out, 2): where a character could stand nearest that spot, as the game's own AI \
+asks it (its QueryGetClosestNavMeshPoint). Up to 32 queries across all mods are made per navmesh update, on that \
+update's own thread; others wait for a later update. The Promise settles at a later frame. Null when no navmesh is \
+within the radius, when the game has none now (the title screen, a load, a map with no navmesh), or when the query \
+was not made within 4 frames (a pause, a load, or a backlog). The navmesh is the one for the map's first character type, with every cut the game has made in it (a \
+door's, a moving platform's). At most 64 queries a frame a mod: one past that is a LimitError."""
+params = [
+  { name = "position", type = "Vec3", doc = "Where to look from, in metres." },
+  { name = "options", type = "NavOptions", optional = true, doc = "How far to look; left out, 2 m." },
+]
+returns = { type = "value", async = true, doc = "The closest point (a NavPoint), or null: none within the radius, no navmesh now, or not made in 4 frames." }
+ts = "closest(position: Vec3, options?: NavOptions): Promise<NavPoint | null>"
+throws = ["ArgumentError", "LimitError"]

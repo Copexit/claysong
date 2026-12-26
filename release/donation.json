@@ -1,0 +1,17 @@
+{
+  "lightning_address": "copexit@coinos.io",
+  "custom_url": "https://v3.coinos.io/copexit/receive",
+  "github_sponsors": "",
+  "ko_fi": "",
+  "liberapay": "",
+  "open_collective": "",
+  "anonpay": {
+    "ticker_to": "xmr",
+    "network_to": "Mainnet",
+    "address": "",
+    "name": "Claysong"
+  },
+  "amounts_usd": [3, 10, 25],
+  "amounts_eur": [3, 10, 25],
+  "default_index": 1
+}

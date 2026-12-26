@@ -1,0 +1,16 @@
+[package]
+name = "blobstore"
+description = "Files kept once by their SHA-256 (<store>/blobs/<h[..2]>/<sha256>): put whole or not at all, read with an optional check, listed and removed for a collection; the mod store's and the builder's"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+build-core.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

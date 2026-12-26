@@ -1,0 +1,50 @@
+# The module "claysong/input": the controller (spec 9.9). Where each piece comes from in the host: docs/dev/reference/mods-input.md.
+
+[namespace]
+name = "input"
+since = "0.1"
+doc = """The controller: the mod's actions, the pad as the game reads it (`pad`), a filter on what the game reads, timed \
+presses, rumble, and the mouse for the mod's own window (`pointer`). A mod never sees the keyboard: only its actions."""
+
+[[function]]
+name = "action"
+since = "0.1"
+permission = "input.read"
+contexts = ["mod"]
+doc = """The action of one of the mod's keybind settings (mod.toml's `settings`: `{ "id", "type": "keybind", "label", \
+"default": "F6", "pad": "L+R" }`). Its key is the setting's value (the player's, or the default); its controller \
+buttons, `pad`, are one button or a chord joined with `+`, by `PadButton`'s names in any case (`"L+R"`). It is held \
+while the key is down or every button of the chord is, and fires `pressed` and `released` at the frame's serial point. \
+It needs `input.read`, as it reads a key of the keyboard (spec 9.9 has actions need nothing; a key read is a read of \
+the player's input). A mod has at most 16 actions at once. Asking twice for one setting gives two handles of one \
+action."""
+params = [
+  { name = "setting", type = "string", doc = "The keybind setting's id, as mod.toml declares it." },
+  { name = "options", type = "ActionOptions", optional = true, doc = "Whether its buttons are kept from the game; left out, they are not." },
+]
+returns = { type = "Action", doc = "The action, live until it is released or the mod stops." }
+throws = ["UnknownNameError", "LimitError"]
+unknown_name = { list = "settings", param = "setting" }
+
+[[function]]
+name = "press"
+since = "0.1"
+permission = "input.write"
+contexts = ["mod"]
+doc = """Holds a button for the game, as if the player held it, from the next time the game reads the controller (the \
+control bridge's press, docs/dev/reference/control-bridge.md). Presses add to what the player holds; a button pressed again while held is \
+held until the later end."""
+params = [
+  { name = "button", type = "PadButton", doc = "The button." },
+  { name = "options", type = "PressOptions", optional = true, doc = "How long; left out, 0.1 seconds." },
+]
+throws = ["LimitError"]
+
+[[function]]
+name = "rumble"
+since = "0.1"
+permission = "input.write"
+contexts = ["mod"]
+doc = """Rumbles the controller the player uses, scaled by their Vibration setting (nothing when it is off). The game's \
+own rumble resumes after it. At most 10 a second a mod: more are dropped, not refused."""
+params = [{ name = "options", type = "RumbleOptions", optional = true, doc = "How strong and how long; left out, 0.5 for 0.2 seconds." }]

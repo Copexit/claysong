@@ -1,0 +1,20 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/spin-lift"
+name = "Spin and Lift"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["state.read", "actors.read", "actors.write"]
+requires = [
+  "actors.list",
+  "actors.setRotation",
+  "actors.setVelocity",
+  "actors.lifted",
+  "actors.thrown",
+  "actors.dropped",
+]
+
+[game]
+builds = ["*"]

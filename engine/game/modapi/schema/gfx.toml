@@ -1,0 +1,156 @@
+# The module "claysong/gfx": the mod's own screen effects (spec 10.3) and glTF models (spec 10.1). The game side's half
+# is api::services::gfx (effects published through longshot-game::post; models read by content::assets::gltf in
+# api::services::models and drawn through the world layer), the renderer's gpu/vk/vk_effects.cpp, and the template a
+# shader keeps gpu/vk/fx_spirv.h; docs/modding/gfx.md is the guide, and docs/dev/reference/architecture.md#screen-effects
+# the renderer's rules.
+
+[namespace]
+name = "gfx"
+since = "0.1"
+doc = """Graphics of the mod's own (spec 10): screen effects, GLSL fragment shaders the renderer runs as a pass over the \
+picture at a point the mod names (`effect`), or as a chain of passes over the finished picture at present \
+(`outputEffect`). A shader sees the picture and its params, nothing else, and nothing reads its output back; and the \
+mod's own glTF models (`model`), which its world layer (`gfx.world`) draws inside the scene with its shapes."""
+ts_types = """
+/** What one of an output effect's passes samples at a binding (`OutputPass.inputs`). */
+export interface OutputInput {
+  /** The image: `"previous"` (the pass before's, the picture for the first: the default), `"picture"` (the picture the
+   *  effect is given), or the index of one of this effect's passes before this one. */
+  readonly from?: "previous" | "picture" | number;
+  /** `"linear"` (the default) or `"nearest"`. */
+  readonly filter?: "linear" | "nearest";
+  /** What it reads outside the image: `"clamp"`, its edge's pixel (the default), or `"black"`, opaque black. */
+  readonly edge?: "clamp" | "black";
+}
+/** The size of the image a pass draws: a share of the output's on each side, or a number of lines (as wide as the
+ *  output's aspect makes it), at most `maxScale` of the output's height. Left out: the output's size. */
+export type OutputSize = { readonly scale: number } | { readonly lines: number; readonly maxScale?: number };
+/** One pass of an output effect. */
+export interface OutputPass {
+  /** The GLSL file in the mod's folder, which the game compiles (and keeps compiled until it changes). */
+  readonly shader: string;
+  /** Its image's size: left out, the output's. The last pass draws the output itself and takes none. */
+  readonly size?: OutputSize;
+  /** Its image's format: `"rgba16f"` (the default), `"rgba8"` (8 bits a channel, 0 to 1) or `"rgba32f"` (full floats,
+   *  twice the memory: for a chain that passes small differences of large nits on). Not the last pass's. */
+  readonly format?: "rgba16f" | "rgba8" | "rgba32f";
+  /** What it samples at bindings 0 to 3, in order: left out, `[{ from: "previous" }]`. */
+  readonly inputs?: readonly OutputInput[];
+  /** Its params' first values, by name (0 when left out). */
+  readonly params?: EffectParams;
+}
+/** What `gfx.outputEffect` takes. */
+export interface OutputEffectOptions {
+  /** Its passes, 1 to 8, in the order they run. */
+  readonly passes: readonly OutputPass[];
+  /** Whether it takes linear light in nits while the game presents HDR (`true`); left out or `false`, it runs on the
+   *  SDR picture before the HDR expansion, and not while the game presents its own HDR. */
+  readonly hdr?: boolean;
+  /** With `hdr`, the format of the nits it is given and its last pass draws: `"rgba16f"` (the default) or `"rgba32f"`
+   *  (full floats, allocated only while it runs; half floats on a small or integrated GPU). */
+  readonly nitsFormat?: "rgba16f" | "rgba32f";
+  /** Its place among the output effects: lower first, then the mods' load order (-100 to 100, 0 when left out). */
+  readonly order?: number;
+  /** When it is drawn, by the frame's world: `"always"` (the default), `"world"` (only in frames that drew the game's
+   *  3D world) or `"noWorld"` (only in those that did not: a pause, the map, a loading screen, a movie). */
+  readonly when?: "always" | "world" | "noWorld";
+}
+"""
+
+[[function]]
+name = "effect"
+since = "0.1"
+permission = "gfx.shader"
+contexts = ["mod"]
+doc = """Runs one of the mod's shaders over the picture from the next frame on. `options.shader` is the GLSL file in the \
+mod's folder (`effects/tone.glsl`), compiled by the game (cached until the file changes) and checked \
+against the effect template (docs/modding/gfx.md); `options.at` is where it runs: `afterUpscale` (the default), \
+`beforeUpscale` or `beforeHud`; `options.params` sets the shader's params block by name (a number for a float, a list \
+of 2 to 4 for a vector; those left out are 0); `options.inputs: ["depth"]`, at `beforeUpscale` only, gives the shader \
+the scene's depth at binding 1 and fills its `depthModel` param (docs/modding/gfx.md, Preview). The shader is refused with ArgumentError, saying why, when it breaks the \
+template or does not compile (its file and line). Effects run in the mods' load order, then the order they were made in. A \
+mod has at most 8 at once."""
+ts = "effect(options: EffectOptions): Effect"
+params = [{ name = "options", type = "value", doc = "`{ shader, at?, params?, inputs? }`." }]
+returns = { type = "Effect", doc = "The effect, live until it is released or the mod stops." }
+throws = ["LimitError"]
+
+[[function]]
+name = "outputEffect"
+since = "0.1"
+permission = "gfx.shader"
+contexts = ["mod"]
+doc = """Runs a chain of the mod's shaders over the finished picture from the next frame on, at present: after the \
+game's HUD, frame generation's made frames and the window's scaling, and before Claysong's own overlays (the Insert \
+menu, the mods' windows), as the display takes it. On the SDR picture each pass sees it as the display shows it, \
+sRGB-encoded 0 to 1; with `hdr: true`, while the game presents HDR, as linear light in nits (Rec. 2020). \
+`options.passes` (1 to 8) each name a GLSL file of the mod's folder (`shader`, compiled as `effect`'s), the size and \
+format of the image it draws (`size`, `format`; the last pass draws the output), what it samples at each binding \
+(`inputs`: the pass before's image, the picture or an earlier pass's, nearest or linear, its edge clamped or black) and \
+its first params (`params`). The renderer fills the params named `SourceSize`, `OutputSize`, `FinalViewportSize` \
+(vec4: width, height, 1/width, 1/height of the first input, the pass's image and the output), `hdr`, `paperWhite`, \
+`peakNits` and `worldDrawn` (float: 1 when the frame drew the game's 3D world, in the last 3 presents) itself each \
+frame. `options.order` (-100 to 100) places it among the output effects, then the mods' load order; `options.when` \
+(`always`, `world`, `noWorld`) draws it only in frames with or without the world (it is `waiting` in the others). A pass's shader is refused with ArgumentError as `effect`'s is, or when it samples a binding \
+`inputs` does not give; the effect counts as one of the mod's 8."""
+ts = "outputEffect(options: OutputEffectOptions): Effect"
+params = [{ name = "options", type = "value", doc = "`{ passes, hdr?, order?, when? }`." }]
+returns = { type = "Effect", doc = "The effect, live until it is released or the mod stops." }
+throws = ["LimitError"]
+
+[[function]]
+name = "renderer"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = """The renderer's state now: its memory and quality tier (what the Quality preset or Auto picked, 1 Minimum to 5 \
+Ultra; null before it is known), whether it presents HDR (the Insert menu's HDR on), whether that is the game's own HDR \
+picture (Native HDR: an output effect without `hdr` is bypassed then), and whether the Insert menu is open. Read when \
+called; nothing tells when it changes, so a mod that follows it reads it in its `frame` listener."""
+returns = { type = "RendererState", doc = "Its state." }
+
+[[function]]
+name = "screenshot"
+since = "0.1"
+permission = "gfx.capture"
+contexts = ["mod"]
+doc = """Saves the next frame shown as a PNG at the picture's own size: the game's output after the output effects \
+(the player's ReShade preset and the mods' effects included), without Claysong's overlays (the Insert menu, the mods' \
+UI, the FPS counter). It goes to the player's `screenshots/<mod>/` folder beside the mods' storage, never anywhere \
+else, as `<name>.png` (a name already there is written over). The Promise settles with the file's path once it is \
+written whole, or null when it is not (no renderer draws, the disk refused it, no frame shown for 600 frames). A \
+mod has at most 4 waiting \
+(LimitError past that). An HDR picture is written as the screen gets it, not tone-mapped. For a picture larger than \
+the screen, take tiles with `CameraLens.tile` (docs/modding/camera.md#tiled-photos)."""
+params = [{ name = "options", type = "ScreenshotOptions", optional = true, doc = "`{ name? }`." }]
+returns = { type = "value", async = true, doc = "The file's path, or null." }
+throws = ["LimitError"]
+ts = "screenshot(options?: ScreenshotOptions): Promise<string | null>"
+
+[[function]]
+name = "setReShadeSplit"
+since = "0.1"
+permission = "gfx.shader"
+contexts = ["mod"]
+doc = """The player's ReShade preset's before/after on the live frame, as an output effect's `setSplit`: with a share \
+of the width (0 to 1), the picture is shown without the preset left of that line and with it right of it; null shows \
+the preset over the whole picture again (the default, and when the mod stops). Costs nothing more than the preset: \
+only the right part is copied back. Nothing shows while no preset is on. An ArgumentError outside 0 to 1."""
+ts = "setReShadeSplit(split: number | null): void"
+params = [{ name = "split", type = "value", doc = "The line, a share of the width from the left; null: none." }]
+
+[[function]]
+name = "model"
+since = "0.1"
+permission = "gfx.world"
+contexts = ["mod"]
+doc = """Reads one of the mod's glTF 2.0 models, a `.glb` or a `.gltf` (with its `.bin` and images beside it, in the mod's \
+folder), off the game's thread, for `gfx.world.model` to draw. What is drawn is its default scene's triangles with each \
+node's transform, in each material's base colour (its colour and its PNG texture; alpha opaque, masked or blended); \
+skins, animations, morph targets, the other PBR inputs, vertex colours and JPEG textures are not read (a JPEG is \
+refused: save PNG). A file that requires an extension, or is not glTF, is refused with ArgumentError saying why; a \
+missing one is NotFoundError. Limits: 200,000 triangles and 16 textures of at most 2048 pixels a side a model, its \
+files 64 MB; the mod's models together hold at most 64 MB once read, and 4 load at once (LimitError)."""
+params = [{ name = "path", type = "string", doc = "The model, relative to the mod's folder with `/` between folders: `models/hat.glb`." }]
+returns = { type = "Model", async = true, doc = "The model, read." }
+throws = ["NotFoundError", "LimitError"]

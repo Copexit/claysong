@@ -1,0 +1,106 @@
+# The module "claysong/hooks": hook sites (spec 8.3), in three tiers (docs/dev/reference/hooks.md#permissions): a row
+# of sites.toml that hooks one of the game's own sites by name needs hooks.observe for an event and hooks.change for a
+# filter; the mod's own sites, and setValue, need hooks.unsafe. The thunk checks the lowest tier, the service each
+# row's. A mod declares its sites in its sites.toml; the build resolves them like the engine's (builder/crates/sites;
+# Longshot.exe mod check and mod sites port read them the same way), and the game says which it was built with
+# (mod_sites.txt in the game folder). Game side: api::services::hooks over game_sites::modsite; the fake game:
+# game/crates/modtool/src/testing_game/game.sites. The rule of who may change the outcome (docs/dev/reference/hooks.md):
+# a listener runs only at a serial site; a worker site's listener hears what was recorded at the next frame, and a data
+# rule's value is the mod's to set.
+
+[namespace]
+name = "hooks"
+since = "0.1"
+doc = """The mod's own hook sites: places in the game's code its `sites.toml` names, built into the game by Rebuild for \
+mods. A listener at a serial site runs there and then, inside the game's code on its main thread, under the callback \
+budget: as an event it reads the site's arguments; as a filter it may change them and answer. A worker site's listener \
+is called at the next frame's serial point with what each visit recorded (at most 256 a frame; more are counted and \
+dropped). A data rule site has no listener: `setValue` sets what the game applies. A row of `sites.toml` may also hook \
+one of the game's own sites by its name (`site = "items.pouchAdd"`), by the same rules: its thread, form and arguments \
+are that site's. What a mod may do is rated by what it can reach: `hooks.observe` hears the game's own sites, \
+`hooks.change` lets a filter change them, and `hooks.unsafe` (which holds both) hooks the mod's own sites and sets \
+data rules."""
+
+[[function]]
+name = "listen"
+since = "0.1"
+permission = "hooks.observe"
+contexts = ["mod"]
+doc = """Listens to one of the mod's sites: one of the game's sites named in `sites.toml` needs `hooks.observe` (an \
+event) or `hooks.change` (a filter); a site of the mod's own needs `hooks.unsafe`. The listener gets the site's named arguments (`args` in `sites.toml`): a \
+frozen object for an event, a sealed draft for a filter, whose writable fields are written back to the game's \
+registers. A filter's answer (true or false) is the site's for forms that ask one (`can_return`, `branch`, `allow`, \
+`jump`). 64-bit integers come as digits, pointers as numbers. A site takes several listeners (at most 8 a mod), \
+called in the order they listen; where several mods' sites are at one point (or hook one of the game's sites by name), \
+the mods' come in load order, one chain: each filter sees the arguments as the one before it left them, and the \
+answer so far, and returns its own (true or false) or nothing to pass that one on."""
+params = [
+  { name = "site", type = "string", doc = "The site's name, as the mod's `sites.toml` gives it." },
+  { name = "fn", type = "callback", ts = "(args: Record<string, number | bigint | boolean>, answer: boolean) => boolean | void", doc = "The listener: the arguments, and the answer so far (false when none has answered yet)." },
+]
+returns = { type = "subscription", doc = "Stops listening." }
+throws = ["UnknownNameError", "LimitError"]
+unknown_name = { list = "sites", param = "site" }
+
+[[function]]
+name = "sites"
+since = "0.1"
+permission = "hooks.observe"
+contexts = ["mod"]
+doc = "The mod's sites as this game was built with them (its `sites.toml`'s rows, then the sites its rules use): which resolved, why the others did not, each one's place in its chain, and its hits and time in the last frame."
+returns = { type = "list<SiteInfo>", doc = "Each site of its `sites.toml`, in its order, then each its rules use." }
+
+[[function]]
+name = "publish"
+since = "0.1"
+permission = "hooks.observe"
+contexts = ["mod"]
+doc = """Publishes the mod's snapshot: the values its `mod.toml` declares (`snapshot = { speed = "f32" }`), which its \
+rules and handlers read at each hit, on any thread. The fields given are set (a table's from its first element); the \
+others keep what was published before (zeros at the start). The whole snapshot is swapped in at once, so a hit never \
+sees half of it; hits already running on the game's job threads may still read the one before, this frame."""
+params = [
+  { name = "values", type = "value", doc = "Fields by name: a number (an f32, i32 or u32 field, which must hold it) or a boolean (a bool field); an array for a table." },
+]
+throws = ["ArgumentError"]
+
+[[function]]
+name = "setRules"
+since = "0.1"
+permission = "hooks.observe"
+contexts = ["mod"]
+doc = """Sets the mod's rules: the text of a `rules.toml` (`format = 1` and its `[[rule]]`s; empty for none), in place of \
+the ones before, its folder's `rules.toml`'s at the start included. Each rule is checked against its site's arguments \
+and the mod's snapshot, and needs the tier of what it reaches: `hooks.observe` to capture a core site's arguments, \
+`hooks.change` to change them or answer, `hooks.unsafe` for a field through a pointer, a string or a site of the mod's \
+own. A rule that fails a check refuses the whole text, and the rules before stay."""
+params = [{ name = "text", type = "string", doc = "The rules, as a `rules.toml` has them." }]
+throws = ["ArgumentError"]
+
+[[function]]
+name = "captures"
+since = "0.1"
+permission = "hooks.observe"
+contexts = ["mod"]
+doc = """What one of the mod's capture rules took since the last read: how many hits, how many records were not kept \
+(a ring full, or a thread past the 32nd), the newest record, and for a `kind = "ring"` capture the records in the \
+order they were made (at most 16 a game thread). Captured game data is game content: it never leaves the PC."""
+params = [{ name = "name", type = "string", doc = "The capture's name (`capture = { name = ... }` in a rule)." }]
+returns = { type = "value", doc = "What was taken since the last read: `count` and `dropped` since then, `last` (null until a record was made) and `records`, each record its `values` (a float's value, a whole number's; a pointer's low 53 bits) and its `text`." }
+ts = "captures(name: string): { count: number; dropped: number; last: { values: number[]; text: string } | null; records: { values: number[]; text: string }[] }"
+throws = ["UnknownNameError"]
+unknown_name = { list = "captures", param = "name" }
+
+[[function]]
+name = "setValue"
+since = "0.1"
+permission = "hooks.unsafe"
+contexts = ["mod"]
+doc = """Sets the value a data rule site applies (`rule = "mul_f32"` or `"scale_f32"` in `sites.toml`), from the next \
+time the game reaches it, on any thread. 0 turns the rule off; the mod's stop sets it back to 0."""
+params = [
+  { name = "site", type = "string", doc = "The site's name." },
+  { name = "value", type = "number", doc = "The factor, a finite number." },
+]
+throws = ["UnknownNameError"]
+unknown_name = { list = "sites", param = "site" }

@@ -1,0 +1,52 @@
+default_install_hook_types: [pre-commit, commit-msg]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-json
+        # (a tsconfig.json is JSON with comments, as TypeScript reads it: tsgo checks it)
+        exclude: (^|/)tsconfig(\.[a-z]+)?\.json$
+      - id: end-of-file-fixer
+        exclude: ^(third_party/|gpu/third_party/|gpu/vk/sirit/|website/public/fonts/)
+      - id: trailing-whitespace
+        # (a .tsv's trailing tab is an empty last column; the CRT shaders are kept as their authors wrote them)
+        exclude: ^(third_party/|gpu/third_party/|gpu/vk/sirit/|website/public/fonts/|game/mods/crt/effects/)|\.tsv$
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.22.1
+    hooks:
+      # (the same scan, by mise.toml's prebuilt gitleaks on PATH: the golang hook built it with a Go toolchain it
+      # downloaded, 300 MB of the CI image)
+      - id: gitleaks-system
+        pass_filenames: false   # (as the golang hook: gitleaks reads the staged changes itself)
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    # v4.5.0
+    rev: 33b50eb042bee26eac0ee96ad84aa9c1b4dccdd8
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+        args:
+          - feat
+          - fix
+          - perf
+          - refactor
+          - docs
+          - test
+          - ci
+          - build
+          - chore
+          - revert
+  # ruff with ruff.toml's rules, on changed Python files; pinned here so any runner has it (same version as mise.toml)
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.12.0
+    hooks:
+      - id: ruff   # (the hook's entry passes --force-exclude itself; given again, ruff refuses to run)
+  - repo: local
+    hooks:
+      - id: shellcheck-scripts
+        name: ShellCheck (packaging scripts)
+        entry: bash -c 'shellcheck -x -S error "$@"' --
+        language: system
+        types: [shell]
+        files: ^(scripts/linux|builder/tools)/.*\.sh$

@@ -1,0 +1,51 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/sprint-walk"
+name = "Sprint and walk"
+version = "1.0.0"
+description = "Hero sprints without rolling while Sprint is held or toggled, and the Walk key walks him on the keyboard."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = ["hooks.unsafe"]
+sites = ["sprint.hero", "sprint.stance"]
+system = { enabled = "always" }
+
+[[settings]]
+id = "walk_mode"
+type = "choice"
+label = "Walk mode"
+help = "How the Walk key makes Hero walk with the movement keys: while it is held, or from one press to the next. It is Caps Lock unless the Controls page changes it."
+options = ["Hold", "Toggle"]
+default = 0
+place = { tab = "controls", section = "keyboard_mouse", order = 60 }
+store = "options"
+legacyId = 49
+presetExempt = true
+hints = ["Hero walks while the Walk key is held.", "One press of the Walk key walks, the next runs again."]
+
+[[settings]]
+id = "walk_speed"
+type = "slider"
+label = "Walk speed"
+help = "How far the movement keys tilt the stick while Hero walks, in percent of the whole way. Controllers, the mouse and the camera keys are not changed."
+min = 15
+max = 90
+step = 5
+default = 45
+unit = "%"
+place = { tab = "controls", section = "keyboard_mouse", order = 70 }
+store = "options"
+legacyId = 50
+presetExempt = true
+
+[[settings]]
+id = "sprint"
+type = "toggle"
+label = "Sprint"
+help = "With Sprint On, by default hold Shift, or click and hold the left stick, while moving: Hero runs without rolling, talking or picking things up, and moves as before once you let go. The Controls page's Sprint Toggle cell changes this to a press to start and stop. Turning Sprint on changes your controls: Shift moves from B to Sprint (B goes to V) and the left stick's press from LS to Sprint. Turning it off puts them back. Controls you rebound yourself are left alone; the Controls page's Sprint line rebinds it."
+default = false
+place = { tab = "controls", section = "general", order = 30 }
+store = "options"
+legacyId = 97
+presetExempt = true
+abi = ["renderer"]

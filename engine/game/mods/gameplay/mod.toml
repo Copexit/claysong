@@ -1,0 +1,103 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/gameplay"
+name = "Gameplay"
+version = "1.0.0"
+description = "The game's speed, NFC tags, the bug report, Restart and Quit."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = []
+system = { enabled = "always", required = true }
+
+[[settings]]
+id = "bug_report"
+type = "button"
+label = "Bug report"
+help = "Saves what an issue needs in a new folder, bug-reports in the game folder: report.txt with the issue form's answers (this version, where you are, your graphics card and driver, CPU, RAM and system, the options and switches you changed), the logs of this run and the last one, and a picture of the game. Your user name and home folder are taken out of them. No saves or game files go in, and nothing is sent."
+verb = "Save"
+place = { tab = "gameplay" }
+
+[[settings]]
+id = "game_speed"
+type = "choice"
+options = ["Per frame", "Real time"]
+hints = [
+  "A step each frame: the game slows down whenever it runs below 60 fps.",
+  "Normal speed down to 15 fps, by taking longer steps.",
+]
+default = 1
+label = "Game speed"
+help = "How the game keeps time when it runs below 60 fps. 30 and 45 FPS use real-time game speed, even when Game speed is Per frame."
+store = "options"
+abi = ["renderer", "host"]
+place = { tab = "gameplay", before = "bug_report", order = 300 }
+
+[[settings]]
+id = "pause_in_background"
+type = "toggle"
+label = "Pause in background"
+help = "Stops the game while another window has the focus or the game's window is minimised: no picture, no sound, and the PC's processor and graphics card left nearly idle. It goes on where it was when you switch back. Turns Mute in background on, and Controller in background off: a paused game can't be played from behind."
+store = "options"
+presetExempt = true
+abi = ["renderer", "host"]
+place = { tab = "gameplay", before = "bug_report", order = 305 }
+
+[[settings]]
+id = "nfc_tag"
+type = "choice"
+options = ["None"]
+choicesFrom = "nfcTags"
+label = "NFC tag"
+help = "Which of your NFC tags to use: the files of your NFC folder, by their names. The Claysong Launcher's NFC page adds and removes them; dumps of your own figures (.bin, or a Flipper Zero's .nfc)."
+store = "options"
+presetExempt = true
+abi = ["renderer", "host"]
+place = { tab = "nfc" }
+
+[[settings]]
+id = "tap_tag"
+type = "button"
+label = "Tap tag"
+help = "Holds the chosen NFC tag to the reader, as tapping the figure on the controller does. It stays there until the game has read it."
+verb = "Tap"
+place = { tab = "nfc" }
+
+[[settings]]
+id = "remove_tag"
+type = "button"
+label = "Remove tag"
+help = "Takes the NFC tag off the reader."
+verb = "Remove"
+place = { tab = "nfc" }
+
+[[settings]]
+id = "scan_tag"
+hintWhen = [
+  { when = "status.nfcScan == 1", text = "Hold the tag to the controller: on the logo in the middle of a Switch 2 Pro Controller, for up to ten seconds." },
+  { when = "status.nfcScan == 2", text = "Saved as \"%s\": it is in the NFC tag row's list now. The launcher's NFC page renames it.", vars = ["status.nfcScanName"] },
+  { when = "status.nfcScan == 3", text = "No tag was found in ten seconds. Hold it flat on the controller's logo and scan again." },
+  { when = "status.nfcScan == 4", text = "That tag was read, but it is not a figure's tag: nothing was saved." },
+  { when = "status.nfcScan == 5", text = "No Switch 2 Pro Controller over USB: plug it in, with Steam and any bridge program closed." },
+  { when = "status.nfcScan == 6", text = "The tag could not be read, or its file could not be written. Scan again." },
+]
+type = "button"
+label = "Scan tag on controller"
+help = "Reads a tag you own with a Switch 2 Pro Controller's reader (over USB) and saves it in your NFC folder, so it can be tapped from this tab from then on. The tag itself is not changed."
+verb = "Scan"
+place = { tab = "nfc" }
+
+[[settings]]
+id = "restart"
+type = "button"
+label = "Restart"
+help = "Starts the game again. Save your progress first. Press Enter or A twice to restart. Esc or B cancels."
+confirm = "Restart the game now? Unsaved progress is lost."
+place = { tab = "gameplay", after = "bug_report", order = 10 }
+
+[[settings]]
+id = "quit"
+type = "button"
+label = "Quit"
+help = "Save your progress first. Press Enter or A twice to quit. Esc or B cancels."
+confirm = "Quit the game now? Unsaved progress is lost."
+place = { tab = "gameplay", after = "bug_report", order = 20 }

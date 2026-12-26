@@ -1,0 +1,109 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/thread-settings"
+name = "Thread settings"
+version = "1.0.0"
+description = "The hidden thread settings, each an environment switch before: the renderer's workers, the game's cores, spins and sleeps."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = []
+system = { enabled = "always", required = true }
+
+# (every setting here is hidden: no row in the menu. One is set for a run with its old switch, in the game's environment
+# (the builder resolves claysong_env.txt into it; "switch": gpu/vk/switches.def's SETTING row), or with LONGSHOT_SET=system/thread-settings:<key>=<value>)
+
+[[settings]]
+id = "background_workers"
+switch = "RX_VK_WORKERS"
+type = "slider"
+min = 0
+max = 16
+step = 1
+default = 0
+label = "Background workers"
+help = "Background workers for shader translation and pipeline builds, 1 to 16. 0 Auto: 6 with 16 hardware threads or more, else a third of them, 2 to 4. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "load_workers_loading"
+switch = "RX_VK_LOAD_WORKERS_LOADING"
+type = "slider"
+min = 0
+max = 16
+step = 1
+default = 0
+label = "Load workers while loading"
+help = "Load workers while the game is taken to be loading (at least load_workers', at most 16). 0 Auto: as in play. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "load_workers"
+switch = "RX_VK_LOAD_WORKERS"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 17
+step = 1
+default = 0
+label = "Load workers"
+help = "Worker threads that load programs and pipelines during play (0 to 16; 0 none, a measurement). 0 Auto: 2; else the value plus one. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "host_cores"
+switch = "HOS_CORES"
+type = "slider"
+min = 0
+max = 8
+default = 0
+label = "Game cores"
+help = "The cores the game is told it has, 1 to 8. 0 (Auto): eight where the PC has at least 8 logical processors, else six, a Switch 2 application's; or the number the game was set up for."
+hidden = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+restart = true
+
+[[settings]]
+id = "capture_threads"
+switch = "RX_VK_CAPTURE_THREADS"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 5
+default = 0
+label = "Capture copy helpers"
+help = "Helper threads (0 to 4) that share a capture's page copies with the submitting thread, plus one (1: none). 0 Auto: 4 with 12 or more CPU threads, else 2; none with RX_VK_LOW_SPEC. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "compute_compiles_at_once"
+switch = "RX_VK_COMPUTE_AT_ONCE"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 65
+default = 0
+label = "Compute compiles at once"
+help = "At most that many driver compute compiles at once on any GPU, whatever the memory, plus one (1: no limit). 0 Auto: on Mesa's Intel driver, and RADV on an integrated GPU with under 13 GB of RAM, as many as the available memory holds; no limit elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]

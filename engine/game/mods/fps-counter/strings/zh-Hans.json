@@ -1,0 +1,22 @@
+{
+ "Game": "游戏",
+ "Renderer": "渲染器",
+ "GPU present": "GPU 呈现",
+ "Pacing": "帧节奏",
+ "Render thread": "渲染线程",
+ "GPU fence": "GPU 栅栏",
+ "Game's main thread": "游戏主线程",
+ "Recording": "录制",
+ "GPU slot": "GPU 槽位",
+ "Idle": "空闲",
+ "Waiting on": "等待",
+ "in parallel": "并行",
+ "GPU": "GPU",
+ "GPU time": "GPU耗时",
+ "Shaders built": "着色器构建",
+ "Draws left out": "省略的绘制",
+ "Base %.0f": "基础 %.0f",
+ "Base %.0f, %s": "基础 %.0f, %s",
+ "NR time": "NR耗时",
+ "NR VRAM": "NR VRAM"
+}

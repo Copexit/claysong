@@ -1,0 +1,13 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/misbehaving-test-mod"
+name = "Misbehaving (test mod, never publish)"
+version = "0.0.1"
+x-test-only = "Breaks the modding API's rules on purpose, for the fake game's tests. Never publish or install it. It has no license field on purpose: the portal refuses a mod without one."
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["state.read", "state.write"]
+multiplayer = "all"
+
+[game]
+builds = ["*"]

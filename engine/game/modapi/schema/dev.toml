@@ -1,0 +1,48 @@
+# The module "claysong/dev": what helps while a mod is being made (Modding API spec 7.6, 13): values kept across a hot
+# reload, and the event before one. Game side: api::watch (the folders watched, for every player) and
+# api::loader's Loader::reload (the reload itself), api::services::dev (keep, dev mode); the fake game:
+# game/crates/modtool/src/testing_game/. docs/modding/dev.md.
+
+[namespace]
+name = "dev"
+since = "0.1"
+doc = """Helpers for making a mod. While the game runs, saving a file of a mod that is a folder (or the launcher updating \
+it) reloads it a moment later (once its files have been still for 0.3 s), dev mode or not: `reloading` fires, the old instance is stopped (everything it made \
+ends, its UI goes), and its entry module runs again in a new interpreter. `keep` carries values over. Storage and \
+settings persist anyway. Dev mode (the game started by `Longshot.exe mod run`, or a test run) only makes `enabled()` true. See \
+[dev mode](dev.md)."""
+
+[[function]]
+name = "keep"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = """A value that survives a reload: the first time in a session, `init()`'s result (called at once); after a \
+reload, the value as the old instance last held it (taken when it stopped, as JSON: changes made to the object since \
+are kept). Each key has one value; asking again in the same instance returns the same object."""
+ts = "keep<T extends Value>(key: string, init: () => T): T"
+params = [
+  { name = "key", type = "string", doc = "1 to 256 bytes of text, the mod's own name for it." },
+  { name = "init", type = "callback", ts = "() => Value", doc = "Makes the first value: a [value](#values)." },
+]
+returns = { type = "value", doc = "The value kept under `key`." }
+throws = ["LimitError"]
+
+[[function]]
+name = "enabled"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = "Whether dev mode is on: the game was started by `Longshot.exe mod run`, or runs mods' tests. Reloads and `log.debug` lines are the same either way."
+returns = { type = "bool", doc = "Dev mode is on." }
+
+[[event]]
+name = "reloading"
+since = "0.1"
+permission = "none"
+phase = "acquire"
+order = 18
+scope = "mod"
+payload = "Reloading"
+doc = """The mod is about to be reloaded: the last callback of this instance, after which what it made ends and its \
+entry module runs again. Put what should survive in `keep`'s values, or in storage."""

@@ -1,0 +1,7 @@
+// SPDX-FileCopyrightText: Copyright 2026 Douglas F
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// NOT a Console file, and nothing in it comes from the game. This is SPIR-V compiled from bc7_encoder.comp, beside
+// this file, by builder/crates/gen-shaders (glslang, target vulkan1.1), the same command that checks it.
+//
+// BC7 (mode 6) encoder for the Vulkan back end's big ASTC textures (vk_texture.cpp).

@@ -1,0 +1,824 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/renderer-settings"
+name = "Renderer settings"
+version = "1.0.0"
+description = "The renderer's hidden settings, each an environment switch before: the GPU replay, the pipelines and shaders, draws, presents and the device's rules."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = []
+system = { enabled = "always", required = true }
+
+# (every setting here is hidden: no row in the menu. One is set for a run with its old switch, in the game's environment
+# (the builder resolves claysong_env.txt into it; "switch": gpu/vk/switches.def's SETTING row), or with LONGSHOT_SET=system/renderer-settings:<key>=<value>)
+
+[[settings]]
+id = "nan_bits"
+switch = "RX_VK_NAN_BITS"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "NaN tests by bits"
+help = "isnan as a test of the value's bits rather than OpIsNan. Auto: on for AMD's proprietary shader compiler (RDNA 1 and 2 on Windows), off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "occlusion_copy"
+switch = "RX_VK_OCC_COPY"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Occlusion results copied"
+help = "Occlusion query results copied to a host buffer (On) or read from the query pool (Off). Auto: on for Intel discrete cards on Intel's Windows driver, off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "pcache_fetch_lock"
+switch = "RX_VK_PCACHE_FETCH_LOCK"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Pipeline cache fetch lock"
+help = "Pipeline cache data fetched only while no pipeline build uses a cache. Auto: on for Intel on Windows, off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "split_before_draw"
+switch = "RX_VK_SPLIT_BEFORE_DRAW"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Parts end before a draw"
+help = "A submission's part ends only right before a plain draw (On), or after its 120th draw or dispatch (Off). Auto: on for Intel, off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "split_ub_flush"
+switch = "RX_VK_SPLIT_UBFLUSH"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Uniform writes at each part"
+help = "Uniform updates written into game memory at each submission part's end (On) or only at the last part's (Off). Auto: off on Intel without buffer-pool mirrors, on elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "ub_snapshot"
+switch = "RX_VK_UB_SNAPSHOT"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Uniform buffer snapshot"
+help = "Each uniform buffer copied into the stream as submitted (On) or bound where the game keeps it (Off). Auto: on for Intel, off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "position_invariant"
+switch = "RX_VK_NO_INVARIANT"
+switchValues = ["0", "1"]
+type = "choice"
+options = ["Auto", "Off"]
+label = "Invariant positions"
+help = "Off leaves out the invariant decoration on vertex positions. Auto: on for every card but NVIDIA's. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "play_save_start_mb"
+switch = "RX_VK_PLAY_SAVE_START_MB"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 4097
+step = 1
+default = 0
+label = "Play file save start"
+help = "The growth, in MB, of the start's pipeline cache past which it is written again in play. 0 Auto: 64; else the value plus one (1: any growth). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "wait_hold_us"
+switch = "RX_VK_WAIT_HOLD_US"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 10000
+step = 1
+default = 0
+label = "Wait hold"
+help = "How long, in microseconds, a game wait that needs stopped work gives another queue's submit before forcing it on. 0 Auto: 3000; else the value plus one. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "mesh_fallback_lanes"
+switch = "RX_VK_MESH_LANES"
+switchValues = ["", "8", "16", "32"]
+type = "choice"
+options = ["Auto", "8", "16", "32"]
+default = 0
+label = "Mesh fallback lanes"
+help = "The lanes mesh fallback stages with no subgroup instruction run at. Auto: 8 on Mesa's Intel driver where the device can be held to 8, 32 elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "mesh_optimizer"
+switch = "RX_VK_MESH_OPT"
+type = "toggle"
+default = false
+label = "Mesh optimizer on AMD"
+help = "On builds task and mesh programs with the driver's optimizer on AMD cards too. Off (the default): without it on AMD unless the driver is RADV, with it elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "mesh_fallback_pages"
+switch = "RX_VK_MESH_PAGES"
+type = "choice"
+options = ["Auto", "Off", "On"]
+default = 0
+label = "Mesh fallback page table"
+help = "The mesh fallback's global loads read the guest page table (On) or search the storage buffers (Off). Auto: on for Mesa's Intel driver (ANV), off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "mesh_program_path"
+switch = "RX_VK_MESH_SHADERS"
+switchValues = ["", "native", "compute"]
+type = "choice"
+options = ["Auto", "Native", "Compute"]
+default = 0
+label = "Mesh shaders"
+help = "How the game's task and mesh programs run: the GPU's own mesh shaders (Native) or the compute fallback (Compute). Auto: native where the GPU has them, the compute fallback where not and with Mesa RADV (and per-GPU rules). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "mma_stage_b"
+switch = "RX_VK_MMA_STAGE_B"
+type = "choice"
+options = ["Auto", "Off", "On"]
+default = 0
+label = "Software multiply B staging"
+help = "Where matrix multiplies run in software, unrolled: matrix B passed between lanes through workgroup memory (On) or subgroup shuffles (Off). Auto: on for Mesa RADV where compute subgroups are pinned to 32 lanes and full and the self-test gives the shuffles' words, off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "mma_unroll"
+switch = "RX_VK_MMA_UNROLL"
+type = "choice"
+options = ["Auto", "Off", "On"]
+default = 0
+label = "Software multiply unrolled"
+help = "Where matrix multiplies run in software: the unrolled forms (On) or the loop (Off). Auto: on for Mesa RADV and AMD RDNA 4 on AMD's proprietary driver, the loop elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "native_float_add"
+switch = "RX_VK_NATIVE_FADD"
+type = "choice"
+options = ["Auto", "Off", "On"]
+default = 0
+label = "Native atomic float add"
+help = "The GPU's own atomic float add in shaders where it has it (On), or the compare-exchange loop on every GPU (Off, the extension not enabled). Auto: on where supported with NVIDIA's driver, AMD's Windows driver on 0x1114 from 0x8001a0 and Intel's Windows driver on its newer GPUs; off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "part_first_draws"
+switch = "RX_VK_PART_FIRST"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 4097
+step = 1
+default = 0
+label = "First part draws"
+help = "The fewest draws and dispatches before a submission's first part ends, at the next place the game has ended its render pass. 0 Auto: 32; else the value minus one (1: as part_min_draws). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "part_max_draws"
+switch = "RX_VK_PART_MAX"
+type = "slider"
+min = 0
+max = 65536
+step = 1
+default = 0
+label = "Part most draws"
+help = "The most draws and dispatches in a submission's part: it ends there even inside a render pass (at least part_min_draws). 0 Auto: 512. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "part_min_draws"
+switch = "RX_VK_PART_MIN"
+type = "slider"
+min = 0
+max = 65536
+step = 1
+default = 0
+label = "Part fewest draws"
+help = "The fewest draws and dispatches before a submission's part ends, at the next place the game has ended its render pass. 0 Auto: 120. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "perf_summary_seconds"
+switch = "RX_VK_PERF_INTERVAL"
+type = "slider"
+min = 0
+max = 840
+step = 1
+default = 0
+label = "Performance summary interval"
+help = "Seconds of play between two performance summaries (60 to 840) while Send performance statistics is on. 0 Auto: 300. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "readback_early_gap"
+switch = "RX_VK_READBACK_EARLY_GAP"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 65537
+step = 1
+default = 0
+label = "Early readback gap"
+help = "The fewest draws into a part before a readback writer may end it early. 0 Auto: 16; else the value minus one. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "task_mesh_cap"
+switch = "RX_VK_TASK_CAP"
+type = "slider"
+min = 0
+max = 65536
+step = 1
+default = 0
+label = "Task workgroup cap"
+help = "Caps how many mesh workgroups a task program may start at this number instead of one per task thread. 0 Auto: one per task thread. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "task_mesh_fallback"
+switch = "RX_VK_TASK_MESH_FALLBACK"
+type = "choice"
+options = ["Auto", "Off", "On"]
+default = 0
+label = "Task and mesh fallback"
+help = "Task and mesh draws through the compute fallback on a GPU with mesh shaders, mesh-only draws too on Windows Navi 21-23 (On), or the driver's mesh shaders (Off). Auto: on for AMD Navi 21-23 on Windows, off elsewhere and with mesh_program_path Native. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "timestamp_scale_milli"
+switch = "RX_VK_TS_SCALE"
+switchAdd = 1
+switchScale = 1000
+type = "slider"
+min = 0
+max = 100001
+step = 1
+default = 0
+label = "Timestamp clock scale"
+help = "The scale of the GPU timestamp clock the game's dynamic resolution reads, counted from each present, in thousandths (1000: the real clock). 0 Auto: 100 (0.1); else the value minus one. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "a2c_in_pipeline"
+switch = "RX_VK_A2C_IN_PIPELINE"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Alpha to coverage in the pipeline"
+help = "Alpha-to-coverage kept in the graphics pipeline (On) instead of dynamic state (Off). Auto: on with AMD's Windows driver on GCN (Polaris, Vega), off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "acquire_ahead"
+switch = "RX_VK_ACQUIRE_AHEAD"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Acquire ahead"
+help = "The window's next image asked for right after each present, on the presenter thread (On; set, the image waits are logged every 600 presents), or at its present, #1458's order (Off). Auto: on with every driver; never with frame generation or V-Sync On. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "bare_read_mb"
+switch = "RX_VK_BARE_READ_MB"
+type = "slider"
+min = 0
+max = 4096
+step = 1
+default = 0
+label = "Bare read reach"
+help = "How far, in MB, a size-less read-only storage buffer table entry is bound towards its pool's end. 0 Auto: min(maxStorageBufferRange, 1 GB) less 64 KB, at least 1 MB. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "batch_max"
+switch = "RX_VK_BATCH_MAX"
+type = "slider"
+min = 0
+max = 256
+step = 1
+default = 0
+label = "Batched submit size"
+help = "The most command buffers held in one batched submit before it is sent. 0 Auto: 32. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "batch_poll_us"
+switch = "RX_VK_BATCH_POLL_US"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 10000
+step = 1
+default = 0
+label = "Batch poll"
+help = "A progress poll sends held submits only once the oldest has waited this many microseconds. 0 Auto: 2000; else the value plus one (1: always). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "batch_submits"
+switch = "RX_VK_BATCH"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Batched submits"
+help = "The replay's queue submits held and sent together. Auto: on with Mesa RADV except GCN 1-4 and discrete RDNA 4 cards, off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "bc_copy_per_layer"
+switch = "RX_VK_BC_COPY_PER_LAYER"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "BC copies per layer"
+help = "Non-4-aligned multi-layer BC re-encodes copied one region a layer (On) or as one multi-layer region (Off). Auto: on with AMD's Windows driver, off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "clear_cpu_max_bytes"
+switch = "RX_VK_CLEAR_CPU_MAX"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 4097
+step = 1
+default = 0
+label = "Clears on the CPU"
+help = "The largest buffer clear, in bytes, also applied on the CPU in stream order. 0 Auto: 256; else the value plus one (1: every clear left to the GPU). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "compute_builds_serial"
+switch = "RX_VK_COMPUTE_SERIAL"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Compute builds one at a time"
+help = "Compute pipelines built one at a time on a thread of their own. Auto: on with Intel's Windows driver, off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "fetch_bounds"
+switch = "RX_VK_FETCH_BOUNDS"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Texel fetches bounded"
+help = "Out-of-bounds texel fetches answered with zero in the shader. Auto: on for every GPU but NVIDIA's. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "gather_offset"
+switch = "RX_VK_GATHER_OFFSET"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Gather offset"
+help = "The 1/512-texel nudge on texture gathers. Auto: on with AMD's, Intel's, Qualcomm's and Turnip drivers, off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+# (renderer tuning numbers, each a switch before: hidden, 0 Auto, the built-in value the renderer keeps)
+
+[[settings]]
+id = "queue_hold_ms"
+switch = "RX_VK_HOLD_MS"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 1001
+step = 1
+default = 0
+label = "Stopped queue hold"
+help = "How long, in ms, a queue stopped at a wait is held before it is made to go on. 0 Auto: 50; else the value plus one. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "mesh_strict_fmul"
+switch = "RX_VK_MESH_STRICT_FMUL"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Mesh fallback strict multiplies"
+help = "The mesh fallback's NoContraction f32 multiplies emitted as fma(a, b, -0.0) so AMD's proprietary compiler cannot reassociate them (On), or as OpFMul (Off). Auto: on for AMD's proprietary shader compiler (RDNA 1 and 2 on Windows), off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "compute_phi_limit"
+switch = "RX_VK_COMPUTE_PHI_LIMIT"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 10000
+default = 0
+label = "Compute phi limit"
+help = "The phi count (up to 9999) above which a game compute program held to 32 lanes is not built on Mesa's Intel driver, plus one (1: no limit). 0 Auto: 6000. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "compute_pin"
+switch = "RX_VK_COMPUTE_PIN"
+switchValues = ["", "all", "lanes"]
+type = "choice"
+options = ["Auto", "All", "Lanes"]
+label = "Compute lane pin"
+help = "All holds every game compute program to 32 lanes; Lanes only those that can tell their lanes apart. Auto: Lanes on Mesa's Intel driver, All elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "compute_warm_apart"
+switch = "RX_VK_COMPUTE_WARM_APART"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Compute variants apart"
+help = "The preparation compiles a compute program's variants as items of their own, after the translation (On), or on the worker that translated them (Off). Auto: on with Mesa's Intel driver, off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "equal_depth_bias"
+switch = "RX_VK_EQ_BIAS"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 10000
+default = 0
+label = "Equal depth bias"
+help = "The margin, in whole depth units (up to 9999), that turns EQUAL depth tests into LESS_OR_EQUAL with a bias, plus one (1: off, as the game asks). 0 Auto: 64 on Intel's Windows driver except discrete Battlemage and Lunar Lake, off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "fallback_call_limit"
+switch = "RX_VK_FALLBACK_CALL_LIMIT"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 10000
+default = 0
+label = "Fallback call limit"
+help = "The function-call count (up to 9999) above which a mesh fallback compute stage is not built on Mesa's Intel driver, plus one (1: no limit). 0 Auto: 200. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "fallback_phi_limit"
+switch = "RX_VK_FALLBACK_PHI_LIMIT"
+type = "slider"
+min = 0
+max = 1000000
+step = 100
+default = 0
+label = "Fallback phi limit"
+help = "The phi count (100 to 1000000, in hundreds) above which a mesh fallback compute stage is not built on RADV GCN cards and Mesa's Intel driver. 0 Auto: 50000 on RADV GCN 1-4, 20000 on Mesa's Intel driver, no limit elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "frag_shuffle_fallback"
+switch = "RX_VK_FRAG_SHUFFLE_FALLBACK"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Fragment shuffle fallback"
+help = "Fragment-stage subgroup shuffles through broadcasts (On) or native (Off), whatever the driver. Auto: on for AMD's proprietary driver, off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "frame_gate_ms"
+switch = "RX_VK_FRAME_GATE_MS"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 10000
+default = 0
+label = "Frame gate"
+help = "How long, in ms (up to 9999), the frame gate holds a job with no present behind it before letting it on, plus one (1: not held). 0 Auto: 1000. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "fx_budget_us"
+switch = "RX_VK_FX_BUDGET_US"
+type = "slider"
+min = 0
+max = 10000
+default = 0
+label = "Screen effect budget"
+help = "The GPU time, in microseconds (up to 10000), a script mod's screen effect may take a frame before the renderer stops it for the session. 0 Auto: 2000. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "global_table_loop"
+switch = "RX_VK_GM_LOOP"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Storage table loop"
+help = "A global memory access's storage buffer tables searched in a loop (On) or written out entry by entry (Off); the loop needs dynamic indexing of storage buffer arrays. Auto: on for Intel's Mesa driver, off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "gpu_clock"
+switch = "RX_VK_GPU_CLOCK"
+switchValues = ["", "0", "peak", "standard"]
+type = "choice"
+options = ["Auto", "Off", "Peak", "Standard"]
+label = "GPU clock"
+help = "The GPU power state held while the game runs: Peak or Standard, or Off (the driver's clocks). Auto: peak held on the Steam Deck's APU (Linux, AMD), nothing done elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "gpu_hang_seconds"
+switch = "RX_VK_GPU_HANG_SEC"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 3601
+default = 0
+label = "GPU hang watch"
+help = "Seconds of no GPU progress taken as a hang that ends the game, plus one (1: the stall only logged). 0 Auto: 30. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "hold_gpu_ms"
+switch = "RX_VK_HOLD_GPU_MS"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 10000
+default = 0
+label = "GPU wait hold"
+help = "The longest time, in whole ms (up to 9999), stopped queues are held on for a thread waiting for the GPU (never under queue_hold_ms), plus one. 0 Auto: 1000. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "program_load"
+switch = "RX_VK_LOAD"
+switchValues = ["", "create", "start"]
+type = "choice"
+options = ["Auto", "Create", "Start"]
+label = "Program loading"
+help = "Create loads programs when the game makes them, Start loads every listed program before the title. Auto: Create; Start if an earlier session left the slow-loads marker, on old hosts, or where the cache needs it. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "mesh_count_word"
+switch = "RX_VK_MESH_COUNT_WORD"
+type = "slider"
+min = 0
+max = 3
+default = 0
+label = "Mesh count word"
+help = "Which word (0 to 3) of an indirect mesh record is copied as the count in the mesh-args rewrite. 0 Auto: word 0. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "mesh_first_word"
+switch = "RX_VK_MESH_FIRST_WORD"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 4
+default = 0
+label = "Mesh first word"
+help = "Which word (0 to 3) of an indirect mesh record is copied as the first in the mesh-args rewrite, plus one (1: word 0). 0 Auto: word 1. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "mesh_global_attrs"
+switch = "RX_VK_MESH_GLOBAL_ATTRS"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Mesh attributes in a pool"
+help = "The mesh fallback's attribute regions kept in a pool of the records buffer (On) or in workgroup memory (Off). Auto: on for Mesa's Intel driver, off elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "mesh_ind_count_word"
+switch = "RX_VK_MESH_IND_COUNT_WORD"
+type = "slider"
+min = 0
+max = 3
+default = 0
+label = "Mesh indirect count word"
+help = "Which word (0 to 3) of an indirect mesh record holds the count for the conversion. 0 Auto: word 0. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]

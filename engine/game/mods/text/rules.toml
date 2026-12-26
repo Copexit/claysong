@@ -1,0 +1,18 @@
+# Text speed and size as rules (docs/dev/reference/hooks.md#rules): run natively at every hit of the mod's own site
+# text.letterStep, on whichever game thread steps a text pane, with the values src/main.ts publishes from the two
+# settings (speed: the step's time's scale, 1 the game's; size: the pane's text scale, 1 the game's).
+format = 1
+
+# Text speed: with letters (w9 not 0), the step's time in s0 times the speed.
+[[rule]]
+site  = "text.letterStep"
+when  = { arg = "letters", ne = 0 }
+scale = "time"
+by    = "snapshot.speed"
+
+# Text size: on a pane set up (its LetterAnimControl's wrapper at +0x28, the wrapper's pane at +0x08), the wrapper's
+# text scale (+0x28 and +0x38) the game's own value times the size, given back when the mod stops.
+[[rule]]
+site = "text.letterStep"
+when = [{ arg = "letters", ne = 0 }, { field = "[anim+0x28]+0x08:u64", ne = 0 }]
+keep = { fields = ["[anim+0x28]+0x28:f32", "[anim+0x28]+0x38:f32"], by = "snapshot.size" }

@@ -1,0 +1,10 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/scene"
+name = "Scene"
+version = "1.0.0"
+description = "Whether the game drew its 3D world in a frame: the output effects' worldDrawn, and when ultrawide's menu sides show."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = ["gfx.seen"]
+system = { enabled = "always" }

@@ -1,0 +1,56 @@
+# The module "claysong/time": real-time timers (game time is claysong/game's after). Game side: api::services::time; the fake game:
+# game/crates/modtool/src/testing_game/.
+
+[namespace]
+name = "time"
+since = "0.1"
+doc = """Timers in real time: seconds of the clock on the wall, which pass in menus, while paused and while loading too. \
+Each is called at the acquire phase of the first frame its time is up (after `frame` and before `update`), so never \
+sooner and at most a frame late; each is a Subscription, which `off()` (or leaving a `using` block) cancels, and every \
+one ends when the mod stops. Needs no permission."""
+
+[[function]]
+name = "after"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = "Calls `fn` once, `seconds` from now."
+params = [
+  { name = "seconds", type = "Seconds", doc = "0 to 31,536,000 (a year); 0 calls it at the next frame." },
+  { name = "fn", type = "callback", doc = "What to call." },
+]
+returns = { type = "subscription", doc = "Cancels it." }
+throws = ["LimitError"]
+
+[[function]]
+name = "every"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = """Calls `fn` every `seconds`, the first time `seconds` from now, until cancelled. At most once a frame: a period \
+shorter than a frame calls it each frame, and a late call does not make up for the ones it missed."""
+params = [
+  { name = "seconds", type = "Seconds", doc = "More than 0, up to 31,536,000 (a year)." },
+  { name = "fn", type = "callback", doc = "What to call." },
+]
+returns = { type = "subscription", doc = "Cancels it." }
+throws = ["LimitError"]
+
+[[function]]
+name = "now"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = """The present clock, in ms: monotonic, the clock the UI animates by (a style's `drift` `since`) and the frame \
+statistics are stamped with (`claysong/stats` `history`). It runs on in menus and while paused; its zero is no date: \
+only differences of it mean something."""
+returns = { type = "number", doc = "Milliseconds, fractional." }
+
+[[function]]
+name = "gameStarted"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = """When this game started, in Unix seconds: the same for the whole session (a mod restarted, or started later, \
+gets the same). What a status counts the time played from."""
+returns = { type = "int", doc = "Seconds since 1970-01-01 UTC, a whole number." }

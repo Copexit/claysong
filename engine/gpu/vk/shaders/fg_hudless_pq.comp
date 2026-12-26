@@ -1,0 +1,40 @@
+#version 450
+// Frame generation (vk_framegen.cpp hudless_pq, #1075): NVIDIA DLSS Frame Generation's HUD-less colour in Native HDR. There
+// the picture the HUD copies come from is the game's linear one (RGBA16F), and the frame presented is HDR10 (PQ codes in
+// RGB10A2), so fg_hud.comp's HUD-less copy is the frame itself wherever no HUD is, but under the HUD the linear scene as it
+// is, in no encoding the frame has. Here the scene under the HUD is encoded as HDR10, as the standards have it and as
+// Claysong's own HDR10 output encodes a linear picture (hdr_encode.comp's Expanded mode with no highlight gain,
+// vk_paint.cpp hdr10_of): Rec. 709's primaries to Rec. 2020's (ITU-R BT.2087), 1 at the paper white in nits (the Insert
+// menu's HDR row, the white the game is given too: vk_replay.cpp HOS_OPT_HDR_WHITE), then per channel ST 2084's PQ
+// (ITU-R BT.2100) of that light over 10000 nits, below 0 none.
+// (tests/test_dlssg_hudless_pq.py compiles pq_encode and its parts as C++, and makes fg_hudless_pq_comp_spv.h: --write)
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D before;   // the picture as the upscale left it, before the HUD (linear)
+layout(binding = 1) uniform sampler2D after;    // the picture as the game drew its HUD on it (linear)
+layout(binding = 2, rgb10_a2) uniform writeonly image2D hudless;   // fg_hud.comp's HUD-less copy: written under the HUD
+// (the crop's corner in the picture, and its size; white: the paper white in nits)
+layout(push_constant) uniform P { ivec2 offset; ivec2 size; float white; } pc;
+
+// ST 2084's encode of y, light in nits over 10000 (its constants as hdr_encode.comp has them)
+float pq1(float y) {
+    y = pow(clamp(y, 0.0, 1.0), 0.1593017578125);
+    return pow((0.8359375 + 18.8515625 * y) / (1.0 + 18.6875 * y), 78.84375);
+}
+// Rec. 709's primaries to Rec. 2020's (ITU-R BT.2087), to the 4 digits of hdr_encode.comp's to2020
+vec3 rec2020(vec3 c) {
+    return vec3(dot(vec3(0.6274, 0.3293, 0.0433), c), dot(vec3(0.0691, 0.9195, 0.0114), c),
+                dot(vec3(0.0164, 0.0880, 0.8956), c));
+}
+// A linear colour (1 the paper white) as HDR10: hdr_encode.comp's pq(max(to2020 * lin, 0) * white)
+vec3 pq_encode(vec3 c, float white) {
+    c = max(rec2020(c), vec3(0.0)) * white * (1.0 / 10000.0);
+    return vec3(pq1(c.r), pq1(c.g), pq1(c.b));
+}
+
+void main() {
+    const ivec2 g = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(g, pc.size))) return;
+    const ivec2 q = g + pc.offset;
+    const vec3 scene = texelFetch(before, q, 0).rgb, drawn = texelFetch(after, q, 0).rgb;
+    if (scene != drawn) imageStore(hudless, g, vec4(pq_encode(scene, pc.white), 1.0));   // (the HUD: the scene behind it)
+}

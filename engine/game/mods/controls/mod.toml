@@ -1,0 +1,678 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/controls"
+name = "Controls"
+version = "1.0.0"
+description = "The controller, mouse and camera settings: the layout preset, button prompts, the camera, vibration and motion controls."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = []
+system = { enabled = "always", required = true }
+
+[[settings]]
+id = "layout_preset"
+type = "choice"
+options = ["Classic (Def)", "Xbox / PC", "Swap Face", "Switch 2 Pro", "Custom"]
+hints = [
+  "The Switch's order: A on the right, B at the bottom, X at the top, Y on the left.",
+  "A at the bottom (action and talk), B on the right, X on the left, Y at the top.",
+  "A at the bottom, B on the right; X and Y as on the Switch.",
+  "For a Switch 2 Pro Controller, or any Switch pad: every button its own (the sticks, shoulders, triggers, + and -, the D-pad too, whatever was bound before), and the Switch's button icons.",
+  "Bindings of your own, from the Controls page.",
+]
+notPickable = [4]
+label = "Layout preset"
+help = "Which face button is which. Binding one yourself on the Controls page makes it Custom."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls_page" }
+
+[[settings]]
+id = "button_prompts"
+type = "choice"
+options = ["Auto", "Switch", "Xbox", "PlayStation 4", "PlayStation 5", "Steam Deck", "Keyboard"]
+hints = [
+  "Those of the first controller, from its type and name (SDL's). With none, the keyboard's (the Switch's with XInput alone).",
+  "The Switch's buttons.",
+  "An Xbox controller's.",
+  "A PlayStation 4 controller's.",
+  "A PlayStation 5 controller's.",
+  "A Steam Deck's.",
+  "The keys and mouse buttons your controls put each action on.",
+]
+label = "Button prompts"
+help = "The button icons the game shows, in its texts and menus: those of this controller, for the buttons your controls put each action on."
+store = "options"
+restart = true
+presetExempt = true
+abi = ["renderer", "host"]
+place = { tab = "controls_page" }
+
+[[settings]]
+id = "mouse_camera"
+switch = "HOS_MOUSE_NATIVE"
+switchValues = ["0", "1", ""]
+type = "choice"
+options = ["As the stick", "Native", "Off"]
+hints = [
+  "The mouse stands in for the right stick, with its curve and top speed.",
+  "The mouse turns the camera itself, one to one, as in a PC game.",
+  "The mouse plays no part: a click in the window doesn't capture it. For a controller or the keyboard alone.",
+]
+default = 1
+label = "Mouse camera"
+help = "How the captured mouse turns the camera."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls", section = "keyboard_mouse", order = 20 }
+
+[[settings]]
+id = "mouse_sensitivity"
+type = "slider"
+min = 10
+max = 500
+step = 10
+default = 100
+label = "Mouse sensitivity"
+help = "How far the camera turns for a mouse movement, with either Mouse camera: at 1.00 native look turns 0.1 degree a count. The - and = keys change it in game too."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls", section = "keyboard_mouse", order = 30 }
+
+[[settings]]
+id = "invert_mouse_vertical"
+switch = "HOS_MOUSE_INVERT_Y"
+hintWhen = [
+  { when = "value != 0", text = "Moving the mouse forward tilts the camera down." },
+]
+type = "toggle"
+label = "Invert mouse vertical"
+help = "Swaps up and down for the mouse."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls", section = "keyboard_mouse", order = 40 }
+
+[[settings]]
+id = "invert_mouse_horizontal"
+switch = "HOS_MOUSE_INVERT_X"
+type = "toggle"
+label = "Invert mouse horizontal"
+help = "Swaps left and right for the mouse."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls", section = "keyboard_mouse", order = 50 }
+
+[[settings]]
+id = "invert_camera_x"
+type = "toggle"
+label = "Invert camera X"
+help = "Inverts horizontal look (left/right) on the right analog stick."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls", section = "controller", order = 40 }
+
+[[settings]]
+id = "invert_camera_y"
+type = "toggle"
+label = "Invert camera Y"
+help = "Inverts vertical look (up/down) on the right analog stick."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls", section = "controller", order = 50 }
+
+[[settings]]
+id = "camera_speed"
+type = "slider"
+min = 50
+max = 400
+step = 25
+default = 100
+unit = "%"
+label = "Camera speed"
+help = "How fast the right stick turns the camera, in percent of the game's own speed; the camera keys too, and the mouse with Mouse camera As the stick. The game's own camera speed setting still applies."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls", section = "general", order = 10 }
+
+[[settings]]
+id = "controller_in_background"
+hintWhen = [
+  { when = "value != 0", text = "Also behind other windows, for streaming or other apps. The keyboard and mouse still need the game's window." },
+  { when = "value == 0", text = "Only while the game's window has the focus." },
+]
+type = "toggle"
+label = "Controller in background"
+help = "Whether the controller plays the game while another window has the focus."
+lockedBy = { setting = "system/gameplay:pause_in_background", value = false, why = "Off while Pause in background (Gameplay tab) is on: it stops the game behind other windows, and wins over this." }
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls", section = "controller", order = 10 }
+
+[[settings]]
+id = "keyboard"
+type = "choice"
+options = ["Auto", "On", "Off"]
+default = 1
+label = "Keyboard"
+help = "Whether the keyboard's controls count. On reads them beside a controller. Auto ignores them while a controller is connected: set it on a Steam Deck played in Desktop Mode outside Steam, where Steam Input's Desktop layout sends the stick and the face buttons to the game as the arrow keys, Enter, Esc and Tab. Off ignores them too, except in the menu with no controller connected, so the row can still be changed. F1 and the enabled Insert shortcut always open and close the menu."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls", section = "keyboard_mouse", order = 10 }
+
+[[settings]]
+id = "stick_dead_zone"
+type = "choice"
+options = ["Default (24%)", "5%", "10%", "15%", "20%", "30%"]
+label = "Stick dead zone"
+help = "How far a stick moves from center in any direction before the game sees it. Lower for a precise stick, higher for one that drifts. The game's own dead zone still follows."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls", section = "controller", order = 20 }
+
+[[settings]]
+id = "stick_range"
+type = "slider"
+min = 70
+max = 100
+step = 5
+default = 100
+unit = "%"
+label = "Stick range"
+help = "How far a controller's stick is pushed before the game counts it as fully tilted, in percent of the stick's own range. Lower it if Hero runs when he should roll, or never reaches his full speed. 100% passes the stick on as the controller reports it."
+store = "options"
+presetExempt = true
+stopsAtEnds = true
+abi = ["host"]
+place = { tab = "controls", section = "controller", order = 30 }
+
+[[settings]]
+id = "vibration"
+type = "choice"
+options = ["Auto", "Basic", "Off"]
+label = "Vibration"
+help = "How the controller vibrates. Auto plays the best it can: a DualSense its voice coils, a Switch controller and an Xbox controller RenHDrum's HD rumble, a Steam Controller (2026) its grips, every other controller its motors. Basic plays the motors on every controller. Off stops it."
+store = "options"
+presetExempt = true
+abi = ["renderer", "host"]
+place = { tab = "controls", section = "controller", order = 60 }
+
+[[settings]]
+id = "rumble_strength"
+type = "slider"
+min = 25
+max = 200
+step = 25
+default = 100
+unit = "%"
+label = "Vibration strength"
+help = "How strongly the controller vibrates, in percent of what the game asks for. A change gives a short buzz at the new strength."
+store = "options"
+presetExempt = true
+stopsAtEnds = true
+abi = ["host"]
+place = { tab = "controls", section = "controller", order = 70 }
+
+[[settings]]
+id = "test_vibration"
+textWhen = [
+  { when = "status.vibration % 16 == 0", text = "No controller" },
+  { when = "status.vibration % 16 == 1", text = "Off" },
+  { when = "status.vibration % 16 == 2", text = "Motors" },
+  { when = "status.vibration % 16 == 3", text = "HD rumble" },
+  { when = "status.vibration % 16 == 4", text = "Fine haptics (cable)" },
+  { when = "status.vibration % 16 == 5", text = "Fine haptics (Bluetooth)" },
+  { when = "status.vibration % 16 == 6", text = "Four motors" },
+  { when = "status.vibration % 16 == 7", text = "HD rumble (RenHDrum)" },
+  { when = "status.vibration % 16 == 8", text = "Motors: no sound card" },
+  { when = "status.vibration % 16 == 9", text = "Motors: no RenHDrum" },
+  { when = "status.vibration % 16 == 10", text = "Motors (Bluetooth)" },
+  { when = "status.vibration % 16 == 11", text = "Grips (RenHDrum)" },
+  { text = "Motors" },
+]
+hintWhen = [
+  { when = "status.vibration % 16 == 0", text = "No controller is connected." },
+  { when = "status.vibration % 16 == 1", text = "Vibration is Off." },
+  { when = "status.vibration % 16 == 2", text = "Its two motors play the game's vibration." },
+  { when = "status.vibration % 16 == 3", text = "Its own HD rumble plays the game's vibration as it is." },
+  { when = "status.vibration % 16 == 4", text = "Its voice coils play the game's fine vibration, through its USB cable." },
+  { when = "status.vibration % 16 == 5", text = "Its voice coils play the game's fine vibration over Bluetooth." },
+  { when = "status.vibration % 16 == 6", text = "All four of its motors play, the triggers' too." },
+  { when = "status.vibration % 16 == 7", text = "RenHDrum makes its HD rumble." },
+  { when = "status.vibration % 16 == 8", text = "Its fine haptics play through the sound card it has on a USB cable, which was not found: its motors play meanwhile." },
+  { when = "status.vibration % 16 == 9", text = "Its fine haptics need RenHDrum beside the game (renhdrum.dll, or renhdrum.so on Linux), which is not there: its motors play." },
+  { when = "status.vibration % 16 == 10", text = "Its Bluetooth connection can't be written to here, so its motors play; on a USB cable, its voice coils play the game's fine vibration." },
+  { when = "status.vibration % 16 == 11", text = "Its grips play the game's fine vibration. Experimental: made from one person's measurements of the controller." },
+  { text = "" },
+]
+type = "button"
+label = "Test vibration"
+help = "A short buzz on the controller used last. The value says what plays its vibration now."
+verb = "Test"
+place = { tab = "controls", section = "controller", order = 80 }
+
+[[settings]]
+id = "dualsense_hd_haptics"
+type = "toggle"
+default = true
+label = "DualSense HD Haptics"
+help = "A DualSense also taps its speaker and kicks back on L2 and R2 while you hold them, from the game's vibration, with deeper heavy hits. Off: its fine haptics alone, as before."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls", section = "controller", order = 90 }
+
+[[settings]]
+id = "motion_controls"
+textWhen = [
+  { when = "gyro == 2 && value != 0", text = "On (gyro found)" },
+  { when = "gyro == 2", text = "Off (gyro found)" },
+  { when = "gyro == 1 && value != 0", text = "On (no gyro on this pad)" },
+  { when = "gyro == 1", text = "Off (no gyro on this pad)" },
+  { when = "gyro == 0 && value != 0", text = "On (no controller)" },
+  { when = "gyro == 0", text = "Off (no controller)" },
+]
+type = "choice"
+options = ["Off", "On"]
+hints = [
+  "The sticks alone aim.",
+  "Switch Pro controllers and pads in Switch mode, DualSense and DualShock 4. The value says whether the connected pad has a gyroscope.",
+]
+default = 1
+label = "Motion controls"
+help = "Aims and looks with the controller's gyroscope where the game uses motion, as on the Switch. Works with Switch Pro controllers and pads in Switch mode, DualSense and DualShock 4. Shown beside it: whether the connected pad has one."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "motion", order = 10 }
+
+[[settings]]
+id = "motion_sensitivity_x"
+type = "slider"
+min = 10
+max = 600
+step = 10
+default = 100
+unit = "%"
+label = "Motion sensitivity X"
+help = "How far the aim moves left and right for a given turn of the controller. 100% is the console's own."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "motion", order = 20 }
+
+[[settings]]
+id = "motion_sensitivity_y"
+type = "slider"
+min = 10
+max = 300
+step = 10
+default = 100
+unit = "%"
+label = "Motion sensitivity Y"
+help = "How far the aim moves up and down for a given tilt of the controller. 100% is the console's own."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "motion", order = 30 }
+
+[[settings]]
+id = "invert_motion_x"
+type = "toggle"
+label = "Invert motion X"
+help = "Turns the motion aim's left and right around."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "motion", order = 40 }
+
+[[settings]]
+id = "invert_motion_y"
+type = "toggle"
+label = "Invert motion Y"
+help = "Turns the motion aim's up and down around."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "motion", order = 50 }
+
+[[settings]]
+id = "motion_deadzone"
+type = "choice"
+options = ["Low", "Standard", "High"]
+default = 1
+label = "Motion deadzone"
+help = "How slow a turn counts as none, the console's three settings: Standard is its own. High steadies a pad that jitters when held still; Low keeps the smallest movements."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "motion", order = 60 }
+
+[[settings]]
+id = "bind_a"
+type = "binding"
+label = "A"
+pad = true
+toggle = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls_page", section = "bindings", order = 10 }
+
+[[settings]]
+id = "bind_b"
+type = "binding"
+label = "B"
+pad = true
+toggle = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls_page", section = "bindings", order = 20 }
+
+[[settings]]
+id = "bind_x"
+type = "binding"
+label = "X"
+pad = true
+toggle = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls_page", section = "bindings", order = 30 }
+
+[[settings]]
+id = "bind_y"
+type = "binding"
+label = "Y"
+pad = true
+toggle = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls_page", section = "bindings", order = 40 }
+
+[[settings]]
+id = "bind_l"
+type = "binding"
+label = "L"
+pad = true
+toggle = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls_page", section = "bindings", order = 50 }
+
+[[settings]]
+id = "bind_r"
+type = "binding"
+label = "R"
+pad = true
+toggle = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls_page", section = "bindings", order = 60 }
+
+[[settings]]
+id = "bind_zl"
+type = "binding"
+label = "ZL"
+pad = true
+toggle = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls_page", section = "bindings", order = 70 }
+
+[[settings]]
+id = "bind_zr"
+type = "binding"
+label = "ZR"
+pad = true
+toggle = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls_page", section = "bindings", order = 80 }
+
+[[settings]]
+id = "bind_plus"
+type = "binding"
+label = "Plus"
+pad = true
+store = "options"
+presetExempt = true
+place = { tab = "controls_page", section = "bindings", order = 90 }
+
+[[settings]]
+id = "bind_minus"
+type = "binding"
+label = "Minus"
+pad = true
+store = "options"
+presetExempt = true
+place = { tab = "controls_page", section = "bindings", order = 100 }
+
+[[settings]]
+id = "bind_ls"
+type = "binding"
+label = "Left stick press"
+pad = true
+toggle = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls_page", section = "bindings", order = 110 }
+
+[[settings]]
+id = "bind_rs"
+type = "binding"
+label = "Right stick press"
+pad = true
+toggle = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls_page", section = "bindings", order = 120 }
+
+[[settings]]
+id = "bind_up"
+type = "binding"
+label = "D-pad up"
+pad = true
+toggle = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls_page", section = "bindings", order = 130 }
+
+[[settings]]
+id = "bind_down"
+type = "binding"
+label = "D-pad down"
+pad = true
+toggle = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls_page", section = "bindings", order = 140 }
+
+[[settings]]
+id = "bind_left"
+type = "binding"
+label = "D-pad left"
+pad = true
+toggle = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls_page", section = "bindings", order = 150 }
+
+[[settings]]
+id = "bind_right"
+type = "binding"
+label = "D-pad right"
+pad = true
+toggle = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls_page", section = "bindings", order = 160 }
+
+[[settings]]
+id = "bind_move_up"
+type = "binding"
+label = "Move forward"
+store = "options"
+presetExempt = true
+place = { tab = "controls_page", section = "bindings", order = 170 }
+
+[[settings]]
+id = "bind_move_down"
+type = "binding"
+label = "Move back"
+store = "options"
+presetExempt = true
+place = { tab = "controls_page", section = "bindings", order = 180 }
+
+[[settings]]
+id = "bind_move_left"
+type = "binding"
+label = "Move left"
+store = "options"
+presetExempt = true
+place = { tab = "controls_page", section = "bindings", order = 190 }
+
+[[settings]]
+id = "bind_move_right"
+type = "binding"
+label = "Move right"
+store = "options"
+presetExempt = true
+place = { tab = "controls_page", section = "bindings", order = 200 }
+
+[[settings]]
+id = "bind_cam_up"
+type = "binding"
+label = "Camera up"
+store = "options"
+presetExempt = true
+place = { tab = "controls_page", section = "bindings", order = 210 }
+
+[[settings]]
+id = "bind_cam_down"
+type = "binding"
+label = "Camera down"
+store = "options"
+presetExempt = true
+place = { tab = "controls_page", section = "bindings", order = 220 }
+
+[[settings]]
+id = "bind_cam_left"
+type = "binding"
+label = "Camera left"
+store = "options"
+presetExempt = true
+place = { tab = "controls_page", section = "bindings", order = 230 }
+
+[[settings]]
+id = "bind_cam_right"
+type = "binding"
+label = "Camera right"
+store = "options"
+presetExempt = true
+place = { tab = "controls_page", section = "bindings", order = 240 }
+
+[[settings]]
+id = "bind_walk"
+type = "binding"
+label = "Walk"
+store = "options"
+presetExempt = true
+place = { tab = "controls_page", section = "bindings", order = 250 }
+
+[[settings]]
+id = "bind_sprint"
+type = "binding"
+label = "Sprint"
+pad = true
+toggle = true
+default = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "controls_page", section = "bindings", order = 260 }
+
+[[settings]]
+id = "bind_note_l"
+type = "binding"
+label = "ClayFlute note (L)"
+pad = true
+store = "options"
+presetExempt = true
+place = { tab = "controls_page", section = "bindings", order = 270 }
+
+[[settings]]
+id = "bind_note_r"
+type = "binding"
+label = "ClayFlute note (R)"
+pad = true
+store = "options"
+presetExempt = true
+place = { tab = "controls_page", section = "bindings", order = 280 }
+
+[[settings]]
+id = "bind_note_a"
+type = "binding"
+label = "ClayFlute note (A)"
+pad = true
+store = "options"
+presetExempt = true
+place = { tab = "controls_page", section = "bindings", order = 290 }
+
+[[settings]]
+id = "bind_note_y"
+type = "binding"
+label = "ClayFlute note (Y)"
+pad = true
+store = "options"
+presetExempt = true
+place = { tab = "controls_page", section = "bindings", order = 300 }
+
+[[settings]]
+id = "bind_note_x"
+type = "binding"
+label = "ClayFlute note (X)"
+pad = true
+store = "options"
+presetExempt = true
+place = { tab = "controls_page", section = "bindings", order = 310 }
+
+[[settings]]
+id = "bind_toggle_hud"
+type = "binding"
+label = "Toggle HUD"
+pad = true
+store = "options"
+presetExempt = true
+place = { tab = "controls_page", section = "bindings", order = 320 }
+
+[[settings]]
+id = "bindings_reset"
+type = "button"
+label = "Reset to defaults"
+help = "Puts every binding on this page back to its default."
+confirm = "Put every binding back to its default?"
+verb = "Reset"
+place = { tab = "controls_page", section = "bindings", order = 330 }

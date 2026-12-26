@@ -1,0 +1,283 @@
+# The module "claysong/world": questions about the game's world itself (spec 9's claysong/world), and travel through it. A
+# ray against the game's own collision first (api::services::world over game_core::rays): asked at the serial point, cast
+# on the physics step's own thread after its step (never from the main thread: the step can wait on jobs the main thread
+# runs while it holds the world's lock), answered at the next serial point. What it hits is by kind, each kind the
+# game's own collision layers, checked in a run (docs/dev/reference/world.md).
+
+[namespace]
+name = "world"
+since = "0.1"
+doc = "The game's world: rays and shapes against its own collision, and travel to its maps."
+
+[[function]]
+name = "ray"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """Casts a ray from `from` to `to` against the game's own collision and settles with where it first hits: what \
+it hit by kind (the ground, an object, a character, Hero, water), and for a mod that holds `actors.read` the actor it \
+belongs to (`actorKey`, as `actors.list` gives it). By default it hits all but Hero, so a ray cast from him does not \
+stop on him at once; `options` turns kinds off or Hero on, and passes through one actor's bodies (`ignore`, an actor's \
+key: the actor it is cast from). The game casts it after its next physics step, on that step's own thread, so the \
+Promise settles at a later frame (the next one, as a rule), with the world as that step left it. A ray that hits \
+nothing gives `hit` false with `to`, no normal and the whole length. Null when the game has no world to ask (the title \
+screen, a load) or did not cast it within 4 frames (no physics step ran: a pause, a load). At most 64 rays a frame a \
+mod, `ray` and `rayAll` together: one past that is a LimitError."""
+params = [
+  { name = "from", type = "Vec3", doc = "Where the ray starts, in metres." },
+  { name = "to", type = "Vec3", doc = "Where it ends, in metres." },
+  { name = "options", type = "RayOptions", optional = true, doc = "What it hits, and an actor it passes through; left out, all but Hero." },
+]
+returns = { type = "value", async = true, doc = "Where it hit (a RayHit), or null: no world to ask, or not cast in 4 frames." }
+ts = "ray(from: Vec3, to: Vec3, options?: RayOptions): Promise<RayHit | null>"
+throws = ["LimitError"]
+
+[[function]]
+name = "rayAll"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """As `ray`, every hit along the ray, through the game's own every-hit ray query (Havok's all-hits \
+collector): nearest first, each body once and an actor's several bodies one hit (Hero's two), each with its kind and \
+actor as `ray`'s; at most 16, the nearest kept. An empty list when it hits nothing; null as for `ray`."""
+params = [
+  { name = "from", type = "Vec3", doc = "Where the ray starts, in metres." },
+  { name = "to", type = "Vec3", doc = "Where it ends, in metres." },
+  { name = "options", type = "RayOptions", optional = true, doc = "What it hits, and an actor it passes through; left out, all but Hero." },
+]
+returns = { type = "value", async = true, doc = "Its hits (RayHits, each with `hit` true), or null: no world to ask, or not cast in 4 frames." }
+ts = "rayAll(from: Vec3, to: Vec3, options?: RayOptions): Promise<RayHit[] | null>"
+throws = ["LimitError"]
+
+# Shapes (api::services::world over game_core::rays's shape query, as the game's AI builds its sphere query): a sphere,
+# an upright capsule or a box swept from one place to another (a cast) or put at one (an overlap), against the same
+# kinds as a ray, cast on the physics step's thread as a ray is. Every hit comes from the one query's collector; a hit's
+# kind is its body's own layer.
+
+[[function]]
+name = "sphereCast"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """Sweeps a sphere from `from` to `to` (its centre's path) against the game's own collision, as `ray` \
+casts a ray, and settles with where it first touches something and what: a ray with a thickness, for a check that \
+something as wide as Hero (a thrown thing, a jump's landing) fits through. The same options and kinds as `ray`, cast \
+the same way (after the next physics step; null as `ray` is). A sweep that touches nothing gives `hit` false with its \
+centre at `to`. At most 64 rays and shapes a frame a mod: one past that is a LimitError."""
+params = [
+  { name = "from", type = "Vec3", doc = "Where the shape's centre starts, in metres." },
+  { name = "to", type = "Vec3", doc = "Where it ends, in metres." },
+  { name = "radius", type = "number", doc = "Its radius, in metres: more than 0, at most 50." },
+  { name = "options", type = "RayOptions", optional = true, doc = "What it hits, and an actor it passes through; left out, `ray`'s defaults." },
+]
+returns = { type = "value", async = true, doc = "Where it first touched and what (a ShapeHit), or null: no world to ask, or not cast in 4 frames." }
+ts = "sphereCast(from: Vec3, to: Vec3, radius: number, options?: RayOptions): Promise<ShapeHit | null>"
+throws = ["LimitError"]
+
+[[function]]
+name = "sphereCastAll"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """The same sweep as `sphereCast`, giving everything it touches on the way, nearest first, each thing \
+once (an actor of several bodies, as Hero, once), at most 16. Empty when it touches nothing; null as `ray` is. One \
+query, whatever the count."""
+params = [
+  { name = "from", type = "Vec3", doc = "Where the shape's centre starts, in metres." },
+  { name = "to", type = "Vec3", doc = "Where it ends, in metres." },
+  { name = "radius", type = "number", doc = "Its radius, in metres: more than 0, at most 50." },
+  { name = "options", type = "RayOptions", optional = true, doc = "What it hits, and an actor it passes through; left out, `ray`'s defaults." },
+]
+returns = { type = "value", async = true, doc = "Every touch, nearest first (ShapeHits, each with `hit` true), or null: no world to ask, or not cast in 4 frames." }
+ts = "sphereCastAll(from: Vec3, to: Vec3, radius: number, options?: RayOptions): Promise<ShapeHit[] | null>"
+throws = ["LimitError"]
+
+[[function]]
+name = "capsuleCast"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """Sweeps an upright capsule (a cylinder with round ends, standing along the world's up, as Hero's own \
+body is) from `from` to `to` (its centre's path) and settles with where it first touches something and what: whether \
+Hero fits through a gap, or can stand somewhere. As `sphereCast` otherwise."""
+params = [
+  { name = "from", type = "Vec3", doc = "Where the shape's centre starts, in metres." },
+  { name = "to", type = "Vec3", doc = "Where it ends, in metres." },
+  { name = "radius", type = "number", doc = "Its radius, in metres: more than 0, at most 50." },
+  { name = "height", type = "number", doc = "Its whole height, end to end, in metres: at most 100; one of twice the radius or less is a sphere." },
+  { name = "options", type = "RayOptions", optional = true, doc = "What it hits, and an actor it passes through; left out, `ray`'s defaults." },
+]
+returns = { type = "value", async = true, doc = "Where it first touched and what (a ShapeHit), or null: no world to ask, or not cast in 4 frames." }
+ts = "capsuleCast(from: Vec3, to: Vec3, radius: number, height: number, options?: RayOptions): Promise<ShapeHit | null>"
+throws = ["LimitError"]
+
+[[function]]
+name = "capsuleCastAll"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """The same sweep as `capsuleCast`, giving everything it touches on the way, as `sphereCastAll` does."""
+params = [
+  { name = "from", type = "Vec3", doc = "Where the shape's centre starts, in metres." },
+  { name = "to", type = "Vec3", doc = "Where it ends, in metres." },
+  { name = "radius", type = "number", doc = "Its radius, in metres: more than 0, at most 50." },
+  { name = "height", type = "number", doc = "Its whole height, end to end, in metres: at most 100; one of twice the radius or less is a sphere." },
+  { name = "options", type = "RayOptions", optional = true, doc = "What it hits, and an actor it passes through; left out, `ray`'s defaults." },
+]
+returns = { type = "value", async = true, doc = "Every touch, nearest first (ShapeHits, each with `hit` true), or null: no world to ask, or not cast in 4 frames." }
+ts = "capsuleCastAll(from: Vec3, to: Vec3, radius: number, height: number, options?: RayOptions): Promise<ShapeHit[] | null>"
+throws = ["LimitError"]
+
+[[function]]
+name = "boxCast"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """Sweeps a box, its sides along the world's axes, from `from` to `to` (its centre's path) and settles \
+with where it first touches something and what. As `sphereCast` otherwise."""
+params = [
+  { name = "from", type = "Vec3", doc = "Where the shape's centre starts, in metres." },
+  { name = "to", type = "Vec3", doc = "Where it ends, in metres." },
+  { name = "halfExtents", type = "Vec3", doc = "Half its size along each axis (its centre to a face), in metres: each more than 0, at most 50." },
+  { name = "options", type = "RayOptions", optional = true, doc = "What it hits, and an actor it passes through; left out, `ray`'s defaults." },
+]
+returns = { type = "value", async = true, doc = "Where it first touched and what (a ShapeHit), or null: no world to ask, or not cast in 4 frames." }
+ts = "boxCast(from: Vec3, to: Vec3, halfExtents: Vec3, options?: RayOptions): Promise<ShapeHit | null>"
+throws = ["LimitError"]
+
+[[function]]
+name = "boxCastAll"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """The same sweep as `boxCast`, giving everything it touches on the way, as `sphereCastAll` does."""
+params = [
+  { name = "from", type = "Vec3", doc = "Where the shape's centre starts, in metres." },
+  { name = "to", type = "Vec3", doc = "Where it ends, in metres." },
+  { name = "halfExtents", type = "Vec3", doc = "Half its size along each axis (its centre to a face), in metres: each more than 0, at most 50." },
+  { name = "options", type = "RayOptions", optional = true, doc = "What it hits, and an actor it passes through; left out, `ray`'s defaults." },
+]
+returns = { type = "value", async = true, doc = "Every touch, nearest first (ShapeHits, each with `hit` true), or null: no world to ask, or not cast in 4 frames." }
+ts = "boxCastAll(from: Vec3, to: Vec3, halfExtents: Vec3, options?: RayOptions): Promise<ShapeHit[] | null>"
+throws = ["LimitError"]
+
+[[function]]
+name = "overlapSphere"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """What a sphere at `center` touches now: everything of the options' kinds it overlaps, each thing \
+once, at most 16, with no sweep (each hit's `distance` 0, `inside` true, `position` the nearest point of what it \
+touches). Empty when it touches nothing: the place is clear. Null as `ray` is."""
+params = [
+  { name = "center", type = "Vec3", doc = "The shape's centre, in metres." },
+  { name = "radius", type = "number", doc = "Its radius, in metres: more than 0, at most 50." },
+  { name = "options", type = "RayOptions", optional = true, doc = "What it hits, and an actor it passes through; left out, `ray`'s defaults." },
+]
+returns = { type = "value", async = true, doc = "What it touches (ShapeHits), or null: no world to ask, or not cast in 4 frames." }
+ts = "overlapSphere(center: Vec3, radius: number, options?: RayOptions): Promise<ShapeHit[] | null>"
+throws = ["LimitError"]
+
+[[function]]
+name = "overlapCapsule"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """What an upright capsule at `center` touches now, as `overlapSphere` does: whether Hero would fit there."""
+params = [
+  { name = "center", type = "Vec3", doc = "The shape's centre, in metres." },
+  { name = "radius", type = "number", doc = "Its radius, in metres: more than 0, at most 50." },
+  { name = "height", type = "number", doc = "Its whole height, end to end, in metres: at most 100; one of twice the radius or less is a sphere." },
+  { name = "options", type = "RayOptions", optional = true, doc = "What it hits, and an actor it passes through; left out, `ray`'s defaults." },
+]
+returns = { type = "value", async = true, doc = "What it touches (ShapeHits), or null: no world to ask, or not cast in 4 frames." }
+ts = "overlapCapsule(center: Vec3, radius: number, height: number, options?: RayOptions): Promise<ShapeHit[] | null>"
+throws = ["LimitError"]
+
+[[function]]
+name = "overlapBox"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """What a box at `center`, its sides along the world's axes, touches now, as `overlapSphere` does."""
+params = [
+  { name = "center", type = "Vec3", doc = "The shape's centre, in metres." },
+  { name = "halfExtents", type = "Vec3", doc = "Half its size along each axis (its centre to a face), in metres: each more than 0, at most 50." },
+  { name = "options", type = "RayOptions", optional = true, doc = "What it hits, and an actor it passes through; left out, `ray`'s defaults." },
+]
+returns = { type = "value", async = true, doc = "What it touches (ShapeHits), or null: no world to ask, or not cast in 4 frames." }
+ts = "overlapBox(center: Vec3, halfExtents: Vec3, options?: RayOptions): Promise<ShapeHit[] | null>"
+throws = ["LimitError"]
+
+# Travel (api::services::world over Claysong's own map change, game_core::travel: the event request the game's
+# entrances send, built by Claysong, as the Debug tab's Teleport and Switch age and the control bridge's travel do). The
+# destinations are the host's own table of the game's maps (the Debug tab's), names only.
+[[function]]
+name = "destinations"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """The places `travel` can take Hero: each a pair of the game's map names, the child's and the adult's (null when \
+that age has none there), as the Debug tab's Teleport lists them. The same list every call, in the same order."""
+returns = { type = "value", doc = "The destinations: each `{ child, adult }`, a map's name or null." }
+ts = "destinations(): { child: string | null; adult: string | null }[]"
+
+[[function]]
+name = "travel"
+since = "0.1"
+permission = "state.write"
+contexts = ["mod"]
+doc = """Takes Hero to another map, through the game's own map change (the event request an entrance sends: the map \
+loads as through a door, with its own arrival). Taken at Hero's next update in play, out of an event and a load: \
+asked elsewhere, it waits (up to 30 s, then `{ done: false }`). One travel at a time, for the whole game: a later one \
+(this mod's, another's, the Debug tab's, the Mods tab's reload of the map) replaces one not taken yet, which settles \
+`{ done: false }`, and the game \
+takes one every 8 s. For a randomizer's spawn, a warp song's new place, a test's start. Hero arrives at the map's \
+first entrance, not at a position: `player.setPosition` moves him after `mapLoaded`."""
+params = [{ name = "map", type = "string", doc = "The map, by its name as `destinations()` gives it (either age's: the one for Hero's age is used)." }]
+returns = { type = "value", async = true, doc = """`{ done, map, why }`: `done` true when the game was asked (`map` the map it loads, for Hero's age), false with `why` when it was not (Hero's age has no map there, an event playing, another travel in its place).""" }
+ts = "travel(map: string): Promise<{ done: boolean; map: string | null; why: string | null }>"
+throws = ["UnknownNameError"]
+unknown_name = { list = "maps", param = "map" }
+
+# The world's state by name (api::services::world over the game's own flags: docs/dev/reference/world.md, "The
+# world's state"): for a randomizer's settings (an open forest, the Door of Time, the card, the gate, the trials, ShadowKing's
+# boss key). Each name is a few of the game's saved flags, set through the game's setter; names only, no values of the
+# game's files.
+[[function]]
+name = "states"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """The names `state` and `setState` take, in their order: each a part of the game's story state the host knows \
+the flags of (docs/modding/writes.md#the-worlds-state)."""
+returns = { type = "list<string>", doc = "The names." }
+
+[[function]]
+name = "state"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """Whether a part of the world's state is on now: every one of its flags at its value for on. Null when the game \
+has no save loaded (its flags not made yet)."""
+params = [{ name = "name", type = "string", doc = "The state's name, as `states()` gives it: `openDoorOfTime`." }]
+returns = { type = "bool?", doc = "On or off; null with no save loaded." }
+throws = ["UnknownNameError"]
+unknown_name = { list = "states", param = "name" }
+
+[[function]]
+name = "setState"
+since = "0.1"
+permission = "state.write"
+contexts = ["mod"]
+doc = """Turns a part of the world's state on or off: its flags written through the game's own setter (the save's copy \
+follows), at the call, in play only (elsewhere nothing is written and it answers false). The game's own logic may \
+write a flag back later (a level's graph reaching its own step): a mod sets the state at a new playthrough's start, \
+and again after a load if it must."""
+params = [
+  { name = "name", type = "string", doc = "The state's name, as `states()` gives it." },
+  { name = "value", type = "bool", doc = "On, true (the randomizer's open) or off (the game's own start)." },
+]
+returns = { type = "bool", doc = "True when written; false when the game is not in play now." }
+throws = ["UnknownNameError"]
+unknown_name = { list = "states", param = "name" }

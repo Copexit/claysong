@@ -1,0 +1,19 @@
+[package]
+name = "cfg"
+description = "Discovery: the game's functions, their control flow, jump tables, PLT stubs and setjmp owners"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+a64.workspace = true
+image.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# (a dependency reaches the host's functions, which a test has not: the stand-in, as the game's own crates' tests take)
+host-sys = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

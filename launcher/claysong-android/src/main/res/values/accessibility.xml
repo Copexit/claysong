@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Accessibility dimensions and focus metrics. TalkBack labels live in strings.xml so they are translated. -->
+    <dimen name="a11y_min_touch_target">48dp</dimen>
+    <dimen name="a11y_focus_ring_width">3dp</dimen>
+    <dimen name="a11y_flute_note_target">56dp</dimen>
+</resources>

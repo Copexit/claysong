@@ -1,0 +1,51 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/crt"
+name = "CRT filter"
+version = "1.1.0"
+description = "A CRT look over the finished picture: one of four filters and a virtual raster's lines."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+requires = ["gfx.outputEffect"]
+permissions = ["gfx.shader"]
+system = { enabled = "always" }
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "crt_filter"
+type = "choice"
+label = "CRT filter"
+help = "Filters the finished picture, including the game's HUD, after window effects. Claysong's menu and overlays stay clean. Changes at once; quality presets leave it alone."
+options = ["Off", "Lottes aperture grille", "Lottes consumer TV", "Hyllian Fast", "zfast CRT"]
+default = 0
+place = { tab = "graphics", section = "screen", after = "fullscreen_monitor", order = 30 }
+store = "options"
+presetExempt = true
+hints = [
+  "Off: no extra CRT passes or image allocations.",
+  "Timothy Lottes' crt-lottes: flat aperture grille, a PVM-style look, not a calibrated Sony model.",
+  "Timothy Lottes' crt-lottes: curved consumer TV with a shadow mask and beam bloom.",
+  "Hyllian's crt-hyllian-fast: cubic reconstruction, scanlines and a magenta/green mask.",
+  "Greg Hogan's zfast CRT: softer scanlines and a monochrome aperture mask.",
+]
+
+[[settings]]
+id = "crt_lines"
+type = "choice"
+label = "CRT lines"
+help = "Virtual CRT raster, not Render resolution. Capped at half the destination height (at least one line); width follows its aspect. Non-integer scaling can cause moire."
+options = ["240", "480", "720"]
+default = 0
+place = { tab = "graphics", section = "screen", after = "fullscreen_monitor", order = 40 }
+store = "options"
+presetExempt = true
+shownIf = "crt_filter"
+hints = [
+  "240 virtual lines: a coarser raster and wider scanline spacing.",
+  "480 virtual lines: a finer raster, reduced when the destination is too small.",
+  "720 virtual lines: the finest raster, reduced when the destination is too small.",
+]

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="logs_title">ログ</string>
+    <string name="logs_row_detail">ゲームセッションごとのログ（共有・削除）</string>
+    <string name="logs_note">ゲームセッションごとのログがここに保存されます（最新の40件と現在のもの）。問題の報告にログを共有できます。ログはそのままの内容で共有されます。</string>
+    <string name="logs_export_all">すべてのログをエクスポート</string>
+    <string name="logs_export_progress">%2$d件中%1$d件を圧縮中</string>
+    <string name="logs_empty">まだゲームセッションがありません。</string>
+    <string name="logs_latest">最新</string>
+    <string name="logs_end_crash">予期せず終了</string>
+    <string name="logs_end_device_lost">GPUデバイスロスト</string>
+    <string name="logs_end_low_memory">メモリ不足で終了</string>
+    <string name="logs_share">共有</string>
+    <string name="logs_delete">削除</string>
+    <string name="logs_delete_confirm">%1$sのログを削除しますか？</string>
+    <string name="logs_failed">ログを共有できませんでした: %1$s</string>
+</resources>

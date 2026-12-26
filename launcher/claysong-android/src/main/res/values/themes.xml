@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Claysong Terracotta (Signature Dark-Glass Theme) -->
+    <style name="Theme.Claysong.Terracotta" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#D96B43</item>
+        <item name="colorOnPrimary">#1E120B</item>
+        <item name="colorSecondary">#E9B546</item>
+        <item name="colorOnSecondary">#241804</item>
+        <item name="colorTertiary">#9DB358</item>
+        <item name="colorOnTertiary">@color/claysong_terracotta_dark_on_accent</item>
+        <item name="colorError">#FF858B</item>
+        <item name="colorOnError">@color/claysong_terracotta_dark_on_error</item>
+        <item name="android:windowBackground">#120B08</item>
+        <item name="android:colorBackground">#120B08</item>
+        <item name="colorSurface">#2A1A12</item>
+        <item name="colorOnSurface">#FAF5F0</item>
+        <item name="colorSurfaceVariant">#2A140D</item>
+        <item name="colorOnSurfaceVariant">#C7F2E8DF</item>
+        <item name="colorOutline">#26FFFFFF</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="colorSurfaceContainerHigh">#2A1A12</item>
+        <item name="colorSurfaceContainerHighest">#2A1A12</item>
+    </style>
+
+    <!-- Sunrise (Golden Hour Dark-Glass Theme) -->
+    <style name="Theme.Claysong.Sunrise" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#FFB83D</item>
+        <item name="colorOnPrimary">#261404</item>
+        <item name="colorSecondary">#FFD87A</item>
+        <item name="colorOnSecondary">#261404</item>
+        <item name="colorTertiary">#9DB358</item>
+        <item name="colorOnTertiary">#2A1700</item>
+        <item name="colorError">#FF7A6B</item>
+        <item name="colorOnError">@color/claysong_sunrise_dark_on_error</item>
+        <item name="android:windowBackground">#1C1006</item>
+        <item name="android:colorBackground">#1C1006</item>
+        <item name="colorSurface">#2E1A0C</item>
+        <item name="colorOnSurface">#FFF9F0</item>
+        <item name="colorSurfaceVariant">#361908</item>
+        <item name="colorOnSurfaceVariant">#CCFFEEDB</item>
+        <item name="colorOutline">#28FFFFFF</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="colorSurfaceContainerHigh">#2E1A0C</item>
+        <item name="colorSurfaceContainerHighest">#2E1A0C</item>
+    </style>
+
+    <!-- Meadow (Emerald Twilight Dark-Glass Theme) -->
+    <style name="Theme.Claysong.Meadow" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#7AC9A4</item>
+        <item name="colorOnPrimary">#071F17</item>
+        <item name="colorSecondary">#C8D978</item>
+        <item name="colorOnSecondary">#1A2207</item>
+        <item name="colorTertiary">#E9B546</item>
+        <item name="colorOnTertiary">#261404</item>
+        <item name="colorError">#FF9095</item>
+        <item name="colorOnError">@color/claysong_meadow_dark_on_error</item>
+        <item name="android:windowBackground">#08201F</item>
+        <item name="android:colorBackground">#08201F</item>
+        <item name="colorSurface">#12302A</item>
+        <item name="colorOnSurface">#F4FCFA</item>
+        <item name="colorSurfaceVariant">#0F322E</item>
+        <item name="colorOnSurfaceVariant">#C7E5F7F2</item>
+        <item name="colorOutline">#24FFFFFF</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="colorSurfaceContainerHigh">#12302A</item>
+        <item name="colorSurfaceContainerHighest">#12302A</item>
+    </style>
+
+    <!-- Dusk (Starlight Indigo Dark-Glass Theme) -->
+    <style name="Theme.Claysong.Dusk" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#8AA8F2</item>
+        <item name="colorOnPrimary">#0C1229</item>
+        <item name="colorSecondary">#E9B546</item>
+        <item name="colorOnSecondary">#241804</item>
+        <item name="colorTertiary">#9CC0F5</item>
+        <item name="colorOnTertiary">#291405</item>
+        <item name="colorError">#FF9095</item>
+        <item name="colorOnError">@color/claysong_dusk_dark_on_error</item>
+        <item name="android:windowBackground">#0B0F22</item>
+        <item name="android:colorBackground">#0B0F22</item>
+        <item name="colorSurface">#1A1F3E</item>
+        <item name="colorOnSurface">#F6F7FC</item>
+        <item name="colorSurfaceVariant">#161B3B</item>
+        <item name="colorOnSurfaceVariant">#C4EEF0FB</item>
+        <item name="colorOutline">#24FFFFFF</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="colorSurfaceContainerHigh">#1A1F3E</item>
+        <item name="colorSurfaceContainerHighest">#1A1F3E</item>
+    </style>
+
+    <!-- Fullscreen immersive theme for native game session and touch layout editor -->
+    <style name="Theme.Claysong.GameFullscreen" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/claysong_terracotta_dark_primary</item>
+        <item name="colorOnPrimary">@color/claysong_terracotta_dark_on_primary</item>
+        <item name="colorSurface">@color/claysong_terracotta_dark_surface</item>
+        <item name="colorOnSurface">@color/claysong_terracotta_dark_on_surface</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

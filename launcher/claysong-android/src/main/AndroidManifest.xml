@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Network & in-app update permissions -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- Optional broad storage access when user prefers direct folder access over SAF -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <uses-feature
+        android:name="android.hardware.vulkan.version"
+        android:version="0x00403000"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.gamepad"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.sensor.gyroscope"
+        android:required="false" />
+
+    <!-- Package visibility for optional Recompia companion cross-install detection -->
+    <queries>
+        <package android:name="org.recompia.pkp" />
+        <intent>
+            <action android:name="android.intent.action.OPEN_DOCUMENT_TREE" />
+        </intent>
+    </queries>
+
+    <application
+        android:name="io.github.claysong.android.ClaysongApplication"
+        android:allowBackup="false"
+        android:appCategory="game"
+        android:dataExtractionRules="@null"
+        android:enableOnBackInvokedCallback="true"
+        android:hardwareAccelerated="true"
+        android:icon="@mipmap/ic_launcher"
+        android:isGame="true"
+        android:label="@string/app_name"
+        android:largeHeap="true"
+        android:resizeableActivity="true"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Claysong.Terracotta">
+
+        <meta-data
+            android:name="android.max_aspect"
+            android:value="2.8" />
+
+        <activity
+            android:name="io.github.claysong.android.ui.MainLauncherActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation|density|uiMode|fontScale|layoutDirection"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:windowLayoutInDisplayCutoutMode="shortEdges">
+
+            <!-- Standard Android launcher entry -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <!-- Direct launch intent for frontends (ES-DE, Daijisho, Pegasus, iiSU, LaunchBox) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="claysong" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="io.github.claysong.android.ACTION_LAUNCH_GAME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
+            <!-- File / SAF URI launch for external frontends passing pack or dump paths -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+        </activity>
+
+        <!-- Dedicated native game session activity (NativeActivity / Vulkan surface). Its own task (taskAffinity,
+             started with NEW_TASK): the launcher is singleTask, so a launcher icon tap on a shared task cleared
+             everything above it and closed a running game -->
+        <activity
+            android:name="io.github.claysong.android.game.ClaysongGameActivity"
+            android:process=":game"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation|density|uiMode|fontScale|layoutDirection"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:taskAffinity=":game"
+            android:autoRemoveFromRecents="true"
+            android:resizeableActivity="true"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.Claysong.GameFullscreen"
+            android:windowLayoutInDisplayCutoutMode="shortEdges">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="claysong_game_shim" />
+        </activity>
+
+        <!-- Foreground service in the :game process so lmkd does not reclaim a running game the moment it
+             leaves the screen (a call, a message); started and stopped by ClaysongGameActivity -->
+        <service
+            android:name="io.github.claysong.android.game.GameSessionService"
+            android:exported="false"
+            android:process=":game"
+            android:stopWithTask="true"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps a running game session alive while the player is in another app" />
+        </service>
+
+        <!-- Interactive full-screen touch gamepad layout editor -->
+        <activity
+            android:name="io.github.claysong.android.ui.TouchLayoutEditorActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation|density|uiMode|fontScale|layoutDirection"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.Claysong.GameFullscreen"
+            android:windowLayoutInDisplayCutoutMode="shortEdges" />
+
+        <activity android:name="io.github.claysong.android.ui.PreparedSetupsActivity" android:exported="false" />
+        <activity android:name="io.github.claysong.android.ui.LogsActivity" android:exported="false" />
+
+        <!-- Foreground service in isolated :prepare process for on-device Prepare and headless shader pre-compilation -->
+        <service
+            android:name="io.github.claysong.android.prepare.PrepareJobService"
+            android:exported="false"
+            android:process=":prepare"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shader and pipeline cache preparation" />
+        </service>
+
+        <!-- Explicit receiver for PackageInstaller session status callbacks -->
+        <receiver
+            android:name="io.github.claysong.android.ui.InstallStatusReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="io.github.claysong.updater.INSTALL_STATUS" />
+                <action android:name="io.github.claysong.family.CROSS_INSTALL_STATUS" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Scoped file provider for sharing scrubbed diagnostics bundles -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>

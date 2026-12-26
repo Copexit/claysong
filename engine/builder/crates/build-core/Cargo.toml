@@ -1,0 +1,40 @@
+[package]
+name = "build-core"
+description = "What every stage of the builder shares: the progress protocol, errors a player reads, jobs and memory, files, keys, the work folder's lock"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# (the one rule for a name an archive or a list gives: fsx)
+build-tools.workspace = true
+# (the game's start slot from profile.json: game_env)
+launcher-profile.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1_smol.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+# (prctl: a child killed with the builder, child.rs; the game's channel, a SOCK_SEQPACKET pair, channel.rs)
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Security", "Win32_Security_Authorization", "Win32_Security_Isolation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Threading", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_Memory", "Win32_System_Diagnostics_ToolHelp", "Win32_System_ProcessStatus", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_Devices_Usb", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Properties", "Win32_Devices_HumanInterfaceDevice", "Win32_System_Registry"] }
+
+[lints]
+workspace = true
+
+# (tests/test_builder_files_wine.py: the game's file client, game/crates/longshot-game/src/builder_connection's slots.rs and
+# files.rs built alone, linked into the C file layer's test program)
+[[example]]
+name = "files_client_wine"
+crate-type = ["staticlib"]
+
+# (tests/test_builder_files_linux.py: the same client for Linux, linked into host/hos_file_linux.c's test program)
+[[example]]
+name = "files_client_linux"
+crate-type = ["staticlib"]

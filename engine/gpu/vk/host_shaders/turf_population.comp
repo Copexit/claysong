@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#version 450
+
+// Populate an ordered blade list from the resident atlas and Hero's position. Storage bounds
+// limit the list, and the mesh pass enforces the device's workgroup limits after routing.
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) readonly buffer Terrain { uint terrain[]; };
+const uint ring_capacity = 8192;
+const uint dither_bins = 8;
+const uint footprint_bins = 16;
+layout(std430, binding = 1) buffer Rings {
+    uint counts[ring_capacity];
+    uint offsets[ring_capacity];
+    uint end_ring;
+    uint demand;
+};
+layout(std430, binding = 2) buffer Blades { uint blades[]; };
+layout(std430, binding = 3) buffer Dispatch { uint dispatch_words[]; };
+layout(push_constant) uniform Controls {
+    vec2 actor;
+    float pitch;
+    float reach;
+    float fade_start_fraction;
+    float patch_radius_min;
+    float patch_radius_step;
+    float inverse_reference_radius;
+    uint tile_count;
+    uint terrain_base;
+    uint quota;
+    uint budget;
+    uint list_base;
+    uint dispatch_base;
+    uint mode;
+    float fade_power;
+} pc;
+
+float density_at(float distance_fraction) {
+    if (distance_fraction >= 1.0) return 0.0;
+    if (distance_fraction <= pc.fade_start_fraction) return float(pc.quota);
+    float coverage = (1.0 - distance_fraction) / (1.0 - pc.fade_start_fraction);
+    if (pc.fade_power > 1.0) coverage = pow(coverage, pc.fade_power);
+    return float(pc.quota) * coverage;
+}
+
+uint blade_count(float density, uint dither) {
+    // Stable fractional rounding keeps isolated blades at low densities.
+    return uint(density + (float(dither) + 0.5) / float(dither_bins));
+}
+
+uint footprint_bin(uint encoded_radius) {
+    float radius = pc.patch_radius_min + float(encoded_radius) * pc.patch_radius_step;
+    float relative = clamp(radius * pc.inverse_reference_radius, 0.0, 1.0);
+    return uint(clamp(floor(relative * float(footprint_bins) + 0.5), 1.0, float(footprint_bins))) - 1;
+}
+
+float footprint_density(float density, uint footprint) {
+    if (pc.quota == 0) return 0.0;
+    // Keep the smallest footprints visible at full density. The distance fade
+    // also scales this minimum, so narrow strips thin toward the reach limit.
+    float radius = float(footprint + 1) / float(footprint_bins);
+    float minimum_fraction = clamp(5.0 / float(pc.quota), 0.125, 1.0);
+    return density * max(minimum_fraction, radius * radius);
+}
+
+void assign_ring_offsets(uint ring_limit) {
+    uint accepted = 0;
+    demand = 0;
+    end_ring = ring_limit;
+    for (uint ring = 0; ring < ring_limit; ++ring) {
+        demand += counts[ring];
+        if (ring >= end_ring) continue;
+        // Once a ring would be partial, stop the blade list at its inner edge.
+        if (counts[ring] > pc.budget - accepted) { end_ring = ring; continue; }
+        offsets[ring] = accepted;
+        accepted += counts[ring];
+    }
+    dispatch_words[pc.dispatch_base] = (accepted + 63) / 64;
+    dispatch_words[pc.dispatch_base + 1] = 1;
+    dispatch_words[pc.dispatch_base + 2] = 1;
+    dispatch_words[pc.dispatch_base + 3] = accepted;
+}
+
+void populate_patch(vec2 pos, uint tile, uint patch_index, uint footprint, uint ring_limit) {
+    vec2 delta = abs(floor(pos / pc.pitch) - floor(pc.actor / pc.pitch));
+    float ring_distance = max(delta.x, delta.y);
+    if (!(ring_distance < float(ring_limit))) return;
+    uint ring = uint(ring_distance);
+    float d = distance(pos, pc.actor);
+    if (!(d < pc.reach)) return;
+    float distance_fraction = d / pc.reach;
+    uint patch_key = tile * 256u + patch_index;
+    // Mix both parts of the stable atlas key before taking the rounding bin.
+    patch_key = ((patch_key >> 16) ^ patch_key) * 0x45d9f3bu;
+    patch_key = ((patch_key >> 16) ^ patch_key) * 0x45d9f3bu;
+    uint dither = ((patch_key >> 16) ^ patch_key) % dither_bins;
+    float density = density_at(distance_fraction);
+    uint count = blade_count(footprint_density(density, footprint), dither);
+    if (count == 0) return;
+    if (pc.mode == 0) {
+        atomicAdd(counts[ring], count);
+        return;
+    }
+
+    if (ring >= end_ring) return;
+    uint first = atomicAdd(offsets[ring], count);
+    for (uint blade = 0; blade < count; ++blade) {
+        uint at = pc.list_base + 2 * (first + blade);
+        blades[at] = tile;
+        // Fill the phase-1 placement sequence in progressively finer steps. A small
+        // quota samples the whole patch, and thinning keeps the earlier samples.
+        uint placement = (blade & ~31u) | (bitfieldReverse(blade & 31u) >> 27);
+        blades[at + 1] = (patch_index << 16) | placement;
+    }
+}
+
+vec2 horizontal_bytes(uint word) {
+    return vec2(word & 255u, (word >> 16) & 255u);
+}
+
+void main() {
+    if (pc.mode == 3) {
+        if (gl_LocalInvocationIndex == 0)
+            dispatch_words[pc.dispatch_base] = min(dispatch_words[pc.dispatch_base], pc.budget);
+        return;
+    }
+    uint ring_limit = min(ring_capacity, uint(ceil(pc.reach / pc.pitch)) + 1);
+    if (pc.mode == 1) {
+        if (gl_LocalInvocationIndex == 0) assign_ring_offsets(ring_limit);
+        return;
+    }
+
+    uint tile = gl_WorkGroupID.x;
+    uint tile_table = pc.terrain_base + 8;
+    uint offsets_table = tile_table + pc.tile_count;
+    uint records = offsets_table + pc.tile_count + 1;
+    float tile_size = 32.0 * pc.pitch;
+    vec2 origin = (horizontal_bytes(terrain[tile_table + tile]) - 127.0) * tile_size;
+    vec2 outside = pc.actor - clamp(pc.actor, origin, origin + tile_size);
+    if (dot(outside, outside) >= pc.reach * pc.reach) return;
+
+    uint start = terrain[offsets_table + tile];
+    uint end = terrain[offsets_table + tile + 1];
+    uint record_count = (uint(terrain.length()) - records) / 3;
+    if (start >= end || end > record_count) return;
+    // Each tile has up to 256 authored records. Later batches still have distinct
+    // native patch indices even when the same invocation handles several records.
+    uint count = min(end - start, 256u);
+    for (uint index = gl_LocalInvocationIndex; index < count; index += gl_WorkGroupSize.x) {
+        uint patch_record = records + 3 * (start + index);
+        uint position = terrain[patch_record];
+        uint footprint = footprint_bin((terrain[patch_record + 1] >> 16) & 255u);
+        vec2 pos = fma(horizontal_bytes(position), vec2(tile_size / 256.0), origin);
+        populate_patch(pos, tile, index, footprint, ring_limit);
+    }
+}

@@ -1,0 +1,25 @@
+[package]
+name = "sysmod-camera-centering"
+description = "Camera centering, a system mod: the Controls row Disable camera centering, the follow camera's movement yaw skipped"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "sysmod_camera_centering"
+
+[dependencies]
+api.workspace = true
+game-sites.workspace = true
+guest.workspace = true
+
+[dev-dependencies]
+game-core = { workspace = true, features = ["fake"] }
+game-sites = { workspace = true, features = ["fake"] }
+host-sys = { workspace = true, features = ["fake"] }
+guest = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

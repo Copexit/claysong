@@ -1,0 +1,22 @@
+{
+ "Game": "Spel",
+ "Renderer": "Renderer",
+ "GPU present": "GPU-presentatie",
+ "Pacing": "Tempo",
+ "Render thread": "Renderthread",
+ "GPU fence": "GPU-fence",
+ "Game's main thread": "Hoofdthread van het spel",
+ "Recording": "Opname",
+ "GPU slot": "GPU-slot",
+ "Idle": "Inactief",
+ "Waiting on": "Wacht op",
+ "in parallel": "parallel",
+ "GPU": "GPU",
+ "GPU time": "GPU-tijd",
+ "Shaders built": "Gebouwde shaders",
+ "Draws left out": "Overgeslagen draws",
+ "Base %.0f": "Basis %.0f",
+ "Base %.0f, %s": "Basis %.0f, %s",
+ "NR time": "NR-tijd",
+ "NR VRAM": "NR VRAM"
+}

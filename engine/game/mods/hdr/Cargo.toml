@@ -1,0 +1,23 @@
+[package]
+name = "sysmod-hdr"
+description = "HDR, a system mod: the HDR settings, and the PsychoV35 tone map in the game's scene mapping programs with Native HDR"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "sysmod_hdr"
+
+[dependencies]
+api.workspace = true
+game-core.workspace = true
+
+# (the tests read the host's word the mod sets through the fake host, as the other system mods' do)
+[dev-dependencies]
+game-core = { workspace = true, features = ["fake"] }
+host-sys = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

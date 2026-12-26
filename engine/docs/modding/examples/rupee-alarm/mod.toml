@@ -1,0 +1,66 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/rupee-alarm"
+name = "Rupee Alarm"
+version = "0.1.0"
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["state.read"]
+optionalPermissions = ["ui.hud"]
+requires = ["player.state.rupees", "time.every", "game.after"]
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "enabled"
+type = "toggle"
+label = "Alarm"
+default = true
+help = "Writes to the log when Hero's wallet passes the amount below."
+
+[[settings]]
+id = "threshold"
+type = "slider"
+label = "Amount"
+min = 0
+max = 500
+step = 10
+default = 200
+unit = "rupees"
+
+[[settings]]
+id = "style"
+type = "choice"
+label = "Tell me"
+options = ["Once", "Every 30 seconds"]
+default = 0
+
+[[settings]]
+id = "badge"
+type = "toggle"
+label = "Show a badge"
+default = false
+help = "Draws a badge over the game while the wallet is past the amount. Asks for the ui.hud permission."
+
+[[settings]]
+id = "color"
+type = "color"
+label = "Badge color"
+default = "#e0b040"
+
+[[settings]]
+id = "note"
+type = "text"
+label = "Message"
+default = "Spend some rupees!"
+maxLength = 60
+
+[[settings]]
+id = "mute"
+type = "keybind"
+label = "Mute key"
+default = { key = "F7" }
+scope = "global"

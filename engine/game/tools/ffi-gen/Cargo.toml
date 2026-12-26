@@ -1,0 +1,18 @@
+[package]
+name = "ffi-gen"
+description = "Writes the C–Rust declarations into the repository (game/game.h from longshot-game's exports, host-sys's ffi.rs from host/game_host.h); --check compares"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "ffi-gen"
+path = "src/main.rs"
+
+[dependencies]
+cbindgen.workspace = true
+
+[lints]
+workspace = true

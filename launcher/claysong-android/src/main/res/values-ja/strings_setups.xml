@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="setups_title">準備済みのセットアップ</string>
+    <string name="setups_row_detail">グラフィック設定ごとに準備したシェーダー</string>
+    <string name="setups_current">使用中</string>
+    <string name="setups_ready">準備完了</string>
+    <string name="setups_partial">未完了</string>
+    <string name="setups_stale">使用できません</string>
+    <string name="setups_other">その他の設定</string>
+    <string name="setups_used">%1$s 使用 · 空き %2$s</string>
+    <string name="setups_detail">%1$s · %2$s · 最終使用 %3$s</string>
+    <string name="setups_empty">準備済みのセットアップはまだありません。</string>
+    <string name="setups_cleanup">整理</string>
+    <string name="setups_cleanup_confirm">使用できないセットアップ %1$d 件を削除して %2$s を空けますか?</string>
+    <string name="setups_delete">削除</string>
+    <string name="setups_finish">仕上げる</string>
+    <string name="setups_delete_confirm">このセットアップを削除しますか? %1$s 空きます。</string>
+    <string name="setups_delete_current_confirm">プレイ中のセットアップを削除しますか? プレイする前にもう一度準備が必要になります (約 1〜1.5 時間)。</string>
+    <string name="setups_import">PC からインポート</string>
+    <string name="setups_imported">セットアップをインポートしました。</string>
+    <string name="setups_import_missing">このフォルダーに準備済みのセットアップが見つかりませんでした。</string>
+    <string name="setups_import_bad_key">このセットアップは別の設定か別のバージョンのアプリ用に作られています。</string>
+    <string name="setups_import_bad_driver">このセットアップは別のグラフィックドライバー用に作られています。</string>
+    <string name="setups_auto_cleaned">使用できなくなったセットアップを削除しました (%1$s)。</string>
+    <string name="setups_lru_removed">空き容量が少なくなったため、%1$s のセットアップを削除しました。</string>
+</resources>

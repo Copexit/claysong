@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// NOT a Console file, and nothing in it comes from the game. This is SPIR-V compiled from turf_population.comp, beside
+// this file: Claysong's own compute shader that fills the simulated turf's blade list around Hero (#2772,
+// gpu/vk/sim_turf_population.h, vk_draw.cpp).
+// Made by builder/crates/gen-shaders (glslang 16.6.0, --target-env vulkan1.1): edit the .comp and run it again; don't edit
+// this file.

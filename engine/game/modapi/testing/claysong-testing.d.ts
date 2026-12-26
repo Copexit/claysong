@@ -1,0 +1,1188 @@
+// The test API's types: `import type { Tests, FakeGame } from "claysong/testing"` in a mod's tests
+// (docs/modding/testing.md). Written by hand beside the runner they describe (runner.js, and the fake game of
+// `Longshot.exe mod test`: game/crates/modtool/src/testing_game/); `Longshot.exe mod types` writes this file into a
+// mod's types/ folder (types/claysong-testing.d.ts). Types only: a test imports them with `import type`.
+declare module "claysong/testing" {
+  import type { ActorInfo, ActorQuery, Age, ErrorName, Feature, GameState, GrantResult, ItemReason, LiftState,
+    PadButton, PadButtons, Permission, PlayerState, Rotation, Song, SongSource, Stick, Value, Vec3,
+    Version } from "claysong";
+
+  /** claysong/stats' StatsDetail. */
+  export type StatsDetail = "fps" | "frameTime" | "graph" | "breakdown" | "dev";
+  /** The frame statistics a test gives the fake renderer (FakeGame.frameStats): FrameStats' fields, the parts as lists. */
+  export interface FakeStats {
+    detail?: StatsDetail;
+    fps?: number;
+    gameFps?: number;
+    frameGeneration?: boolean;
+    frameGenerationBy?: string;
+    targetMs?: number;
+    frameMs?: number;
+    lowFps?: number;
+    /** FrameParts' seven, in its order: game, renderer, gpuPresent, pacing, renderThread, gpuFence, mainThread. */
+    parts?: readonly number[];
+    /** RenderThreadParts' three (recording, gpuSlot, idle); left out: no render thread. */
+    renderThread?: readonly number[];
+    gpuMs?: number;
+    shadersBuilt?: number;
+    drawsLeftOut?: number;
+    scroll?: number;
+    columns?: readonly { ms: number; id?: number; parts?: readonly number[]; renderThread?: readonly number[];
+      marked?: boolean }[];
+    /** DevStats' eleven texts in its order (vram, textures, draws, dispatches, passes, skipped, uploads, pipelines,
+     *  slotWaits, submits, writeBacks). */
+    dev?: readonly string[];
+    vramOver?: boolean;
+    /** DLSS 5's two Dev lines while it runs (nrTime, nrVram); left out: it does not run. */
+    nr?: readonly string[];
+    version?: string;
+    cpu?: string;
+    gpu?: string;
+    driver?: string;
+    render?: readonly string[];
+    /** The newest column's slot's start, ms on the present clock (claysong/time now()): stats.history's columns are
+     *  stamped back from it a slot (62.5 ms) each. Left out: now, less `scroll` of a slot. */
+    slotAt?: number;
+    /** The raw frames stats.history(since, true) gives, oldest first: `at` their present, ms on the present clock. */
+    samples?: readonly { at: number; ms: number; parts?: readonly number[]; renderThread?: readonly number[];
+      marked?: boolean }[];
+  }
+  export interface LogLine {
+    readonly level: "debug" | "info" | "warn" | "error";
+    readonly text: string;
+    readonly frame: number;
+    /** The number of the mod's worker that logged it (claysong/worker); absent for the mod's own lines. */
+    readonly worker?: number;
+  }
+
+  export interface Fault {
+    readonly frame: number;
+    readonly time: number;
+    readonly where: string;
+    readonly name: string;
+    readonly message: string;
+    readonly stack: string;
+  }
+
+  /** One write the mod tried (game.flags.set, player.set): the fake game's twin of the game's dev-mode trace. */
+  export interface WriteRecord {
+    readonly frame: number;
+    readonly call: "game.flags.set" | "player.set";
+    readonly flag: string;
+    /** The flag's value before, or null when the write was refused before it was read. */
+    readonly before: number | null;
+    readonly value: number;
+    /** "ok" (taken: made after that frame's update), "later" (not in play: the call returned false), or the name of the
+     *  error the mod got. */
+    readonly result: "ok" | "later" | ErrorName;
+  }
+
+  export type FlagKind = "bool" | "int" | "enum" | "uint" | "float" | "text";
+
+  /** mod.toml as the fake game read it (spec 5.2; docs/modding/manifest.md has every field). */
+  export interface Manifest {
+    readonly id: string;
+    readonly version?: string;
+    readonly api: string;
+    readonly runtime: "js";
+    readonly entry: string;
+    readonly permissions?: readonly string[];
+    readonly requires?: readonly string[];
+    readonly dependencies?: readonly string[];
+    /** The entry module's exports other mods may call (docs/modding/mods-together.md). */
+    readonly exports?: readonly string[];
+    /** The servers the mod talks to: "wss://host[:port]", "https://host[:port]" or "*" (docs/modding/net.md). */
+    readonly net?: readonly string[];
+    /** (Claysong's own system mods only) The local endpoints the mod may connect to (docs/modding/ipc.md). */
+    readonly ipc?: readonly string[];
+    readonly claims?: readonly string[];
+    readonly [field: string]: unknown;
+  }
+
+  // ---- mods together, the network ----
+
+  /** A mod stood in by plain functions (`game.fakeMod`), for a test without the other mod's folder. */
+  export interface FakeModStandIn {
+    readonly manifest: Manifest;
+    readonly running: boolean;
+    /** Every call another mod made to it. */
+    readonly calls: { readonly caller: string; readonly name: string; readonly args: Value[] }[];
+    /** Every event it heard (with `on`). */
+    readonly heard: { readonly name: string; readonly data: Value; readonly from: string }[];
+    /** Emits its event (heard as "<id>:<name>") at the next serial phase. */
+    emit(name: string, data: Value): this;
+    /** Hears a mod's event by its full name ("owner/name:event"). */
+    on(fullName: string, fn: (data: Value, from: string) => void): this;
+    /** Adds an entry to a registry; the function returned removes it. */
+    addEntry(registry: string, entry: Value): () => void;
+    /** Stops it: calls to it are refused (not-running), its entries go. */
+    stop(): this;
+  }
+
+  /** A mod `game.addMod` runs beside the tested one: its own part of the game. */
+  export interface AddedFakeMod extends Pick<FakeGame, "modDir" | "manifest" | "logs" | "faults" | "granted" | "started"
+    | "stopped" | "stop"> {
+    readonly id: string;
+    /** Why the game did not load it, as the resolver says ("dependency-disabled: <id>": a mod it needs is switched off,
+     *  game.switches); null when it loaded. */
+    readonly notLoaded: string | null;
+  }
+
+  export interface FakeModSpec {
+    /** Its manifest's name, what the player reads (inspect()'s name); none: its id. */
+    name?: string;
+    /** Its exports: each gets the arguments copied, `this.caller` the calling mod; what it returns is copied back. */
+    exports?: { [name: string]: (this: { caller: string }, ...args: any[]) => Value | void | Promise<Value | void> };
+    permissions?: string[];
+    claims?: string[];
+    version?: string;
+    net?: string[];
+  }
+
+  /** One message a mod sent to a fake server's socket. */
+  export interface NetMessage {
+    readonly text: string | null;
+    readonly bytes: Uint8Array | null;
+  }
+
+  /** The server's side of one WebSocket a mod opened. */
+  export interface FakeServerSocket {
+    readonly url: string;
+    /** The protocols the mod offered. */
+    readonly protocols: readonly string[];
+    /** The protocol chosen: set it in the connect handler. */
+    protocol: string;
+    readonly open: boolean;
+    /** Every message the mod sent on it. */
+    readonly messages: NetMessage[];
+    on(event: "message", fn: (message: NetMessage) => void): this;
+    /** The mod closed it, or stopped (1001). */
+    on(event: "close", fn: (code: number, reason: string) => void): this;
+    /** A message to the mod (text or binary), heard at the next serial phase. Over 1 MiB, the socket closes (1009). */
+    send(data: string | Uint8Array): this;
+    close(code?: number, reason?: string): this;
+  }
+
+  export interface FakeRequest {
+    readonly method: string;
+    readonly url: string;
+    /** The path, without the query. */
+    readonly path: string;
+    readonly query: string;
+    /** Names in lower case. */
+    readonly headers: { readonly [name: string]: string };
+    readonly body: Uint8Array | null;
+    readonly text: string | null;
+  }
+
+  export interface FakeResponse {
+    /** 200 when left out; 301, 302, 303, 307 or 308 with a `location` header redirects (checked against the grant). */
+    status?: number;
+    headers?: { [name: string]: string };
+    body?: string | Uint8Array | null;
+  }
+
+  /** A fake server at one origin. */
+  export interface FakeServer {
+    readonly origin: string;
+    /** On the player's own network: only a mod with net.lan reaches it. */
+    readonly local: boolean;
+    readonly sockets: FakeServerSocket[];
+    readonly requests: FakeRequest[];
+    /** Each WebSocket a mod opens; returning false refuses the handshake. */
+    on(event: "connect", fn: (socket: FakeServerSocket) => boolean | void): this;
+    /** An HTTPS route (no route: 404). */
+    route(method: string, path: string, handler: (request: FakeRequest) => FakeResponse | Promise<FakeResponse>): this;
+  }
+
+  /** The fake network: the servers a test scripts. Nothing reaches the real network. */
+  export interface FakeNet {
+    /** The server at an origin ("wss://echo.example.org"); { local: true } for one on the player's own network. */
+    server(origin: string, options?: { local?: boolean }): FakeServer;
+  }
+  export interface FakeGameOptions {
+    modDir?: string;
+    manifest?: Manifest;
+    /** The permissions granted (default: the manifest's, and "net:<origin>" for each origin of its "net"). */
+    grant?: (Permission | `net:${string}`)[];
+    strict?: boolean;
+    dt?: number;
+    echo?: boolean;
+    /** The mod's stored data as an earlier game left it (`storageSnapshot()`): a restart. */
+    storage?: StorageSnapshot;
+    /** The content stage's fake RomFS: its file names (FakeRomfs's mals, tables, flags, actors, maps). */
+    romfs?: Partial<Pick<FakeRomfs, "mals" | "tables" | "flags" | "actors" | "maps">>;
+    /** longshot_options.ini's lines (key -> text), there from the start: the settings kept there read them. */
+    optionsFile?: { [key: string]: string };
+    /** mods.json's switches (id -> on) the game's mods start by; a mod with none takes its default. */
+    switches?: { [id: string]: boolean };
+    /** (addMod) the player has switched it off: it is there, never started, and a mod that needs it does not load. */
+    off?: boolean;
+    /** What claysong/time gameStarted() gives, Unix seconds. */
+    gameStarted?: number;
+    /** Claims another mod holds, as `{ camera: "other/mod" }` (spec 9.8). */
+    claims?: { [claim: string]: string };
+    /** The game can be paused by a mod (game.pause): true, as the game build Claysong knows; false for one without it. */
+    pausable?: boolean;
+    /** The game's HUD can be hidden by a mod (claysong/ui hideGameHud): true, as that build; false for one without it. */
+    hudHidable?: boolean;
+    /** The game runs game.textShown's filters (showText); false, as in the game today. */
+    textShown?: boolean;
+    /** Dev mode (the game started by `claysong mod run`, or a test run): what `dev.enabled()` says. Default false. */
+    dev?: boolean;
+  }
+
+  /** What the game reads from the controller in a frame. */
+  export interface PadRead {
+    readonly connected: boolean;
+    readonly buttons: PadButtons;
+    readonly left: Stick;
+    readonly right: Stick;
+  }
+
+  /** The controller (claysong/input): what the player holds, and what the game reads after the mod. */
+  export interface FakeInput {
+    /** What the player holds from now on; a field left out is kept. */
+    setPad(pad: { buttons?: Partial<Record<PadButton, boolean>>; left?: Partial<Stick>; right?: Partial<Stick>;
+      connected?: boolean }): FakeGame;
+    /** A key down or up, by a Keybind's names ("F6", "A", "Num1", "Space"): only the mod's actions see keys, while the game
+     *  has the input; while a window of the mod's has it, a key the mod binds closes that window (and, held through the
+     *  close, presses no action until let go). */
+    holdKey(name: string): FakeGame;
+    releaseKey(name: string): FakeGame;
+    /** A key pressed and let go before the game's next frame reads it (the control bridge's presses, a quick tap): the
+     *  mod's action is pressed once all the same, and while a window of the mod's has the input it closes it. */
+    tapKey(name: string): FakeGame;
+    /** The mouse moves before the next frame (a pointer capture's `moved`). */
+    movePointer(dx: number, dy: number): FakeGame;
+    /** What the game reads this frame: after the filters, the consumed buttons and the presses. */
+    readonly gameReads: PadRead;
+    readonly presses: ReadonlyArray<{ readonly frame: number; readonly button: PadButton; readonly seconds: number }>;
+    readonly rumbles: ReadonlyArray<{ readonly frame: number; readonly strength: number; readonly seconds: number }>;
+  }
+
+  /** The camera (claysong/camera). */
+  export interface FakeCamera {
+    /** The game's camera from now on, or null: none (the title screen, a load). */
+    set(view: null | { position?: Vec3; target?: Vec3; fov?: number | null }): FakeGame;
+    /** The view the game would draw: the override's while one is on; null with no camera. near is the override's near
+     *  plane in metres (null: the game's, as with no override), drivesPlayerFacing whether the rig turns the game's camera
+     *  with it (drivePlayerFacing), roll the override's roll in degrees (0: level), lens its lens as CameraLens gives one
+     *  ({ zoom, x, y }, a tile's worked out; null: none). */
+    readonly view: null | { readonly position: Vec3; readonly target: Vec3; readonly fov: number | null;
+      readonly overridden: boolean; readonly near?: number | null; readonly drivesPlayerFacing?: boolean;
+      readonly roll: number; readonly lens: null | { readonly zoom: number; readonly x: number; readonly y: number } };
+  }
+
+  /** The game's memory (claysong/memory: the unsafe tier): parts a test maps, shared by the game's mods. */
+  export interface FakeMemory {
+    /** A part of the memory: zeroed (a size) or holding the bytes; kind "data" when left out ("system" is Claysong's own). */
+    map(address: number, sizeOrBytes: number | ArrayLike<number>,
+      options?: { kind?: "code" | "readOnly" | "data" | "heap" | "region" | "system" }): FakeMemory;
+    /** The part at address goes (the game unmapped it): a write queued into it is dropped. */
+    unmap(address: number): FakeMemory;
+    /** Bytes the game writes, and what is there now (after the frame's writes). */
+    poke(address: number, bytes: ArrayLike<number>): FakeMemory;
+    peek(address: number, length: number): Uint8Array;
+    /** Every write a mod made: after update, in the order of the calls. */
+    readonly writes: ReadonlyArray<{ readonly frame: number; readonly mod: string; readonly address: number;
+      readonly length: number }>;
+  }
+
+  /** The game's files as it is served them (claysong/romfs), and the names the content stage checks its declarations
+   *  against (FakeGameOptions.romfs sets them before the start). */
+  export interface FakeRomfs {
+    /** A file the game is served: text (as UTF-8) or bytes; a `.zs` file's are what it decodes to (`romfs.load` with
+     *  `zstd` gives them as they are). */
+    add(path: string, data: string | ArrayLike<number>): FakeRomfs;
+    remove(path: string): FakeRomfs;
+    /** The text archives a content mod's texts go into ("Mals/USen.Product.100.sarc.zs"). */
+    mals: string[];
+    /** The actor tables by name (ActorInfo, GameActorInfo, PouchActorInfo): their files. */
+    tables: { [table: string]: string };
+    /** The flag list's file; null: the game has none. */
+    flags: string | null;
+    /** The actors with a pack, which a new actor may copy; null: every one. */
+    actors: string[] | null;
+    /** The map files placements may go into ("Banc/<map>/<map>_Child_Dynamic.bcett.byml.zs"); null: every one. */
+    maps: string[] | null;
+  }
+
+  /** What the content stage made of the mod's content module (null before start(), and for a mod without one). */
+  export interface FakeContent {
+    /** Each new item's and actor's game name, by the mod's id for it. */
+    readonly names: { readonly [id: string]: string };
+    /** Every declaration, in order: its kind, the mod's id and its game name. */
+    readonly results: readonly { readonly kind: string; readonly id: string; readonly name: string }[];
+    readonly plan: unknown;
+    /** The files the game would make, by path: a pack's spec (text) or a patch (ContentPatch). */
+    readonly outputs: { readonly [path: string]: string | ContentPatch };
+    /** What would not apply against the fake RomFS (an actor copied with no pack, a map the game does not have). */
+    readonly problems: readonly string[];
+    /** Why the content module failed (nothing added), or null. */
+    readonly error: string | null;
+  }
+
+  /** A file the content stage makes: a pack's component (ops), a table's new rows, a text archive's texts, a map's
+   *  placements and rails, the new flags, or one of the mod's own files (from). Fields by the file's kind (its path
+   *  says it). */
+  export interface ContentPatch {
+    readonly description?: string;
+    readonly target?: string;
+    /** A component's changes; a patrolling actor's schedule (its new keys added, each with the game's type). */
+    readonly ops?: readonly { readonly op: "set" | "add"; readonly path: string; readonly value: Value;
+      readonly type?: string }[];
+    readonly rows?: readonly { readonly op: "add"; readonly key: string; readonly from: string;
+      readonly set?: { readonly [path: string]: Value } }[];
+    /** A text archive's message file ("ActorMsg/PouchContent.msbt") and its labels' texts (with control tags, as
+     *  content.text takes them); `create`: a message file of the mod's own (content.messages), made in the archive. */
+    readonly file?: string;
+    readonly create?: boolean;
+    readonly texts?: readonly { readonly op: "set" | "remove"; readonly label: string; readonly text?: string }[];
+    /** A new placement (content.place, or a place a schedule goes to: an add, with its value); a walker's
+     *  (content.patrol, content.schedule: a set with `rail`, the rail the placement follows, or `connection`, the place it
+     *  is linked to, and no value). */
+    readonly placements?: readonly { readonly op: "add" | "set"; readonly hash: string; readonly rail?: string;
+      readonly connection?: string; readonly value: {
+      readonly Gyaml: string; readonly SRTHash: number; readonly Translate: readonly number[]; readonly Rotate?: readonly number[];
+      readonly Scale?: readonly number[]; readonly Dynamic?: { readonly [key: string]: Value } } }[];
+    /** A map's new rails (content.path): each the game's Guide rail through the path's points, a point's handles
+     *  (Control0, Control1) left out at a corner and its lengths at an open path's ends. */
+    readonly rails?: readonly { readonly op: "add"; readonly hash: string; readonly value: {
+      readonly Gyaml: string; readonly Name: string; readonly IsClosed: boolean; readonly Points: readonly {
+        readonly Gyaml: string; readonly Hash: string; readonly Translate: readonly number[];
+        readonly Control0?: readonly number[]; readonly Control1?: readonly number[];
+        readonly PrevDistance?: number; readonly NextDistance?: number;
+        /** A stop: the way the walker stands (radians about x, y and z) and its wait in frames, with its animation. */
+        readonly Rotate?: readonly number[];
+        readonly Dynamic?: { readonly WaitFrame: number; readonly WaitASKeyName?: string;
+          readonly IsAdjustPosAndDirToPoint?: boolean } }[] } }[];
+    readonly flags?: readonly { readonly op: "add"; readonly name: string; readonly kind: string; readonly saved?: true }[];
+    readonly from?: string;
+  }
+
+  /** An actor as a test places it in the fake game (setActor): what the game's tree would hold. */
+  export interface FakeActorSpec {
+    /** Its life parameters' name ("Pot", "NpcCommon"); left empty, its file's, as the game's without a life component. */
+    type?: string;
+    /** Its actor file's name ("Obj_Pot_A_01"): what `ActorInfo.file` gives. */
+    file?: string;
+    life?: number | null;
+    maxLife?: number | null;
+    position?: Vec3 | null;
+    movable?: boolean;
+    /** It has a body the game moves (setVelocity takes). */
+    body?: boolean;
+    rotation?: Rotation | null;
+    scale?: Vec3 | null;
+    velocity?: Vec3 | null;
+    onGround?: boolean | null;
+    /** null: no model (setVisible answers false). */
+    visible?: boolean | null;
+    /** A LiftState, or null when it cannot be lifted; a change fires lifted, thrown or dropped at the next poll. */
+    lift?: LiftState | null;
+    /** What `thrown` carries. */
+    thrownVelocity?: Vec3 | null;
+    /** The key of the actor its liftable's connection names (who lifted it), as `lifted`, `thrown` and `dropped` carry it as `lifter`; null for none. */
+    lifter?: string | null;
+    /** The key of the actor it has in its sights (`info().target`); null for none. */
+    target?: string | null;
+    /** What its behaviour does now (`info().behaviour`): a test's own word (the game names its own); null for none. */
+    behaviour?: string | null;
+    /** It can be lit (actors.light), as a bomb. */
+    shootable?: boolean;
+  }
+
+  /** A write to an actor the game made (at the actor's next update): its key and the fields written. */
+  export interface ActorWriteRecord {
+    readonly key: string;
+    readonly life?: number;
+    readonly damage?: number;
+    readonly position?: Vec3;
+    readonly rotation?: Rotation;
+    readonly velocity?: Vec3;
+    readonly visible?: boolean;
+  }
+
+  /** A grant in the game's queue (items.grant): queued, given in play, or kept by a save. */
+  export interface GrantRecord {
+    readonly item: string;
+    readonly count: number;
+    readonly key: string | null;
+    readonly state: "queued" | "given" | "saved";
+    /** The save slot it belongs to (given only while that slot's playthrough is played); null for none yet. */
+    readonly slot: number | null;
+  }
+
+  /** A live screen effect as the renderer would draw it (claysong/gfx). */
+  export interface FakeEffect {
+    readonly id: number;
+    readonly shader: string;
+    readonly at: string;
+    /** Each param's numbers by name (a float as a list of one). */
+    readonly params: { readonly [name: string]: readonly number[] };
+    readonly enabled: boolean;
+    readonly state: "waiting" | "running" | "stopped" | "unsupported";
+    readonly reason: string | null;
+    readonly gpuMs: number | null;
+    /** An output effect's (`at: "output"`, gfx.outputEffect): its passes in order (`shader` and `params` above are
+     *  its first pass's), whether it takes nits in HDR, its order, and when it is drawn by the frame's world. */
+    readonly passes?: readonly FakeOutputPass[];
+    readonly hdr?: boolean;
+    readonly nitsFormat?: "rgba16f" | "rgba32f";
+    readonly order?: number;
+    readonly when?: "always" | "world" | "noWorld";
+    /** Its before/after line (Effect.setSplit), a share of the width; null: none. */
+    readonly split?: number | null;
+  }
+
+  /** One pass of an output effect as the renderer would draw it. */
+  export interface FakeOutputPass {
+    readonly shader: string;
+    /** Its image's size as the mod gave it (`{ scale }`, `{ lines, maxScale? }`), null for the output's. */
+    readonly size: { readonly scale: number } | { readonly lines: number; readonly maxScale?: number } | null;
+    readonly format: "rgba16f" | "rgba8" | "rgba32f";
+    /** What it samples at each binding. */
+    readonly inputs: readonly { readonly from: "previous" | "picture" | number; readonly filter: "linear" | "nearest"; readonly edge: "clamp" | "black" }[];
+    readonly params: { readonly [name: string]: readonly number[] };
+    /** The params of its shader the renderer fills itself (`OutputSize`, `hdr`...). */
+    readonly fills: readonly string[];
+  }
+
+  /** A world shape as the mod set it (gfx.world). */
+  export interface FakeWorldShape {
+    readonly id: number;
+    readonly kind: "line" | "box" | "circle" | "billboard";
+    readonly a: Vec3;
+    readonly b: Vec3 | null;
+    readonly radius: number | null;
+    /** RGBA packed in a number (0xff5040ff). */
+    readonly color: number;
+    readonly width: number;
+    readonly occlude: "hide" | "fade" | "none";
+    readonly maxDistance: number;
+    readonly fade: number | null;
+    readonly image: string | null;
+    readonly text: string | null;
+    readonly background: number | null;
+    readonly size: number;
+    readonly pixels: number | null;
+    readonly visible: boolean;
+    /** The actor it follows, or null. */
+    readonly follow: { readonly id: number; readonly generation: number } | null;
+  }
+
+  /** A primitive the host would hand the renderer this frame (a box is its 12 edges, a circle its 48). */
+  export interface FakeWorldItem {
+    readonly kind: "line" | "quad" | "text";
+    readonly a: Vec3;
+    readonly b?: Vec3;
+    readonly color: number;
+    readonly size: number;
+    readonly occlude: "hide" | "fade" | "none";
+    readonly maxDistance: number;
+    readonly fade: number;
+    readonly text?: string | null;
+    readonly image?: string | null;
+    readonly background?: number | null;
+    readonly pixels?: boolean;
+    /** The shape it came from. */
+    readonly shape: number;
+  }
+
+  /** The mod's screen effects and world shapes. */
+  export interface FakeGfx {
+    /** The live effects, in the order the renderer runs them. */
+    readonly effects: readonly FakeEffect[];
+    /** The renderer reports an effect's state (what effect.info() then says). */
+    report(effect: FakeEffect, report?: { state?: FakeEffect["state"]; reason?: string | null; gpuMs?: number | null }): this;
+    /** The renderer's state gfx.renderer() answers from now (each left out keeps its value; nativeHdr implies hdr). */
+    setRenderer(state: { tier?: number | null; hdr?: boolean; nativeHdr?: boolean; menuOpen?: boolean }): this;
+    /** The ReShade before/after line the renderer was last given by gfx.setReShadeSplit (null: none). */
+    readonly reshadeSplit: number | null;
+    /** The program hooks' scaled words (gfx.programs.scaleConstant) as the renderer was last given them, every mod's. */
+    readonly constants: { owner: string; program: string; buffer: number; word: number; factor: number; reciprocal: boolean }[];
+    /** What the effect's handle's info() answers now. */
+    info(id: number): { at: string; enabled: boolean; state: FakeEffect["state"]; reason: string | null; gpuMs: number | null };
+    readonly world: {
+      readonly shapes: readonly FakeWorldShape[];
+      items(): FakeWorldItem[];
+    };
+  }
+
+  /** The mod's own sites (claysong/hooks): its sites.toml, each site built unless notBuilt() says. */
+  export interface FakeSites {
+    /** The build did not take it (not found in this build): every site of the mod is then left out, as in the game. */
+    notBuilt(name: string, why?: string): FakeSites;
+    /** A row naming one of the game's sites (`site = "..."`) takes that site's definition from the Claysong checkout's
+     *  host/game/sites.toml; without a checkout, a test gives it here (before the first frame). */
+    define(engine: string, def: { thread: "serial" | "worker"; shape: "event" | "filter" | "data"; at?: string;
+      canReturn?: boolean; args?: string[] }): FakeSites;
+    /** The game reaches the site: a serial site's listeners run now, in the order they listened, each filter seeing the
+     *  arguments as the one before left them and the answer so far (`answer`: an earlier mod's, false when left out); the
+     *  changed arguments and the last answer given come back. A worker site's are told at the next frame. `off` when
+     *  nothing listens. */
+    reach(name: string, args?: { [arg: string]: number | bigint | boolean }, options?: { answer?: boolean }): {
+      answer: boolean; args: { [arg: string]: number | bigint | boolean } | null; off?: true };
+    /** What hooks.setValue set for a data rule site (0: off). */
+    value(name: string): number;
+    /** Worker visits past the 256 a frame told: dropped. */
+    readonly dropped: number;
+  }
+
+  /** A value between a script and native code: JSON's plain data without objects. */
+  export type NativeValue = null | boolean | number | string | ReadonlyArray<NativeValue>;
+
+  /** Native source mods (claysong/native): the functions of the mod's C (or a dependency's), stood in for by a test. */
+  export interface FakeNative {
+    /** The native function `name` (the mod's own, or "<owner>/<name>:<fn>" for a dependency's) is fn from now on. */
+    register(name: string, fn: (...args: NativeValue[]) => NativeValue | void): FakeNative;
+    /** The native mod (this one by default) turned off in the game: its functions are not called. */
+    off(mod?: string): FakeNative;
+    /** Every call made, in order (result undefined when it failed). */
+    readonly calls: ReadonlyArray<{ mod: string; name: string; args: NativeValue[]; result: NativeValue | undefined }>;
+  }
+
+  /** The mod's sounds (claysong/audio): nothing is heard, every play is recorded and a voice lasts its sound's length. */
+  /** A fake program's end of a claysong/ipc connection. */
+  export interface FakeIpcConnection {
+    readonly endpoint: string;
+    /** Every piece the mod sent, in order. */
+    readonly received: readonly Uint8Array[];
+    /** True once either side closed it. */
+    readonly closed: boolean;
+    /** The bytes the mod sent, joined. */
+    bytes(): Uint8Array;
+    /** fn(bytes) for each piece the mod sends; fn() when the mod closes it. */
+    on(event: "data", fn: (bytes: Uint8Array) => void): this;
+    on(event: "close", fn: () => void): this;
+    /** Bytes to the mod: its data event, at the next together step. false once closed. */
+    send(bytes: Uint8Array | ArrayLike<number>): boolean;
+    /** The program ends it: the mod's closed fires with error null. */
+    close(): void;
+  }
+
+  /** claysong/ipc's fake programs: nothing reaches a real socket or pipe. An endpoint is the text the mod connects to,
+   *  its variable left as it is ("unix:$XDG_RUNTIME_DIR/app-ipc-0"). */
+  export interface FakeIpc {
+    /** A program listening at the endpoint: onConnect for each connection. close() stops listening. */
+    listen(endpoint: string, onConnect?: (conn: FakeIpcConnection) => void): { close(): void };
+    /** A variable not set: its endpoints close "unavailable". */
+    unset(variable: "$XDG_RUNTIME_DIR" | "$TMPDIR" | "$HOME"): this;
+    /** The game's pid, what claysong/ipc's `pid` gives (4242 in the fake game): set before the mod starts. */
+    pid: number;
+    /** Which of unix: and pipe: the system has ("linux", the default, or "windows"); the other closes "unavailable". */
+    platform: "linux" | "windows";
+    /** Every endpoint a mod asked for, in order. */
+    readonly attempts: readonly { frame: number; mod: string; endpoint: string }[];
+    /** The connections open now at an endpoint. */
+    connections(endpoint: string): FakeIpcConnection[];
+  }
+
+  export interface FakeAudio {
+    /** Every voice the mod started, in order. `at` is a playAt's or moveTo's point, `actor` a playOn's actor (its setActor key). */
+    readonly plays: ReadonlyArray<{ readonly frame: number; readonly sound: string; readonly volume: number;
+      readonly pan: number; readonly pitch: number; readonly loop: boolean; readonly at: Vec3 | null;
+      readonly actor: string | null }>;
+    /** The voices playing now (or waiting for their sound to load). A placed voice's gain and side come from the camera. */
+    readonly voices: ReadonlyArray<{ readonly sound: string | null; readonly volume: number; readonly pan: number;
+      readonly pitch: number; readonly loop: boolean; readonly gain: number; readonly side: number; readonly waiting: boolean }>;
+    /** The mod's sounds that are not released. A file is decoded at the end of the frame it was loaded in. */
+    readonly sounds: ReadonlyArray<{ readonly path: string; readonly state: "loading" | "ready" | "failed";
+      readonly duration: number | null; readonly failure: string }>;
+    /** The mod's Sound volume, its row in the Mods tab: 0 to 100 in steps of 5 (100 until set). */
+    setSoundVolume(percent: number): FakeGame;
+    /** That volume as the gain its voices get (squared: 50% is 0.25). */
+    readonly soundGain: number;
+    /** The controller speaker's route (audio.routeToPad, every mod's) that has the game's sound `asset` of the archive
+     *  `archive`, as the host asks when it reads the player's sound archives; null for none. */
+    padRouteOf(archive: string, asset: string): { readonly mod: string; readonly mode: "tv" | "pad" | "both";
+      readonly rumble: number } | null;
+  }
+
+  /** What the disk holds for the mod: its global and profile data, and each slot's committed data. */
+  export interface StorageSnapshot {
+    readonly global: object;
+    readonly profile: object;
+    readonly slots: { readonly [slot: string]: object };
+    /** The declared settings' values, in a store of their own (its own global, profile and slots). */
+    readonly settings?: { readonly global: object; readonly profile: object; readonly slots: { readonly [slot: string]: object } };
+  }
+
+  /** A node of UI's trees as the fake game's UI thread holds it (game.ui.tree(), nodes(), find()). */
+  export interface UiTreeNode {
+    readonly id: number;
+    /** Its primitive: "Box", "Text", "Pressable", "Tabs", "Slot", ... */
+    readonly kind: string;
+    /** A Text's. */
+    readonly text?: string;
+    /** A TextInput's or a Keybind's text; a Slider's, a Choice's or a Compare's number. */
+    readonly value?: string | number;
+    /** What a test finds a control by, those given: focusKey, label, help, title, options (a Choice's, a Tabs' titles),
+     *  selected (a Tabs' or a List's index; a Pressable's true), disabled, name (a Slot's), of (a ModPage's). */
+    readonly props?: Readonly<Record<string, unknown>>;
+    readonly children?: readonly UiTreeNode[];
+    /** nodes() and find(): its mod's serial, its root's id, its root's surface and its parent's id (0 at the root). */
+    readonly mod?: number;
+    readonly root?: number;
+    readonly surface?: string;
+    readonly parent?: number;
+  }
+  /** A query: a Text's exact text, a RegExp of it, or a node's kind, its text (all of it under it) and props. */
+  export type UiQuery = string | RegExp | { kind?: string; text?: string | RegExp; focusKey?: string; label?: string;
+    title?: string; name?: string; of?: string; props?: Record<string, unknown> };
+  /** A target: a node, its id, or a text shown (the control it is in). */
+  export type UiTarget = UiTreeNode | number | string;
+  /** claysong/ui as the game runs it, headless: UI's own layout, text and drawing (docs/modding/ui.md, "Testing
+   *  it"). The UI shows from the end of the first frame; what the player does reaches the mod at its next frame. */
+  export interface UiWindow {
+    mod: number; root: number; title: string; open: boolean; focused: boolean;
+    x: number; y: number; width: number; height: number;
+  }
+  /** A Canvas's command (op, then its own fields: x y w h, x1 y1 x2 y2, r, points, text, src...). */
+  export type UiDraw = { op: "rect" | "line" | "circle" | "path" | "text" | "image" | "clip" | "unclip";
+    [field: string]: unknown };
+  export interface FakeUi {
+    /** Every mod's mounted roots: { mod (its serial), modId, root, surface, closed, node }. */
+    tree(): { mod: number; modId: string; root: number; surface: string; closed: boolean; node: UiTreeNode }[];
+    nodes(surface?: string): UiTreeNode[];
+    findAll(query: UiQuery, options?: { within?: UiTreeNode }): UiTreeNode[];
+    /** Exactly one node that matches, or it throws. */
+    find(query: UiQuery, options?: { within?: UiTreeNode }): UiTreeNode;
+    query(query: UiQuery, options?: { within?: UiTreeNode }): UiTreeNode | null;
+    /** The text under a node, or of every root shown, joined by spaces. */
+    text(of?: UiTreeNode): string;
+    /** Its box as laid out: virtual px of the 1920 x 1080 screen. */
+    layout(target: UiTarget): { x: number; y: number; width: number; height: number };
+    /** The pointer pressed and let go over it. */
+    press(target: UiTarget): void;
+    click(target: UiTarget): void;
+    /** A control given a value by the player at once: a Slider's or a Choice's number, a Tabs' tab, a List's row, a
+     *  TextInput's text, a Keybind's key. */
+    change(target: UiTarget, value: number | string): void;
+    /** The player confirms a control at once (a Pressable pressed, wherever it is scrolled to). */
+    activate(target: UiTarget): void;
+    /** A TextInput's text given and submitted (its Enter). */
+    submit(target: UiTarget, text: string): void;
+    /** Delete on a control: its default asked for. */
+    reset(target: UiTarget): void;
+    /** The page the Insert menu hosts (its body, the menu's input): a mod's settings or debug page; null: none. A
+     *  settings page is in the menu's card; window: the game's window it is in (1920 x 1080 when left out). */
+    host(mod: string | null, surface?: "settings" | "debug", window?: { width: number; height: number }): void;
+    /** The Insert menu round the hosted settings page: whether it is compact (nav("compact") toggles it), its density,
+     *  and where its parts are, the window's pixels: its card, its help card, its banner and the tabs' room in it, and
+     *  its controller bar. */
+    menu(): { compact: boolean; density: number }
+      & Record<"card" | "help" | "banner" | "tabs" | "hints", { x: number; y: number; width: number; height: number }>;
+    /** How a node is drawn now: its text's colour, its background, its text's size and weight, its opacity, its move
+     *  and scale, each as its animation has it at this frame (the fake game's UI clock is its frames' dt); leaving:
+     *  a root gone (or a node of it) that plays its exit. */
+    look(target: UiTarget): { color: number[]; background: number[]; fontSize: number; fontWeight: number;
+      opacity: number; translate: [number, number]; scale: number; rotate: number; leaving: boolean };
+    /** A colour ("#rrggbb", "#rrggbbaa", "$token") as the theme draws it (linear light, premultiplied): what look's are. */
+    color(text: string): number[];
+    nav(dir: "up" | "down" | "left" | "right" | "confirm" | "back" | "tabPrev" | "tabNext" | "reset" | "compact"): void;
+    type(text: string): void;
+    /** A key pressed: a Windows virtual-key code. */
+    key(vk: number): void;
+    /** The window (or hosted page) with the focus and its focused control, by their ids. */
+    focused(): { window: number | null; control: number | null; pointer: boolean };
+    /** The controls the focus reaches by Up, Down, Left and Right from where it is, as the player's keys and pad move it
+     *  (Left and Right are not tried on a Slider, a Choice, a Compare or a Tabs: they change it; nothing is pressed): every
+     *  enabled Pressable, Choice, Slider, Compare, TextInput, Keybind, List and Tabs of the roots shown (a surface's
+     *  alone, when given; focusKeyOnly: those with a focusKey), reached or missed. Synchronous: no frame passes. */
+    reachable(options?: { surface?: string; focusKeyOnly?: boolean; maxSteps?: number }):
+      { reached: UiTreeNode[]; missed: UiTreeNode[] };
+    /** The pointer moved onto a node's middle (null: off every window). */
+    hover(target: UiTarget | null): void;
+    /** The hints the page gives the host's controller bar now (its nodes' `hints`, the focused control's nearest). */
+    hints(): { action: string; label: string; keyName: string | null }[];
+    /** The row the focus lights now (the keys' and the pad's mode: the focused control's labelled row, label and
+     *  control together), by its id, or null (the pointer's mode, or a control in no row). */
+    litRow(): number | null;
+    /** The control under the pointer (its hover state), by its id, or null. */
+    hovered(): number | null;
+    /** What the help card beside the menu shows: the focused control's label and help, or, while the pointer is the last
+     *  input, those of the row under it. */
+    help(): { label: string | null; help: string | null };
+    /** The Choice open as a dropdown (a click, or Confirm on it): its id, its list's box and row height (target px)
+     *  and its cursor's row (Up and Down move it, the pointer over a row puts it there), or null. */
+    dropdown(): {
+      control: number; x: number; y: number; width: number; height: number; row: number; cursor: number;
+    } | null;
+    /** The player clicks the open dropdown's option by its index. */
+    pick(index: number): void;
+    /** A Scroll's or List's offset now and where it eases to, virtual px. */
+    scroll(target: UiTarget): { offset: number; target: number };
+    /** The picture as the reference renderer draws it: a PNG's bytes. */
+    snapshot(): Uint8Array;
+    /** The windows open, back to front (target px; title as the mod gave it). */
+    windows(): UiWindow[];
+    /** Each World root and where the game's host placed it this frame (x, y target px; point its world point). */
+    worlds(): { mod: number; root: UiTreeNode; visible: boolean; x: number; y: number; fx: number; fy: number;
+      depth: number; alpha: number; point: { x: number; y: number; z: number } | null }[];
+    /** A window by its title, open or closed by the player; null none. */
+    window(title: string): UiWindow | null;
+    /** The player presses its close box. */
+    close(window: UiWindow | string): void;
+    /** The player drags its title bar by dx, dy target px. */
+    move(window: UiWindow | string, dx: number, dy: number): void;
+    /** The player drags its resize grip by dx, dy target px. */
+    resize(window: UiWindow | string, dx: number, dy: number): void;
+    /** The player clicks where no window is: the input back to the game, the windows left open. */
+    clickOutside(): void;
+    /** A Canvas's draw list as the game draws it (the only Canvas shown when none is given), colours as color(). */
+    canvas(target?: UiTarget): UiDraw[];
+    /** An image as the game has it (the only Image shown when none is given, or a src). */
+    image(target?: UiTarget): { src: string; state: "ready" | "failed" | "loading"; width?: number; height?: number;
+      bytes?: number; why?: string };
+    /** The debug page mounted: its root, title, and whether it is open (hosted). */
+    debugPage(): { mod: number; root: UiTreeNode; title: string; open: boolean } | null;
+    /** The player opens a mod's debug page (this one's by default), as its key does. */
+    openDebug(mod?: string): void;
+    closeDebug(): void;
+    /** The batches the mod's UI committed so far, and the last one's changes ([op, id], ["text", id, text]). */
+    readonly commits: number;
+    /** Whether the mod's UI has components left to render (a flush renders a slice of them; under the fake game a fixed
+     *  count, the same on every PC): a page is drawn whole once this is false and a frame commits nothing. */
+    readonly pending: boolean;
+    readonly lastBatch: unknown[][] | null;
+  }
+
+  export type StorageScope = "global" | "profile" | "save";
+
+  export class FakeGame {
+    constructor(options?: FakeGameOptions);
+    /** The mod's folder, and the manifest the game was made with: what a second, lenient game for the same mod takes. */
+    readonly modDir: string;
+    readonly manifest: Manifest;
+    readonly frame: number;
+    /** The game's seconds since its start: each frame's dt added in the fake game (1/60 a frame unless frames() gives a
+     *  dt), the wall clock in the real game. */
+    readonly time: number;
+    readonly logs: LogLine[];
+    /** The game's own log, the host's: what Claysong says of the mods (a mod's dropped lines, say), as the player's log
+     *  file has it. */
+    readonly hostLogs: LogLine[];
+    readonly faults: Fault[];
+    readonly writes: WriteRecord[];
+    readonly started: boolean;
+    readonly stopped: boolean;
+    /** claysong/ui as the game runs it: UI's trees, layout and picture, and the player's side. */
+    readonly ui: FakeUi;
+    /** The controller and the camera. */
+    readonly input: FakeInput;
+    readonly camera: FakeCamera;
+    /** The unsafe tier: the game's memory and files, and the mod's own sites. */
+    readonly memory: FakeMemory;
+    readonly romfs: FakeRomfs;
+    /** The numbers the mods gave Claysong (`player.provideStat`), as it uses them: the last given; null while none. */
+    readonly stats: { readonly heartContainers: number | null };
+    readonly sites: FakeSites;
+    readonly native: FakeNative;
+    /** The mod's sounds (claysong/audio). */
+    readonly audio: FakeAudio;
+    /** What claysong/time gameStarted() gives: Unix seconds (options.gameStarted; 1700000000 by default). */
+    gameStarted: number;
+    /** Claims and their holders: another mod's (claimHeldBy, options.claims), and this mod's while it holds one. */
+    readonly claims: { readonly [claim: string]: string };
+    /** The mod holds the game still (game.pause), or hides its HUD (hideGameHud). */
+    readonly paused: boolean;
+    readonly hudHidden: boolean;
+    /** game.pause and hideGameHud there (the default) or not (false: a game build without them). */
+    allowPause(on?: boolean): this;
+    allowHideHud(on?: boolean): this;
+    /** The game's own pause (its pause menu, or the game over screen) held or let go: game.paused tells it at the next
+     *  frame. state().mode is the test's to set (setState). */
+    setGamePaused(on?: boolean): this;
+    /** The game shows or hides its own HUD (a cutscene's): HUD roots mounted with hideWithGame (the default) are hidden
+     *  while it is hidden (ui.hud() leaves them out). */
+    setGameHudShown(on?: boolean): this;
+    /** The content stage's result (the mod's content module), after start(); null without one. */
+    readonly content: FakeContent | null;
+    /** The mod's screen effects and world shapes. */
+    readonly gfx: FakeGfx;
+    /** The save slot the playthrough is in (what storage.save.slot() answers a script), or null on the title screen. */
+    readonly saveSlot: number | null;
+    /** What a shop's offer of `item` asks now (`price` the offer's own, 0 by default), by the prices of the last frame's
+     *  table: the best match (a shopkeeper's over an item's over a map's), else `price`. */
+    priceFor(item: string, where?: { map?: string | null; giver?: string | null }, price?: number): number;
+    /** The amount the scale rules make of `value` now: a pickup's heal ("heals"), a fall's damage ("falls") or a rupee
+     *  gain ("rupees", of `reason`). */
+    scaleFor(kind: "heals" | "falls" | "rupees", value: number, where?: { reason?: string | null }): number;
+    /** What an empty bottle the game would fill with `content` is filled with now (rules.bottles), else `content`. */
+    bottleFor(content: string): string;
+    /** How many an event's give of `item` gives now (`count` the event's own, 1 by default): the best gift's
+     *  `give.count` when it has one, else `count`. */
+    giftCountFor(item: string, where?: { map?: string | null; giver?: string | null }, count?: number): number;
+    /** The mod's grants (items.grant) as the game's queue keeps them. */
+    readonly grants: readonly GrantRecord[];
+    /** Confirm a Quick Select Items choice. Null selects native equipment. */
+    selectUsable(item: string | null, options?: { cancel?: boolean }): this;
+    /** Count and selection supplied by the item, or null if it is unregistered. */
+    usableDisplay(item: string): {count: number; selected: boolean} | null;
+    /** An actor in the game's tree (a key of the test's): spawned at the next frame's poll, changed fields after. */
+    setActor(key: string, actor?: FakeActorSpec): this;
+    /** The actor is gone from the game: the next frame's poll reports it removed. */
+    removeActor(key: string): this;
+    /** A hit, as the game deals it where it writes a life, with the rules it was last given: "Player" (Hero, the default)
+     *  or an actor's key; `source` the actor's key that hit and `owner` the one that threw it (the life's attacker, as
+     *  the game records it). The life written and the hit it was. */
+    damage(hit: { target?: string; hit: number; sourceKind?: "player" | "other" | null; source?: string | null;
+      owner?: string | null }): { life: number; hit: number };
+    /** The maximum life an actor of the type gets when the game sets it up, with the actor-life rules: in `map` (the
+     *  host's, as state().map names it) and of the placement whose id is `placement` (16 hex digits), each optional. */
+    spawnMaxLife(type: string, maxLife: number, where?: { map?: string | null; placement?: string | null }): number;
+    /** The writes to actors made so far. */
+    readonly actorWrites: ActorWriteRecord[];
+    /** The mod's spawns (actors.spawn) as the game has them: those asked for or in the map, and those that ended.
+     *  `testKey` is the actor's key for setActor and removeActor (the game killing it); `key` is the list's, what the
+     *  spawn's Promise settled with (null until it is listed). */
+    readonly spawned: {
+      live: { testKey: string; key: string | null; type: string; position: Vec3; rotation: Rotation;
+        state: "asked" | "made" | "removing" }[];
+      ended: { testKey: string; key: string | null; type: string; why: "removed" | "refused" | "gone" | "closed" | "stopped" }[];
+    };
+    /** The game makes no actor of this type (no such actor file): a spawn of it settles with null. */
+    refuseSpawn(type: string): this;
+    /** The mod's attachments (actors.attach) as the game has them, by the test's actor keys: those asked for or made
+     *  (made at the frame after the call), and those that ended, with why: `detached` (detach, or attached again),
+     *  `gone` (the child left the list), `died` (the child died), `parent` (the parent died or went), `busy` (the game
+     *  held the child when it came to make it: holdActor), `stopped` (the mod stopped). */
+    readonly attached: {
+      live: { child: string; parent: string; bone: string; mode: string; offset: Vec3; rotation: Rotation;
+        state: "asked" | "made" }[];
+      ended: { child: string; parent: string; bone: string; why: "detached" | "gone" | "died" | "parent" | "busy" | "stopped" }[];
+    };
+    /** An actor's bones as the game has them now, by name: every actor of the fake game has three, `Root`, `Spine_2` (its
+     *  child) and `Head` (the spine's), with no rotation or translation and a scale of 1 until a mod poses them
+     *  (actors.poseBone, from the frame after the call); and `held`, whether its last update was skipped
+     *  (actors.freeze). */
+    bones(key: string): {
+      bones: Record<string, { rotation: Rotation; translation: Vec3; scale: Vec3 }>;
+      held: boolean;
+    };
+    /** An actor's animation controller as the game has it now: nine slots (the face the fifth, index 4), each with the
+     *  state playing (null: none), its speed, its cross-fade in game frames (-1 none) and its time (the sum of its
+     *  speeds over the updates that played it), and the variables the game was asked to set, by name. */
+    animation(key: string): {
+      slots: { slot: number; name: string | null; rate: number; blend: number; time: number }[];
+      variables: Record<string, number | boolean>;
+    };
+    /** The actor's animation graph has these states too besides its own (`Idle`, `Walk`, `Roll`): the ones whose names
+     *  begin `Face` are its face animations. */
+    setFaces(key: string, names: readonly string[]): this;
+    /** The game asks the actor's controller to play a state in a slot, as its own animation nodes do: the mods' rules
+     *  and the `animated` event apply, then the slot has the state (a name the graph lacks empties it). Whether it
+     *  played. */
+    playAnimation(key: string, slot: number, name: string, options?: { blend?: number }): boolean;
+    /** The game holds this actor bound itself (carried, equipped): attach() and despawn() of it return false, an asked
+     *  attachment ends busy. */
+    holdActor(key: string): this;
+    /** What a behaviour query answers from the next frame for the actors a mod answered for (actors.answer), by the
+     *  test's actor keys; an actor left out keeps the game's own answer. */
+    answers(query: "isDead" | "isThrown" | "isPutAway"): Record<string, boolean>;
+    /** The lights taken (actors.light), in order. */
+    readonly lights: { key: string; frame: number }[];
+    /** The rules the game applies now (the last frame's table), in the order they apply. */
+    readonly rules: { side: string; rule: { [field: string]: unknown } }[];
+    /** How many times the game was given a table of rules. */
+    readonly rulesPublished: number;
+    /** What a placement drops when the game sets it up: the reward for its location (map/id, or the id), else `item`. */
+    dropFor(location: string, item: string): string;
+    /** The rewards the game applies now, by placement id. */
+    readonly rewards: { [id: string]: string };
+    /** world.ray as a later game would answer it (before the first frames): the first hit, null for none, undefined for
+     *  no world to ask. Cast at the next frame's start (a frame late, as the game's physics step casts it), where ray()'s
+     *  Promise settles. */
+    allowRay(cast: (from: Vec3, to: Vec3) => { position: Vec3; normal: Vec3; distance?: number } | null | undefined): this;
+    /** The game's data claysong/content's read answers from (content.read): tables by name, each its rows (with
+     *  `__RowId`); texts by an archive's code (`USen`), then message file, then label, each written as content.text takes
+     *  a text (its tags `{tag:<group>.<type>:<hex>}`, `{{` and `}}` braces: read.text gives it plain, or so with
+     *  `{ tags: true }`); the game's language (`en-US`). */
+    contentData(data: {
+      tables?: { readonly [table: string]: readonly { readonly __RowId: string; readonly [field: string]: unknown }[] };
+      texts?: { readonly [code: string]: { readonly [file: string]: { readonly [label: string]: string } } };
+      language?: string;
+      components?: { readonly [actor: string]: { readonly [reference: string]: unknown } };
+      /** what read.placements(map) answers: the maps' placements (a map not given answers null) */
+      placements?: { readonly [map: string]: readonly { readonly id: string; readonly actor: string; readonly layer?: "dynamic" | "static";
+        readonly position?: readonly [number, number, number]; readonly params?: { readonly [key: string]: unknown } }[] };
+      /** the Banc/ folder each map's files are in, for read.mapName (a map not given: its placements' folder) */
+      maps?: { readonly [map: string]: string };
+    }): this;
+    /** What the game cannot do yet, done as a later game would: game.textShown's filters (showText). */
+    allowTextShown(): this;
+    /** The game shows a text in a message box: at the next frame game.textShown's filters get it, in load order. */
+    showText(text: string, from?: { file?: string; label?: string }): this;
+    /** Every text showText gave the game, and what the filters made of it ("" when one cancelled). */
+    readonly texts: readonly { readonly frame: number; readonly file: string; readonly label: string; readonly text: string;
+      readonly shown: string }[];
+    /** The tested mod's script time in each frame since it started (ms, oldest first), as its runtime counts it for the
+     *  budgets (its callbacks', its UI flushes' (a first flush's too) and its collector's), on the OS's thread CPU clock:
+     *  the fake game's own clocks are the test's. On this PC: a ceiling on it, times cpuScale, is a cost check. */
+    readonly scriptTime: { readonly frames: readonly number[]; readonly maxMs: number };
+    /** How much slower this PC runs a fixed piece of work now than the project's dev PC does quiet, at least 1 (its
+     *  least thread CPU time of several runs, once a run): a cost test's ceiling times it holds on a busy PC (a CI
+     *  runner, a build beside) and still fails a real 2x slowdown. */
+    readonly cpuScale: number;
+    /** Whether the fake game, its script engine with it, is an optimised build. A debug build's engine runs a script
+     *  several times slower than the release's, which cpuScale does not measure: a cost test's ceiling holds only here
+     *  (its numbers still logged in a debug build). */
+    readonly optimized: boolean;
+    /** The renderer's frame statistics as claysong/stats' frame() reads them from now on (null: none, as with no
+     *  renderer). Left out: 0, "" or none; `render` given: the render lines asked for are these. */
+    frameStats(stats: FakeStats | null): this;
+    /** What the mod's last stats.frame asked for (detail null: it has not asked since the last read of this). */
+    readonly frameStatsAsked: { readonly detail: StatsDetail | null; readonly render: boolean };
+    /** Another mod holds a claim (null: no one). */
+    claimHeldBy(claim: string, modId: string | null): this;
+    /** (a system mod's claysong/mods inspect(), docs/modding/system-mods.md) The numbers inspect() gives for a mod, over
+     *  what the fake game knows itself (its state, faults, log): it times nothing, so they are 0 until set. */
+    modStats(id: string, stats: {
+      frameMs?: number; averageMs?: number; maxMs?: number; history?: number[]; warnings?: number; faults?: number;
+      heapBytes?: number; gcMs?: number; gcRuns?: number; subscriptions?: number; ui?: { nodes?: number; ops?: number };
+      claims?: string[]; lastFault?: string; lastBreakdown?: string;
+      /** Its last slow frame (inspect()'s lastSlow): what is left out is worked out as the host does (the API's time the calls'
+       *  sum, its own JavaScript the rest of the wall clock) */
+      lastSlow?: { frame?: number; faulted?: boolean; cpuMs?: number; wallMs?: number; apiMs?: number; apiCpuMs?: number; kernelMs?: number;
+        apiCalls?: number; calls?: { name: string; ms: number; cpuMs?: number; count?: number }[]; gcMs?: number; gcRuns?: number; ownMs?: number;
+        pageFaults?: number | null };
+      /** A stand-in's (fakeMod's) log, what logs(id) gives: a mod the test runs has its own */
+      logs?: { frame: number; level: "error" | "warn" | "info" | "debug"; text: string }[];
+      /** A native mod's time (inspect()'s `native`; unset: null, no native code) */
+      native?: { frameMs?: number; averageMs?: number; maxMs?: number; sitesMs?: number; siteCalls?: number; totalMs?: number;
+        on?: boolean };
+    }): this;
+    /** What a system mod's mods.control calls asked, in order (the fake game switches nothing itself: turnOff() does). */
+    readonly controls: readonly { op: "restart" | "setEnabled" | "reload"; id: string; on?: boolean }[];
+    /** One of Claysong's system mods (its folder is game/mods/<name>): it may hold mods.inspect and mods.control. */
+    readonly system: boolean;
+    /** The permissions the mod holds now (its manifest's, as the player granted them; a system mod's all of them). */
+    readonly granted: ReadonlySet<string>;
+    grant(...permissions: (Permission | `net:${string}`)[]): this;
+    revoke(...permissions: (Permission | `net:${string}`)[]): this;
+    removeFeature(...features: Feature[]): this;
+    /** What game.state() says from now: the map, age, time of day and mode given; `loading` the game's load flag alone
+     *  (a save's load from the title's file list, the mode still "title"), after the mode, which sets it too. */
+    setState(partial: Partial<Omit<GameState, "frame">>): this;
+    /** Hero's fields (he is there from then on); null takes him away, as on the title screen. */
+    setPlayer(partial: null | (Partial<{ [K in Exclude<keyof PlayerState, "frame" | "position" | "velocity">]: number }>
+      & { position?: Partial<Vec3>; velocity?: Partial<Vec3> })): this;
+    /** Hero in a map, in play: after setState({ mode: "loading" }) the load's end (game.mapLoaded at the next frame), else a
+     *  map change no load was seen for (mapLoading and mapLoaded together). */
+    enterMap(map: string, options?: { age?: Age; timeOfDay?: number }): this;
+    toTitle(): this;
+    setFlag(name: string | number, value: number, options?: { kind?: FlagKind }): this;
+    /** A flag's value now (after the mod's writes), or undefined when the fake game has no such flag. */
+    flag(name: string | number): number | undefined;
+    /** The clayflute recognises a song, played on the note buttons (the default) or heard on the microphone: the running
+     *  mods' content flags bound to "clayflute.sung" are set at once (true heard, false on the buttons), and songPlayed is
+     *  told at the next frame, as in the game. */
+    playSong(song: Song, options?: { source?: SongSource }): this;
+    /** One of the mod's declared settings (mod.toml "settings") changed as by the player in the Mods tab (null: its
+     *  default): settings.changed (by "player") and useSetting see it at the next frame. Not one of its values: throws. */
+    setSetting(id: string, value: Value): this;
+    /** A declared setting's value now: what settings.get gives the mod. */
+    setting(id: string): Value;
+    /** The Insert menu's row of one of the mod's settings with a "place", as the last settings point made it (null: none):
+     *  where it goes, its value's text, whether it is shown now (its shownIf), a choice's hints now (setHints'), and
+     *  why it is locked ("" not: setLocked's). */
+    menuRow(id: string): { tab: string; section: string; order: number; after: string | null; before: string | null;
+      label: string; text: string; shown: boolean; presetExempt: boolean; hints: string[]; locked: string } | null;
+    /** A line of the game's longshot_options.ini (what a setting with "store": "options" keeps), null when it has none. */
+    optionsLine(key: string): string | null;
+    /** A line of longshot_options.ini set, as a player's file holds it: before the start, its setting's first value. */
+    setOptionsLine(key: string, text: string): this;
+    /** The permission requests (permissions.request) waiting for the player, the first first. */
+    readonly prompts: readonly { readonly permission: string }[];
+    /** The player answers the first request waiting: applied at the next frame, where the mod's request() settles. */
+    answer(allow: boolean): this;
+    /** Dev mode: what dev.enabled() says (the `dev` option). */
+    devMode: boolean;
+    /** A hot reload, as the game makes one: dev.reloading, dev.keep's values kept, everything the instance made ended,
+     *  its entry run again in a new realm. The game's state, storage and settings stay. */
+    hotReload(options?: { reason?: "files" | "request" }): Promise<this>;
+    /** The hot reloads made so far. */
+    readonly reloads: number;
+    /** The player turns the mod off in the Mods tab while the game runs: stopping ({ reason, mod }), then it stops
+     *  as at any stop (what it made ends, its listener's writes are not made). Storage and settings stay. reason
+     *  "dependency" names the mod it needs that was turned off. */
+    turnOff(options?: { reason?: "disabled" | "dependency"; mod?: string }): Promise<this>;
+    /** The player turns it on again: its entry module runs afresh in a new realm. */
+    turnOn(): Promise<this>;
+    /** It was stopped by turnOff() (not by its faults or stop()), or its switch was off at the start. */
+    readonly turnedOff: boolean;
+    /** mods.json's switches (id -> on) of the game the test made: what start() takes, and what turnOff() and turnOn()
+     *  write. */
+    switches: { [id: string]: boolean };
+    /** Items (docs/dev/reference/items.md): each is reported to the mod at the next frame, as the game's own are. A save
+     *  (saveGame) keeps the grants given so far; a load (loadSlot, reload) gives back those given since. */
+    checkPlace(id: string, options?: { map?: string; resets?: boolean }): this;
+    takeItem(item: string, count?: number, reason?: ItemReason): this;
+    setHeld(item: string, count: number): this;
+    /** Before start(): what `version` says for the session. */
+    setVersion(partial: Partial<Omit<Version, "api">>): this;
+    hasFeature(name: string): boolean;
+    /** The game saves into a slot (default: the playthrough's own, else 0): storage.save's data is committed to it, and
+     *  game.saveWriting fires at the next frame. */
+    saveGame(slot?: number): this;
+    /** The game loads a slot: storage.save holds that slot's committed data. */
+    loadSlot(slot: number): this;
+    /** The game goes back to the last save: storage.save's changes since are dropped. */
+    reload(): this;
+    copySlot(from: number, to: number): this;
+    deleteSlot(slot: number): this;
+    /** The stored data as plain values; for "save" with a slot, that slot's committed data (null when none). */
+    storedData(scope: StorageScope, slot?: number): { [key: string]: Value } | null;
+    /** The save flags (storage.save.flags) as stored: the playthrough's, or a slot's committed ones; {} when none was set. */
+    storedFlags(slot?: number): { [id: string]: number };
+    seedStorage(scope: StorageScope, data: { [key: string]: Value },
+      options?: { dataVersion?: number; modVersion?: string; slot?: number }): this;
+    storageSnapshot(): StorageSnapshot;
+    /** (`Longshot.exe mod test`) The game started again for this mod, as a player's next session: a new world on the
+     *  title screen, every permission granted again, the mod started again at the next frames(); the disk and the
+     *  mods' stores kept. `strict: false`: a fault fails no frames(), the game's own rules act on it. The same game. */
+    fresh(options?: { strict?: boolean }): this;
+    /**
+     * Runs another mod in this game, from its folder (relative to this mod's), before the first frame: mods run in load
+     * order, each after the mods it depends on, sharing the game (map, Hero, flags). Returns that mod's own game: its
+     * id, modDir, manifest, logs, faults, granted, started, stopped and stop() (the rest of FakeGame is the test's game's
+     * alone); options: grant and off. Only the game the test made steps frames.
+     */
+    addMod(dir: string, options?: Pick<FakeGameOptions, "grant" | "off">): AddedFakeMod;
+    /**
+     * One of Claysong's system mods in this game, from this checkout (game/mods/<name>), as the game runs the one its
+     * build ships: "discord" or "system/discord". A mod naming one in its dependencies, or one of its settings in
+     * "reads", gets it at start() anyway; this reaches its game (its log, its settings: `setSetting` there is what the
+     * mod's `settings.get("<mod>:<id>")` reads, and its settings.changed tells). `{ off: true }`: the player switched it off. Before the first frame.
+     */
+    systemMod(name: string, options?: Omit<FakeGameOptions, "modDir">): FakeGame;
+    /** (`Longshot.exe mod test`) A fake Discord app on the PC at `endpoint` (Discord's first on Linux by default), as the
+     *  Discord app speaks its IPC: the handshake answered by READY (unless `ready: false`), each command answered, a
+     *  ping ponged. last(): the activity it shows now (null none); stop(): Discord quits. */
+    discord(options?: { endpoint?: string; ready?: boolean }): {
+      readonly handshakes: readonly { time: number; json: unknown }[];
+      readonly activities: readonly { time: number; json: any }[];
+      readonly pongs: readonly string[];
+      last(): any;
+      stop(): void;
+    };
+    /** A mod stood in by plain functions (its exports, permissions, claims), before the first frame. */
+    fakeMod(id: string, spec?: FakeModSpec): FakeModStandIn;
+    /** A mod of this game by id (this one, an added one, a stand-in), or null. */
+    mod(id: string): FakeGame | AddedFakeMod | FakeModStandIn | null;
+    /** The fake network (claysong/net): its servers. */
+    readonly net: FakeNet;
+    /** The fake programs at local endpoints (claysong/ipc). */
+    readonly ipc: FakeIpc;
+    start(): Promise<this>;
+    /** Steps every mod of the game: the events in load order, then the together step (calls, events, registries, the
+     *  network, workers), the UI's flush and the writes. */
+    frames(count?: number, options?: { dt?: number }): Promise<this>;
+    /** Stops the mod; on the game the test made, every mod. */
+    stop(): this;
+  }
+
+  /**
+   * The assertions a test gets: the test runner's own, node:assert/strict's calls and messages (no Node is involved).
+   * Plain `void` results, not assertion signatures, which TypeScript only allows through a name with a written type.
+   */
+  export interface Assert {
+    (value: unknown, message?: string | Error): void;
+    ok(value: unknown, message?: string | Error): void;
+    equal(actual: unknown, expected: unknown, message?: string | Error): void;
+    notEqual(actual: unknown, expected: unknown, message?: string | Error): void;
+    deepEqual(actual: unknown, expected: unknown, message?: string | Error): void;
+    notDeepEqual(actual: unknown, expected: unknown, message?: string | Error): void;
+    strictEqual(actual: unknown, expected: unknown, message?: string | Error): void;
+    deepStrictEqual(actual: unknown, expected: unknown, message?: string | Error): void;
+    match(value: string, regexp: RegExp, message?: string | Error): void;
+    doesNotMatch(value: string, regexp: RegExp, message?: string | Error): void;
+    throws(fn: () => unknown, error?: RegExp | Function | object | Error, message?: string | Error): void;
+    doesNotThrow(fn: () => unknown, message?: string | Error): void;
+    rejects(promiseOrFn: Promise<unknown> | (() => Promise<unknown>), error?: RegExp | Function | object | Error,
+      message?: string | Error): Promise<void>;
+    doesNotReject(promiseOrFn: Promise<unknown> | (() => Promise<unknown>), message?: string | Error): Promise<void>;
+    fail(message?: string | Error): never;
+  }
+
+  export type Test = (game: FakeGame, assert: Assert) => void | Promise<void>;
+
+  /**
+   * A test file's default export: each test's name to its function, or to `{ run, fake?, game?, timeout?, skip? }`
+   *. Write `export default { ... } satisfies Tests;` so each test's `game` and `assert` are typed.
+   */
+  export type Tests = Record<string, Test | TestSpec>;
+
+  /** One step of a replay: buttons held from `at` (frames after the replay starts) for `frames`, sticks from -1 to 1. */
+  export interface ReplayStep {
+    readonly at: number;
+    readonly frames?: number;
+    readonly buttons?: readonly PadButton[];
+    readonly left?: { readonly x?: number; readonly y?: number } | null;
+    readonly right?: { readonly x?: number; readonly y?: number } | null;
+  }
+
+  /**
+   * A replay: HOS_INPUT_SCRIPT's names timed in game frames, "<at>:<input>[+<input>...][/<frames>],..." (frames 6 when
+   * left out): buttons A B X Y L R ZL ZR PLUS MINUS LS RS LEFT UP RIGHT DOWN, stick edges LUP LDOWN LLEFT LRIGHT RUP RDOWN
+   * RLEFT RRIGHT, axes LX= LY= RX= RY= (-1 to 1). Or its steps.
+   */
+  export type Replay = string | readonly ReplayStep[];
+
+  /** The setup API: how a test reaches the state it needs, the same way in the fake game and in the real game. */
+  export interface GameSetup {
+    /** false against the fake game, true in the real game (where the fake game's own helpers throw FakeOnlyError). */
+    readonly isReal: boolean;
+    /** The run started from this repository save (assets/saves/<name>): in the fake game, Hero where it puts him; in the
+     *  game, the test goes on once in play when the run started from it (HOS_MOD_TESTS_SAVE), and is skipped otherwise. */
+    loadSave(name: string): Promise<this>;
+    /** Hero taken to a map (the debug teleport's destination with that map, for his age; the game's own map names) and,
+     *  with a position, placed there (player.setPosition). Resolves once he is in play there. */
+    teleport(map: string, position?: Vec3): Promise<this>;
+    /** Hero placed (player.setPosition), two frames later in the game. */
+    setPosition(position: Vec3): Promise<this>;
+    /** Hero's age switched (the Debug tab's Switch age: the map reloads). */
+    switchAge(age: Age): Promise<this>;
+    /** A button pressed for `frames` (6), the frames waited. */
+    press(button: PadButton, frames?: number): Promise<this>;
+    /** A button held from the next frame for `frames` (6), not waited for. */
+    hold(button: PadButton, frames?: number): this;
+    /** Every button the setup API holds let go. */
+    release(): this;
+    /** A replay played from the next frame, its length waited. */
+    replay(replay: Replay): Promise<this>;
+    /** The controller for `frames`, as a replay's steps: in the game what the player holds (before any filter: a route
+     *  played by hand, to replay later), in the fake game what the game read. */
+    record(frames: number): Promise<ReplayStep[]>;
+    /** An event's next payload ("actors.damaged", "game.mapLoaded"; "game.textShown": the text shown), optionally
+     *  filtered as the event's own filter (fields equal), or the first truthy value of a predicate polled each frame.
+     *  Throws WaitTimeout after `timeoutFrames` (600). */
+    waitFor<T = any>(event: string | (() => T), timeoutFrames?: number, filter?: object): Promise<T>;
+    /** What the game is doing now (game.state()). */
+    state(): GameState;
+    /** Hero now (player.state()), or null. */
+    player(): PlayerState | null;
+    /** The actors around (actors.list()). */
+    actors(query?: ActorQuery): readonly ActorInfo[];
+    /** An item given to Hero, as items.grant gives it: its Promise, settled when the item has arrived. */
+    give(item: string, count?: number): Promise<GrantResult>;
+    /** Ends the test as skipped, saying why (a feature this build lacks: `if (!game.hasFeature("world.ray"))`). */
+    skip(reason: string): never;
+  }
+
+  /** A test with options: where it runs (`fake: true` the fake game only, `game: true` the real game only), its timeout in
+   *  game frames (3600), or why it is skipped. */
+  export interface TestSpec {
+    run(game: FakeGame, assert: Assert): void | Promise<void>;
+    readonly fake?: boolean;
+    readonly game?: boolean;
+    readonly timeout?: number;
+    readonly skip?: string;
+  }
+
+
+  /** The fake game's own members and the setup API, which a test's `game` has in both places. */
+  export interface FakeGame extends GameSetup {}
+}

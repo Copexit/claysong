@@ -1,0 +1,1299 @@
+"""scripts/claysong_saves.py, game-free: finding Upstream's and every emulator's folders, importing and exporting, the backups,
+the guards, and the Upstream import's checks (the launcher's). Temp folders and made-up saves only: HOME, XDG_DATA_HOME,
+APPDATA and LOCALAPPDATA all point into one.
+
+python -I -B tests/test_claysong_saves.py
+"""
+import contextlib
+import importlib.util
+import io
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import tempfile
+import unittest
+from unittest import mock
+
+# (Linux only)
+RUN_ALL_SKIP = {
+    "windows": "the save script's folder discovery is the Linux one"
+               " (the tests lay folders out as Linux does; the Windows ones are tried with WINDOWS patched)",
+}
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("claysong_saves", ROOT / "scripts" / "claysong_saves.py")
+saves = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(saves)
+
+UID = "0123456789abcdef0123456789abcdef"
+PROFILE = "FEDCBA9876543210FEDCBA9876543210"
+ACCOUNT = "00112233445566778899aabbccddeeff"
+
+
+def make_save(folder, tag, slots=("slot_00", "slot_01")):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "account.sav").write_bytes(b"account-" + tag)
+    (folder / "option.sav").write_bytes(b"option-" + tag)
+    for s in slots:
+        (folder / s).mkdir()
+        (folder / s / "progress.sav").write_bytes(b"progress-" + tag + s.encode())
+        (folder / s / "caption.sav").write_bytes(b"caption-" + tag + s.encode())
+
+
+def tree(folder):
+    return {str(p.relative_to(folder)): p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file()}
+
+
+def eden_save(data, profile=PROFILE):
+    return data / "nand" / "user" / "save" / saves.NO_ACCOUNT / profile / saves.TITLE
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.home = self.tmp / "home"
+        self.data = self.home / ".local" / "share"
+        self.appdata = self.home / "AppData" / "Roaming"
+        self.localappdata = self.home / "AppData" / "Local"
+        self.hs = self.data / "claysong" / "save" / UID
+        self.li = eden_save(self.data / "eden")
+        make_save(self.hs, b"HS")
+        make_save(self.li, b"LI", slots=("slot_00",))
+        self.backups = self.tmp / "backups"
+        env = mock.patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home), "XDG_DATA_HOME": str(self.data),
+                                           "APPDATA": str(self.appdata), "LOCALAPPDATA": str(self.localappdata)})
+        env.start()
+        self.addCleanup(env.stop)
+        idle = mock.patch.object(saves, "running_games", return_value=[])
+        self.running = idle.start()
+        self.addCleanup(idle.stop)
+
+    def run_main(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = saves.main(list(args) + ["--backup-dir", str(self.backups)])
+        return code, out.getvalue(), err.getvalue()
+
+    def backup_dirs(self):
+        return sorted(self.backups.iterdir()) if self.backups.exists() else []
+
+
+class Discovery(Case):
+    def test_ownership_file_is_not_a_save_or_pending_work(self):
+        work = self.hs.parent.parent / "save-work"
+        work.mkdir()
+        lock = work / (UID + ".lock")
+        lock.touch()
+        (work / (UID + ".journal.failed")).write_bytes(b"retired")
+        self.assertEqual(saves.find_saves(work), {})
+        self.assertEqual(saves.find_saves(lock), {})
+        self.assertEqual(saves.find_saves(self.hs.parent.parent), {UID: str(self.hs)})
+        self.assertIsNone(saves.pending_commit(str(self.hs)))
+        with contextlib.redirect_stdout(io.StringIO()):
+            saves.copy_saves(str(self.hs), str(self.li), str(self.backups), False, False)
+        self.assertEqual((self.li / "option.sav").read_bytes(), b"option-HS")
+        self.assertTrue(lock.exists())
+        self.assertFalse(any(p.name.endswith(".lock") for p in self.li.rglob("*")))
+
+    def test_save_work_is_never_copied(self):
+        work = self.data / "claysong" / "save-work" / UID
+        make_save(work, b"WORK")
+        self.assertEqual(saves.find_saves(work), {})
+        self.assertEqual(saves.find_saves(work.parent), {})
+        self.assertEqual(saves.find_saves(self.data / "claysong"), {UID: str(self.hs)})
+        with self.assertRaisesRegex(saves.Fail, "working copy"):
+            saves.copy_saves(str(work), str(self.li), str(self.backups), False, True)
+        with self.assertRaisesRegex(saves.Fail, "working copy"):
+            saves.copy_saves(str(self.li), str(work), str(self.backups), False, True)
+        journal = work.with_name(UID + ".journal")
+        journal.write_text("R option.sav\nE\n")
+        with self.assertRaisesRegex(saves.Fail, "commit is waiting"):
+            saves.copy_saves(str(self.hs), str(self.li), str(self.backups), False, True)
+
+
+    def test_every_entry_on_linux(self):
+        make_save(eden_save(self.data / "eglantine"), b"EG")
+        nx = self.home / "Games" / "ClayFlute" / "profile" / "save" / ACCOUNT
+        make_save(nx, b"NX")
+        expect = {"lichii": self.li, "frizti": self.li, "orchid": self.li, "pokedinner": self.li, "eden": self.li,
+                  "eglantine": eden_save(self.data / "eglantine"), "nx2guidewisp": nx}
+        self.assertEqual(sorted(expect), sorted(p.name for p in saves.EMULATORS))
+        for program in saves.EMULATORS:
+            folder, found = saves.locate(program, None, "--from")
+            self.assertEqual(list(found.values()), [str(expect[program.name])], program.name)
+        self.assertEqual(saves.locate(saves.CLAYSONG, None, "--claysong")[1], {UID: str(self.hs)})
+
+    def test_every_entry_on_windows(self):
+        win_li = eden_save(self.appdata / "eden")
+        win_eg = eden_save(self.appdata / "eglantine")
+        win_nx = self.localappdata / "Programs" / "NX2guidewisp" / "game" / "profile" / "save" / ACCOUNT
+        for folder in (win_li, win_eg, win_nx):
+            make_save(folder, b"W")
+        expect = {"lichii": win_li, "frizti": win_li, "orchid": win_li, "pokedinner": win_li, "eden": win_li,
+                  "eglantine": win_eg, "nx2guidewisp": win_nx}
+        with mock.patch.object(saves, "WINDOWS", True):
+            for program in saves.EMULATORS:
+                self.assertEqual(list(saves.locate(program, None, "--from")[1].values()), [str(expect[program.name])])
+            with self.assertRaises(saves.Fail) as e:
+                saves.locate(saves.CLAYSONG, None, "--claysong")
+            self.assertIn("--claysong", str(e.exception))
+            self.assertIn(str(self.home / "Games" / "Claysong"), str(e.exception))
+            game = self.tmp / "Claysong"
+            make_save(game / "user" / "save" / UID, b"W")
+            self.assertEqual(saves.locate(saves.CLAYSONG, str(game), "--claysong")[1], {UID: str(game / "user" / "save" / UID)})
+            # (the builder's default game folder, when nothing is passed)
+            default = self.home / "Games" / "Claysong" / "user" / "save" / UID
+            make_save(default, b"D")
+            self.assertEqual(saves.locate(saves.CLAYSONG, None, "--claysong")[1], {UID: str(default)})
+
+    def test_lichii_s_own_folder_first(self):
+        # (Lichii from its build 150 on keeps %APPDATA%\\lichii, ~/.local/share/lichii; the others stay in Eden's)
+        own = eden_save(self.data / "lichii")
+        make_save(own, b"L2", slots=("slot_02",))
+        by_name = {p.name: p for p in saves.EMULATORS}
+        self.assertEqual(saves.locate(by_name["lichii"], None, "--from"), (str(self.data / "lichii"), {PROFILE: str(own)}))
+        for name in ("frizti", "orchid", "pokedinner", "eden"):
+            self.assertEqual(list(saves.locate(by_name[name], None, "--from")[1].values()), [str(self.li)], name)
+        win_own, win_eden = eden_save(self.appdata / "lichii"), eden_save(self.appdata / "eden")
+        make_save(win_own, b"W2")
+        make_save(win_eden, b"W1")
+        with mock.patch.object(saves, "WINDOWS", True):
+            self.assertEqual(list(saves.locate(by_name["lichii"], None, "--from")[1].values()), [str(win_own)])
+            self.assertEqual(list(saves.locate(by_name["orchid"], None, "--from")[1].values()), [str(win_eden)])
+
+    def test_lichii_s_own_folder_without_a_save_leaves_the_older_one(self):
+        (self.data / "lichii" / "nand" / "user" / "save").mkdir(parents=True)   # (started, the game never saved there)
+        by_name = {p.name: p for p in saves.EMULATORS}
+        self.assertEqual(list(saves.locate(by_name["lichii"], None, "--from")[1].values()), [str(self.li)])
+
+    def test_lichii_s_copy_goes_to_its_own_folder(self):
+        own = eden_save(self.data / "lichii")
+        make_save(own, b"L2", slots=("slot_02",))
+        before = tree(self.li)
+        code, out, err = self.run_main("export", "lichii")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(own), tree(self.hs))
+        self.assertEqual(tree(self.li), before, "Eden's folder was written for Lichii")
+        (own / "account.sav").write_bytes(b"played on in Lichii")
+        code, out, err = self.run_main("import", "lichii")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(self.hs), tree(own))
+        self.assertEqual(tree(self.li), before)
+
+    def test_aliases_of_names(self):
+        self.assertIs(saves.program_named("Fritchii"), saves.program_named("frizti"))
+        with self.assertRaises(saves.Fail):
+            saves.program_named("ryujinx")
+
+    def test_deeper_and_shallower_folders(self):
+        data = self.data / "eden"
+        for root in (data, data / "nand", data / "nand" / "user" / "save", self.li.parent.parent, self.li.parent,
+                     self.li):
+            self.assertEqual(saves.find_saves(str(root)), {PROFILE: str(self.li)}, root)
+        for root in (self.data / "claysong", self.hs.parent, self.hs):
+            self.assertEqual(saves.find_saves(str(root)), {UID: str(self.hs)}, root)
+
+    def test_empty_title_folder_is_a_target(self):
+        empty = eden_save(self.tmp / "portable" / "user", "11111111111111111111111111111111")
+        empty.mkdir(parents=True)
+        self.assertEqual(saves.find_saves(str(self.tmp / "portable" / "user")),
+                         {"11111111111111111111111111111111": str(empty)})
+        self.assertEqual(saves.find_saves(str(empty)), {"11111111111111111111111111111111": str(empty)})
+
+    def test_eden_newer_layout(self):
+        data = self.tmp / "newer"
+        uuid = "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+        save = data / "nand" / "user" / "save" / "account" / uuid / saves.TITLE / "0"
+        make_save(save, b"NEW")
+        for root in (data, save.parent, save):
+            self.assertEqual(saves.find_saves(str(root)), {uuid: str(save)}, root)
+
+    def test_unrelated_folders_are_not_saves(self):
+        (self.tmp / "junk" / "a" / "0").mkdir(parents=True)
+        (self.tmp / "junk" / "b" / "save" / UID).mkdir(parents=True)
+        self.assertEqual(saves.find_saves(str(self.tmp / "junk")), {})
+
+    def test_missing_folders(self):
+        with self.assertRaises(saves.Fail):
+            saves.locate(saves.FOLDER, str(self.tmp / "nothing"), "--from")
+        (self.tmp / "empty").mkdir()
+        with self.assertRaises(saves.Fail):
+            saves.locate(saves.FOLDER, str(self.tmp / "empty"), "--from")
+        with self.assertRaises(saves.Fail) as e:
+            saves.locate(saves.program_named("eglantine"), None, "--from")
+        self.assertIn(str(self.data / "eglantine"), str(e.exception))
+
+    def test_ambiguous_profiles_listed(self):
+        other = "11111111111111111111111111111111"
+        make_save(eden_save(self.data / "eden", other), b"O")
+        before = tree(self.li)
+        code, out, err = self.run_main("export", "lichii")
+        self.assertEqual(code, 1)
+        self.assertIn(PROFILE, err)
+        self.assertIn(other, err)
+        self.assertIn("--profile", err)
+        self.assertEqual(tree(self.li), before)
+        self.assertEqual(self.backup_dirs(), [])
+        code, out, err = self.run_main("export", "lichii", "--profile", other.lower())
+        self.assertEqual(code, 0, err)
+
+    def test_list(self):
+        make_save(self.home / "Games" / "ClayFlute" / "profile" / "save" / ACCOUNT, b"NX")
+        code, out, err = self.run_main("list")
+        self.assertEqual(code, 0, err)
+        for text in (UID, PROFILE, ACCOUNT, "slot_01", "Lichii / Frizti (Fritchii) / Orchid / PokeDinner / Eden", "NX2guidewisp",
+                     "Eglantine: nothing in"):
+            self.assertIn(text, out)
+
+    def test_list_with_lichii_s_own_folder(self):
+        make_save(eden_save(self.data / "lichii"), b"L2", slots=("slot_02",))
+        code, out, err = self.run_main("list")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Lichii: %s\n" % (self.data / "lichii"), out)
+        self.assertIn("Frizti (Fritchii) / Orchid / PokeDinner / Eden (one shared folder): %s\n" % (self.data / "eden"), out)
+        self.assertIn("slot_02", out)
+        self.assertEqual(out.count(str(self.data / "eden") + "\n"), 1)
+
+    def test_list_with_no_emulator_save(self):
+        for f in sorted(self.li.rglob("*"), reverse=True):
+            f.unlink() if f.is_file() else f.rmdir()
+        self.li.rmdir()
+        code, out, err = self.run_main("list")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Lichii: nothing in %s, %s\n" % (self.data / "lichii", self.data / "eden"), out)
+        self.assertIn("Frizti (Fritchii) / Orchid / PokeDinner / Eden (one shared folder): nothing in %s\n" % (self.data / "eden"), out)
+
+    def test_list_without_claysong(self):
+        (self.hs / "account.sav").unlink()
+        for s in ("slot_00", "slot_01"):
+            for f in (self.hs / s).iterdir():
+                f.unlink()
+            (self.hs / s).rmdir()
+        code, out, err = self.run_main("list")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Claysong: no Claysong save found", out)
+        self.assertIn(PROFILE, out)
+
+
+class Copy(Case):
+    def test_export(self):
+        before = tree(self.li)
+        code, out, err = self.run_main("export", "lichii")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(self.li), tree(self.hs))
+        (backup,) = self.backup_dirs()
+        self.assertTrue(backup.name.startswith("export-lichii-"))
+        self.assertEqual(tree(backup), before)
+
+    def test_import(self):
+        before = tree(self.hs)
+        code, out, err = self.run_main("import", "orchid")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(self.hs), tree(self.li))
+        self.assertNotIn("slot_01", tree(self.hs))
+        (backup,) = self.backup_dirs()
+        self.assertTrue(backup.name.startswith("import-orchid-"))
+        self.assertEqual(tree(backup), before)
+
+    def test_old_names_are_gone(self):
+        # (to-lichii, to-claysong and --lichii were Upstream-era spellings of export lichii, import lichii and --from/--to)
+        for argv in (["to-lichii"], ["to-claysong"], ["import", "--lichii", str(self.data / "eden")]):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                saves.main(argv)
+        self.assertEqual(self.backup_dirs(), [])
+
+    def test_import_into_a_claysong_without_a_save(self):
+        # (Claysong never started: the save goes where it will look, save/<its one user id>, and there is nothing to back up)
+        shutil.rmtree(self.data / "claysong")
+        code, out, err = self.run_main("import", "lichii")
+        self.assertEqual(code, 0, err)
+        made = self.data / "claysong" / "save" / saves.USER_ID
+        self.assertEqual(tree(made), tree(self.li))
+        self.assertEqual(self.backup_dirs(), [])
+        self.assertIn("there is no save there yet", out)
+
+    def test_export_never_makes_an_emulator_s_folder(self):
+        shutil.rmtree(self.data / "eden")
+        code, out, err = self.run_main("export", "lichii")
+        self.assertEqual(code, 1)
+        self.assertIn("no Lichii save found", err)
+        self.assertFalse((self.data / "eden").exists())
+
+    def test_from_a_save_folder_and_a_data_folder(self):
+        other = self.tmp / "backup of a save"
+        make_save(other, b"F", slots=("slot_03",))
+        code, out, err = self.run_main("import", "--from", str(other))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(self.hs), tree(other))
+        portable = self.tmp / "Lichii" / "user"
+        make_save(eden_save(portable), b"P", slots=("slot_04",))
+        code, out, err = self.run_main("import", "--from", str(portable))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(self.hs), tree(eden_save(portable)))
+        self.assertTrue(all(b.name.startswith("import-folder-") for b in self.backup_dirs()))
+
+    def test_to_a_folder(self):
+        portable = self.tmp / "Eglantine" / "user"
+        target = eden_save(portable)
+        target.mkdir(parents=True)   # (the game started once, nothing saved yet)
+        code, out, err = self.run_main("export", "eglantine", "--to", str(portable))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(target), tree(self.hs))
+
+    def test_from_and_to_belong_to_their_command(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                saves.main(["export", "--from", str(self.li)])
+            with self.assertRaises(SystemExit):
+                saves.main(["import", "--to", str(self.li)])
+        code, out, err = self.run_main("import")
+        self.assertEqual(code, 1)
+        self.assertIn("--from", err)
+
+    def test_links_in_a_save_refused(self):
+        secret = self.tmp / "secret.txt"
+        secret.write_bytes(b"not a save")
+        before = tree(self.hs)
+        for make in (lambda o: (o / "slot_00" / "progress.sav").unlink() or (o / "slot_00" / "progress.sav").symlink_to(secret),
+                     lambda o: (o / "account.sav").unlink() or (o / "account.sav").symlink_to(secret),
+                     lambda o: (o / "slot_00" / "deep").symlink_to(self.tmp, target_is_directory=True)):
+            other = self.tmp / ("linked-%d" % len(list(self.tmp.glob("linked-*"))))
+            make_save(other, b"L", slots=("slot_00",))
+            make(other)
+            code, out, err = self.run_main("import", "--from", str(other))
+            self.assertEqual(code, 1, out)
+            self.assertIn("is a symlink", err)
+            self.assertEqual(tree(self.hs), before)
+        self.assertEqual(secret.read_bytes(), b"not a save")
+
+    def test_junction_refused(self):
+        # (a Windows junction is a reparse point, not a symlink; os.path.isjunction is only in Python 3.12 and newer)
+        other = self.tmp / "junction"
+        make_save(other, b"J", slots=("slot_00",))
+        deep = other / "slot_00" / "deep"
+        deep.mkdir()
+        real_lstat = os.lstat
+
+        class Junction:
+            def __init__(self, st):
+                self.st_mode, self.st_file_attributes = st.st_mode, 0x400 | 0x10
+
+        def lstat(path, *a, **k):
+            st = real_lstat(path, *a, **k)
+            return Junction(st) if os.path.abspath(path) == str(deep) else st
+        before = tree(self.hs)
+        with mock.patch.object(saves.os, "lstat", lstat):
+            code, out, err = self.run_main("import", "--from", str(other))
+        self.assertEqual(code, 1, out)
+        self.assertIn("is a symlink", err)
+        self.assertEqual(tree(self.hs), before)
+
+    def test_same_folder_refused(self):
+        code, out, err = self.run_main("import", "--from", str(self.hs))
+        self.assertEqual(code, 1)
+        self.assertIn("both the source and the target", err)
+
+    def test_backup_inside_target_refused_before_copy(self):
+        self.backups = self.hs / "backups"
+        before = tree(self.hs)
+        for extra in ((), ("--dry-run",)):
+            with self.subTest(extra=extra), mock.patch.object(
+                saves.shutil, "copytree", side_effect=AssertionError("recursive backup copy started")
+            ):
+                code, _, err = self.run_main("import", "--from", str(self.li), "--claysong", str(self.hs), *extra)
+                self.assertEqual(code, 1)
+                self.assertIn("--backup-dir outside the target save folder", err)
+                self.assertFalse(self.backups.exists())
+                self.assertEqual(tree(self.hs), before)
+
+    def test_keep_settings(self):
+        code, out, err = self.run_main("export", "lichii", "--keep-settings")
+        self.assertEqual(code, 0, err)
+        self.assertEqual((self.li / "option.sav").read_bytes(), b"option-LI")
+        self.assertEqual((self.li / "account.sav").read_bytes(), b"account-HS")
+        self.assertEqual((self.li / "slot_01" / "progress.sav").read_bytes(), b"progress-HSslot_01")
+
+    def test_dry_run_changes_nothing(self):
+        before = (tree(self.hs), tree(self.li))
+        self.running.return_value = ["Lichii"]   # (a dry run does not mind)
+        code, out, err = self.run_main("export", "lichii", "--dry-run")
+        self.assertEqual(code, 0, err)
+        self.assertEqual((tree(self.hs), tree(self.li)), before)
+        self.assertEqual(self.backup_dirs(), [])
+        self.assertIn("Would copy", out)
+
+    def test_source_without_slots(self):
+        for s in ("slot_00", "slot_01"):
+            for f in (self.hs / s).iterdir():
+                f.unlink()
+            (self.hs / s).rmdir()
+        before = tree(self.li)
+        code, out, err = self.run_main("export", "lichii")
+        self.assertEqual(code, 1)
+        self.assertEqual(tree(self.li), before)
+
+    def fresh_saves(self):
+        for folder in (self.hs, self.li):
+            shutil.rmtree(folder)
+        make_save(self.hs, b"HS")
+        make_save(self.li, b"LI", slots=("slot_00",))
+
+    def failed_copy_leaves_the_target(self, command, target, source, **patch):
+        self.fresh_saves()
+        before = tree(target)
+        with mock.patch.object(saves.shutil, **patch), self.assertRaises(OSError):
+            self.run_main(command, "lichii")
+        self.assertEqual(tree(target), before)
+        self.assertEqual(sorted(p.name for p in target.parent.iterdir()), [target.name])   # (nothing left beside it)
+        self.assertEqual(sorted(p.name for p in target.iterdir()), sorted({Path(n).parts[0] for n in before}))   # (or in it)
+        code, out, err = self.run_main(command, "lichii")   # (and the same copy works once the disk has room)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(target), tree(source))
+
+    def test_failed_copy_leaves_the_target(self):
+        # (a disk that fills up while the new save is written: before, the old slots were already gone and half a save was left)
+        real_copytree, real_replace = shutil.copytree, os.replace
+
+        def full_disk(src, dst, *args, **kw):
+            if Path(src).parent in (self.hs, self.li) and "-incoming-" in Path(dst).parent.name:
+                real_copytree(src, dst, *args, **kw)
+                raise OSError(28, "No space left on device")
+            return real_copytree(src, dst, *args, **kw)
+
+        def account_fails(src, dst, **kw):
+            raise OSError(28, "No space left on device")
+
+        def last_rename_fails(src, dst):   # (the last move into the target, after its old entries were moved aside)
+            if Path(src).name == "account.sav" and "-incoming-" in Path(src).parent.name:
+                raise OSError(13, "Permission denied")
+            return real_replace(src, dst)
+
+        for command, target, source in (("import", self.hs, self.li), ("export", self.li, self.hs)):
+            for name, patch in (("slot", dict(attribute="copytree", side_effect=full_disk)),
+                                ("account.sav", dict(attribute="copy2", side_effect=account_fails))):
+                with self.subTest(command=command, failing=name):
+                    self.failed_copy_leaves_the_target(command, target, source, **patch)
+            with self.subTest(command=command, failing="rename"):
+                self.fresh_saves()
+                before = tree(target)
+                with mock.patch.object(saves.os, "replace", side_effect=last_rename_fails), self.assertRaises(OSError):
+                    self.run_main(command, "lichii")
+                self.assertEqual(tree(target), before)
+                self.assertEqual(sorted(p.name for p in target.parent.iterdir()), [target.name])
+                self.assertEqual(sorted(p.name for p in target.iterdir()), sorted({Path(n).parts[0] for n in before}))
+
+    def test_target_behind_a_symlink_or_in_a_read_only_folder(self):
+        # (a save folder that links to another disk, as when moved to an SD card, and one in a folder that can't be written:
+        # the new save is staged inside the target, where the swap's renames work)
+        shm = Path("/dev/shm")
+        cases = []
+        other = Path(tempfile.mkdtemp(dir=shm)) if shm.is_dir() and os.access(shm, os.W_OK) else None
+        if other is not None:
+            self.addCleanup(shutil.rmtree, other, True)
+            if other.stat().st_dev != self.tmp.stat().st_dev:
+                cases.append(("symlink to another disk", other / "save"))
+        cases.append(("symlink on the same disk", self.tmp / "elsewhere" / "save"))
+        for name, real in cases:
+            with self.subTest(name):
+                self.fresh_saves()
+                shutil.rmtree(real, ignore_errors=True)
+                real.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(self.hs), real)
+                self.hs.symlink_to(real, target_is_directory=True)
+                code, out, err = self.run_main("import", "--from", str(self.li), "--claysong", str(self.hs))
+                self.assertEqual(code, 0, err)
+                self.assertTrue(self.hs.is_symlink())
+                self.assertEqual(tree(real), tree(self.li))
+                self.assertEqual(sorted(p.name for p in real.parent.iterdir()), ["save"])
+                self.hs.unlink()
+                shutil.move(str(real), self.hs)
+        if os.name == "posix" and os.geteuid() != 0:
+            with self.subTest("a folder that can't be written"):
+                self.fresh_saves()
+                self.hs.parent.chmod(0o555)
+                self.addCleanup(self.hs.parent.chmod, 0o755)
+                code, out, err = self.run_main("import", "lichii")
+                self.assertEqual(code, 0, err)
+                self.assertEqual(tree(self.hs), tree(self.li))
+                self.hs.parent.chmod(0o755)
+    def rollback_that_fails_too(self, place_option, take_back):
+        # (the forward failure: placing option.sav, the last new entry; then the new slot_00 can't be moved out again)
+        real_replace = os.replace
+
+        def replace(src, dst):
+            if "-incoming-" in Path(src).parent.name and Path(src).name == "option.sav":
+                place_option(Path(dst).parent)
+            if Path(src).parent == self.hs and Path(src).name == "slot_00" and "-incoming-" in Path(dst).parent.name:
+                take_back()
+            return real_replace(src, dst)
+
+        before = tree(self.hs)
+        with mock.patch.object(saves.os, "replace", side_effect=replace):
+            code, out, err = self.run_main("import", "--from", str(self.li), "--claysong", str(self.hs))
+        self.assertEqual(code, 1)
+        (aside,) = [p for p in self.hs.iterdir() if p.name.startswith(".")]
+        (backup,) = self.backup_dirs()
+        self.assertIn("old ones left in %s: slot_00" % aside, err)
+        self.assertIn("put the old save back from the backup, %s" % backup, err)
+        # (every other old entry is back, the old slot_00 waits in aside, the new one stayed)
+        self.assertEqual(sorted(p.name for p in self.hs.iterdir()), sorted([aside.name, "account.sav", "option.sav", "slot_00", "slot_01"]))
+        for name, data in before.items():
+            self.assertEqual((aside if Path(name).parts[0] == "slot_00" else self.hs).joinpath(name).read_bytes(), data, name)
+        self.assertEqual(tree(self.hs / "slot_00"),
+                         {str(Path(k).relative_to("slot_00")): v for k, v in tree(self.li).items() if Path(k).parts[0] == "slot_00"})
+        self.assertEqual(tree(backup), before)
+
+    def test_rollback_that_fails_too(self):
+        def failing(_):
+            raise OSError(28, "No space left on device")
+
+        def held():
+            raise PermissionError(13, "Access is denied")
+
+        self.rollback_that_fails_too(failing, held)
+
+    @unittest.skipUnless(os.name == "nt", "Windows: a file held open without delete sharing")
+    def test_rollback_that_fails_too_with_a_file_held_open(self):
+        handles = []
+        self.addCleanup(lambda: [h.close() for h in handles])
+
+        def hold_and_fail(target):
+            handles.append(open(target / "slot_00" / "progress.sav", "rb"))   # (Python's open shares read and write, not delete)
+            raise OSError(28, "No space left on device")
+
+        self.rollback_that_fails_too(hold_and_fail, lambda: None)
+
+    def test_read_only_file_in_the_old_save(self):
+        # (on Windows a read-only file can't be deleted as it is: the old entries' folder was left in the target)
+        (self.hs / "slot_01" / "progress.sav").chmod(stat.S_IREAD)
+        code, out, err = self.run_main("import", "--from", str(self.li), "--claysong", str(self.hs))
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("could not delete", out)
+        self.assertEqual(tree(self.hs), tree(self.li))
+        self.assertEqual(sorted(p.name for p in self.hs.iterdir()), ["account.sav", "option.sav", "slot_00"])
+        self.assertEqual(saves.save_problems(str(self.hs)), [])
+
+    def test_old_save_that_cannot_be_deleted(self):
+        # (the same on any system: a delete refused once is tried again after the read-only bit is cleared; one refused for
+        # good is named, and the copy itself still counts)
+        real_unlink = os.unlink
+        refusals = []
+
+        def unlink(path, *args, **kw):
+            if os.path.basename(path) == "progress.sav" and len(refusals) < limit:
+                refusals.append(path)
+                raise PermissionError(13, "Access is denied")
+            return real_unlink(path, *args, **kw)
+
+        for limit, left in ((1, False), (10 ** 6, True)):
+            with self.subTest(left=left):
+                self.fresh_saves()
+                refusals.clear()
+                with mock.patch.object(saves.os, "unlink", side_effect=unlink):
+                    code, out, err = self.run_main("import", "--from", str(self.li), "--claysong", str(self.hs))
+                self.assertEqual(code, 0, err)
+                self.assertEqual(tree(self.hs) if not left else {k: v for k, v in tree(self.hs).items() if not k.startswith(".")},
+                                 tree(self.li))
+                leftovers = [p for p in self.hs.iterdir() if p.name.startswith(".")]
+                if left:
+                    (aside,) = leftovers
+                    self.assertIn("Copied, but could not delete %s: delete it by hand." % aside, out)
+                    # (the player's old save: what is left of it can still be read)
+                    for p in [aside, *aside.rglob("*")]:
+                        self.assertEqual(p.stat().st_mode & stat.S_IREAD, stat.S_IREAD, p)
+                else:
+                    self.assertEqual(leftovers, [])
+                    self.assertNotIn("could not delete", out)
+                self.assertIn("Done.", out)
+
+class NX2guidewisp(Case):
+    def setUp(self):
+        super().setUp()
+        self.game = self.home / "Games" / "ClayFlute"
+        self.nx = self.game / "profile" / "save" / ACCOUNT
+        make_save(self.nx, b"NX", slots=("slot_05",))
+        (self.game / "profile" / "account.uid").write_bytes(bytes(16))
+        (self.game / "profile" / "save-tx").mkdir()
+
+    def test_both_ways(self):
+        code, out, err = self.run_main("import", "nx2guidewisp")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(self.hs), tree(self.nx))
+        make_save(self.hs / "slot_00", b"Z", slots=())
+        code, out, err = self.run_main("export", "nx2guidewisp", "--to", str(self.game))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(self.nx), tree(self.hs))
+        self.assertEqual((self.game / "profile" / "account.uid").read_bytes(), bytes(16))
+
+    def test_waiting_save_refused(self):
+        (self.game / "profile" / "save-tx" / "commit").write_bytes(b"pending")
+        before = (tree(self.hs), tree(self.nx))
+        for command in ("import", "export"):
+            code, out, err = self.run_main(command, "nx2guidewisp")
+            self.assertEqual(code, 1)
+            self.assertIn("save-tx", err)
+        self.assertEqual((tree(self.hs), tree(self.nx)), before)
+        self.assertEqual(self.backup_dirs(), [])
+        code, out, err = self.run_main("import", "nx2guidewisp", "--force")
+        self.assertEqual(code, 0, err)
+
+
+class Guard(Case):
+    def test_refuses_while_running(self):
+        self.running.return_value = ["Claysong"]
+        before = (tree(self.hs), tree(self.li))
+        code, out, err = self.run_main("export", "lichii")
+        self.assertEqual(code, 1)
+        self.assertIn("Claysong", err)
+        self.assertEqual((tree(self.hs), tree(self.li)), before)
+        self.assertEqual(self.backup_dirs(), [])
+
+    def test_force(self):
+        self.running.return_value = ["Lichii"]
+        code, out, err = self.run_main("export", "lichii", "--force")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(self.li), tree(self.hs))
+
+    def real(self):
+        # (the real running_games, not the test's mock of it)
+        real = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(real)
+        return real
+
+    def test_every_process_name_on_windows(self):
+        real = self.real()
+        names = real.process_names()
+        self.assertEqual(names["upstream"], "Upstream")
+        for program in [real.CLAYSONG] + real.OTHERS:
+            self.assertTrue(program.processes, program.name)
+            for p in program.processes:
+                self.assertIn(program.display, names[p])
+        out = "".join('"%s.exe","%d","Console","1","10 K"\r\n' % (p.upper() if i % 2 else p, i)
+                      for i, p in enumerate(names))
+        out += '"notepad.exe","4","x","1","1 K"\r\n'
+        with mock.patch.object(real, "WINDOWS", True), \
+             mock.patch.object(real.subprocess, "run", return_value=mock.Mock(stdout=out)):
+            self.assertEqual(real.running_games(), sorted(set(names.values())))
+
+    def test_linux_processes_and_appimages(self):
+        real = self.real()
+        procs = {"9": ("upstream", "/home/x/Games/Upstream/upstream"), "10": ("orchid", "/opt/orchid/orchid"), "11": ("AppRun", "/home/x/eglantine-linux-x86_64.AppImage"),
+                 "12": ("clayflute", "./clayflute"), "13": ("bash", "/bin/bash")}
+
+        def fake_open(path, *a, **k):
+            pid, what = path.split("/")[2:4]
+            comm, argv0 = procs[pid]
+            return io.BytesIO(argv0.encode() + b"\0-g\0") if what == "cmdline" else io.StringIO(comm + "\n")
+
+        with mock.patch.object(real, "WINDOWS", False), \
+             mock.patch.object(real.os, "listdir", return_value=list(procs) + ["self"]), \
+             mock.patch("builtins.open", fake_open):
+            self.assertEqual(real.running_games(), ["Upstream", "NX2guidewisp", "Orchid", "PokeDinner or Eglantine"])
+
+
+class Upstream(Case):
+    """Upstream, the project Claysong was forked from: the same files in the same layout under its own folders"""
+
+    def setUp(self):
+        super().setUp()
+        self.hk = self.data / "upstream" / "save" / saves.USER_ID
+        make_save(self.hk, b"HK", slots=("slot_00", "slot_02"))
+
+    def test_user_id_is_the_host_s(self):
+        # (host/nn_applet.c's one user, as host/nn_fs.c names its save folder: high word, then low word, 16 hex digits each)
+        applet = (ROOT / "host" / "nn_applet.c").read_text(encoding="utf-8")
+        low, high = re.search(r"user_uid\[2\] = \{0x([0-9a-fA-F]{16})ULL, 0x([0-9a-fA-F]{16})ULL\}", applet).groups()
+        self.assertEqual(saves.USER_ID, (high + low).lower())
+        fs = (ROOT / "host" / "nn_fs.c").read_text(encoding="utf-8")
+        self.assertIn('"save\\\\%016llx%016llx", (unsigned long long)G64(ARG(1) + 8), (unsigned long long)G64(ARG(1))', fs)
+
+    def test_found_on_linux_and_listed(self):
+        self.assertEqual(saves.locate(saves.UPSTREAM, None, "--upstream"), (str(self.data / "upstream"), {saves.USER_ID: str(self.hk)}))
+        self.assertIs(saves.program_named("Upstream"), saves.UPSTREAM)
+        code, out, err = self.run_main("list")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Upstream: %s\n" % (self.data / "upstream"), out)
+        self.assertIn("slot_02", out)
+
+    def test_found_on_windows_in_the_game_folder_and_its_version_folders(self):
+        games = self.home / "Games" / "Upstream"
+        with mock.patch.object(saves, "WINDOWS", True):
+            with self.assertRaises(saves.Fail) as e:
+                saves.locate(saves.UPSTREAM, None, "--upstream")
+            self.assertIn("--upstream", str(e.exception))
+            version = games / "v3.0.1" / "user" / "save" / saves.USER_ID   # (Upstream's launcher: a folder per version)
+            make_save(version, b"V")
+            self.assertEqual(saves.locate(saves.UPSTREAM, None, "--upstream")[1], {saves.USER_ID: str(version)})
+            plain = games / "user" / "save" / saves.USER_ID                # (the 2.x builders' game folder)
+            make_save(plain, b"P")
+            self.assertEqual(saves.locate(saves.UPSTREAM, None, "--upstream")[1], {saves.USER_ID: str(plain)})
+
+    def test_import_copies_byte_for_byte_and_leaves_upstream_alone(self):
+        before = tree(self.hk)
+        old = tree(self.hs)
+        code, out, err = self.run_main("import", "upstream")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(self.hs), before)
+        self.assertEqual(tree(self.hk), before)
+        (backup,) = self.backup_dirs()
+        self.assertTrue(backup.name.startswith("import-upstream-"))
+        self.assertEqual(tree(backup), old)
+
+    def test_import_into_a_claysong_without_a_save(self):
+        shutil.rmtree(self.data / "claysong")
+        code, out, err = self.run_main("import", "upstream")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(self.data / "claysong" / "save" / saves.USER_ID), tree(self.hk))
+        self.assertEqual(self.backup_dirs(), [])
+
+    def test_export(self):
+        code, out, err = self.run_main("export", "upstream")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(self.hk), tree(self.hs))
+        (backup,) = self.backup_dirs()
+        self.assertTrue(backup.name.startswith("export-upstream-"))
+        shutil.rmtree(self.data / "upstream")
+        code, out, err = self.run_main("export", "upstream")   # (no Upstream save yet: made where Upstream looks)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(self.hk), tree(self.hs))
+
+    def test_folder_flags(self):
+        elsewhere = self.tmp / "Upstream portable"
+        make_save(elsewhere / "save" / saves.USER_ID, b"E", slots=("slot_01",))
+        for flag in ("--upstream", "--from"):
+            code, out, err = self.run_main("import", "upstream", flag, str(elsewhere))
+            self.assertEqual(code, 0, err)
+            self.assertEqual(tree(self.hs), tree(elsewhere / "save" / saves.USER_ID))
+        code, out, err = self.run_main("import", "lichii", "--upstream", str(elsewhere))
+        self.assertEqual(code, 1)
+        self.assertIn("--upstream", err)
+
+    def test_windows_import_into_a_game_folder_named_with_claysong(self):
+        # (the launcher's folder is the default, WindowsDefault below; a game folder is named with --claysong: its user\save)
+        hk = self.home / "Games" / "Upstream" / "user" / "save" / saves.USER_ID
+        make_save(hk, b"W")
+        game = self.tmp / "Claysong game"
+        with mock.patch.object(saves, "WINDOWS", True):
+            code, out, err = self.run_main("import", "upstream", "--claysong", str(game))   # (no such folder: nowhere to put it)
+            self.assertEqual(code, 1)
+            self.assertIn("no folder at", err)
+            game.mkdir(parents=True)
+            code, out, err = self.run_main("import", "upstream", "--claysong", str(game))
+            self.assertEqual(code, 0, err)
+        self.assertEqual(tree(game / "user" / "save" / saves.USER_ID), tree(hk))
+
+    def test_only_a_save_is_imported(self):
+        # (the launcher's checks, Core/UpstreamSaves.cs: only save files, none empty or over 4 MB, a progress.sav per slot)
+        before = tree(self.hs)
+        for name, spoil, why in (
+                ("extra file", lambda d: (d / "notes.txt").write_bytes(b"x"), "notes.txt is not a save file"),
+                ("in a slot", lambda d: (d / "slot_00" / "x.bin").write_bytes(b"x"), "slot_00/x.bin is not a save file"),
+                ("empty", lambda d: (d / "account.sav").write_bytes(b""), "account.sav is empty"),
+                ("large", lambda d: (d / "slot_00" / "progress.sav").write_bytes(b"\0" * (saves.MAX_SAVE_FILE + 1)),
+                 "slot_00/progress.sav is too large"),
+                ("no progress", lambda d: (d / "slot_00" / "progress.sav").unlink(), "slot_00 has no progress.sav")):
+            with self.subTest(name):
+                folder = self.tmp / ("bad " + name)
+                make_save(folder / "save" / saves.USER_ID, b"B", slots=("slot_00",))
+                spoil(folder / "save" / saves.USER_ID)
+                code, out, err = self.run_main("import", "upstream", "--upstream", str(folder))
+                self.assertEqual(code, 1, out)
+                self.assertIn(why, err)
+                self.assertIn("Nothing was copied", err)
+                self.assertEqual(tree(self.hs), before)
+        self.assertEqual(self.backup_dirs(), [])
+
+    def test_refused_while_upstream_runs(self):
+        self.running.return_value = ["Upstream"]
+        before = tree(self.hs)
+        code, out, err = self.run_main("import", "upstream")
+        self.assertEqual(code, 1)
+        self.assertIn("close Upstream first", err)
+        self.assertEqual(tree(self.hs), before)
+
+
+# ---- Saves in the repository: scrub, check-repo-saves and the JPEG they write and read (made-up files only) ----
+
+def picture_jpeg(width, height):
+    """A made-up JPEG with detail in it (an AC coefficient in every luma block), the frame of grey_jpeg's: what a real
+    thumbnail looks like to the checks"""
+    grey = saves.grey_jpeg(width, height)
+    head = grey[:grey.index(b"\xff\xda") + 14]
+    dc = [saves.huffman_codes(*saves.DC_LUMA), saves.huffman_codes(*saves.DC_CHROMA)]
+    ac = [saves.huffman_codes(*saves.AC_LUMA), saves.huffman_codes(*saves.AC_CHROMA)]
+    bits = []
+
+    def put(code, length):
+        bits.extend((code >> (length - 1 - i)) & 1 for i in range(length))
+
+    for _ in range(-(-height // 16) * -(-width // 16)):
+        for _ in range(4):
+            put(*dc[0][0])
+            put(*ac[0][0x01])
+            put(1, 1)
+            put(*ac[0][0x00])
+        for _ in range(2):
+            put(*dc[1][0])
+            put(*ac[1][0x00])
+    bits.extend([1] * (-len(bits) % 8))
+    scan = bytearray()
+    for i in range(0, len(bits), 8):
+        byte = int("".join(map(str, bits[i:i + 8])), 2)
+        scan += bytes([byte, 0]) if byte == 0xFF else bytes([byte])
+    return head + bytes(scan) + b"\xff\xd9"
+
+
+# (where the date's entries were in a real caption.sav, and a made-up date: 2026-11-14 09:41:07)
+DATE_AT = {"month": 280, "second": 288, "minute": 304, "day": 312, "hour": 328, "year": 360}
+DATE = {"year": 2026, "month": 11, "day": 14, "hour": 9, "minute": 41, "second": 7}
+HEALTH_AT = 272   # (0x1e55ecc5, the health it seems: kept)
+
+
+def caption(jpeg, scene=b"TestScene", map_=b"TestScene/Room_1", date=None, date_at=None, more=()):
+    """A made-up caption.sav: date ({field: value}, default DATE) at date_at ({field: entry offset}, default DATE_AT;
+    a field left out has no entry), and more [(field, entry offset)], a second entry for a field"""
+    head = bytearray(saves.CAPTION_JPEG)
+    head[:4] = saves.CAPTION_MAGIC
+    head[saves.CAPTION_CHECK:saves.CAPTION_CHECK + 4] = saves.CAPTION_JPEG_LEN.to_bytes(4, "little")
+    head[HEALTH_AT:HEALTH_AT + 8] = (0x1e55ecc5).to_bytes(4, "little") + (12).to_bytes(4, "little")
+    keys, date = dict(saves.CAPTION_DATE_KEYS), dict(DATE, **(date or {}))
+    for field, at in list((DATE_AT if date_at is None else date_at).items()) + list(more):
+        head[at:at + 8] = keys[field].to_bytes(4, "little") + date[field].to_bytes(4, "little")
+    head[saves.CAPTION_SCENE:saves.CAPTION_SCENE + len(scene)] = scene
+    head[saves.CAPTION_MAP:saves.CAPTION_MAP + len(map_)] = map_
+    head[saves.CAPTION_JPEG_LEN:saves.CAPTION_JPEG] = len(jpeg).to_bytes(4, "little")
+    return bytes(head) + jpeg
+
+
+NAME_AT = 100
+PROGRESS = bytes(range(256)) * 2   # (made up; "PLAYER" at NAME_AT stands for a name)
+PROGRESS = PROGRESS[:NAME_AT] + b"PLAYER\0\0" + PROGRESS[NAME_AT + 8:]
+
+
+class BackupFolder(Case):
+    """Where a copy's backup goes with no --backup-dir: the launcher's backups folder (ClaysongLauncher issue 188). On Linux
+    that is claysong/save-backup in the data folder, beside the saves; the script's backups from before stay where they are."""
+
+    def run_default(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = saves.main(list(args))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_linux_default_is_the_launchers(self):
+        with mock.patch.object(saves, "WINDOWS", False):
+            self.assertEqual(saves.default_backup_dir(), os.path.join(str(self.data), "claysong", "save-backup"))
+
+    def test_linux_default_without_xdg_data_home(self):
+        env = {k: v for k, v in os.environ.items() if k != "XDG_DATA_HOME"}
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(saves, "WINDOWS", False):
+            self.assertEqual(saves.default_backup_dir(),
+                             os.path.join(os.path.expanduser("~"), ".local", "share", "claysong", "save-backup"))
+
+    def test_windows_default_unchanged(self):
+        with mock.patch.object(saves, "WINDOWS", True):
+            self.assertEqual(saves.default_backup_dir(), os.path.join(str(self.localappdata), "Claysong", "oot-save-backups"))
+
+    def test_copy_backs_up_beside_the_saves_and_leaves_old_backups(self):
+        old = self.data / "oot-save-backups" / "import-orchid-20260101-000000"
+        make_save(old, b"OLD", slots=("slot_00",))
+        old_tree = tree(old)
+        before = tree(self.hs)
+        with mock.patch.object(saves, "WINDOWS", False):
+            code, out, err = self.run_default("import", "orchid")
+        self.assertEqual(code, 0, err)
+        new_root = self.data / "claysong" / "save-backup"
+        (backup,) = sorted(new_root.iterdir())
+        self.assertTrue(backup.name.startswith("import-orchid-"))
+        self.assertEqual(tree(backup), before)
+        # (the backups an older script made are left as they were: nothing moved, nothing added beside them)
+        self.assertEqual(sorted(p.name for p in old.parent.iterdir()), [old.name])
+        self.assertEqual(tree(old), old_tree)
+
+
+class RepoSaves(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.src = self.tmp / "profile-save"
+        (self.src / "slot_02").mkdir(parents=True)
+        (self.src / "account.sav").write_bytes(b"account")
+        (self.src / "option.sav").write_bytes(b"option")
+        (self.src / "slot_02" / "progress.sav").write_bytes(PROGRESS)
+        self.picture = picture_jpeg(543, 306)
+        (self.src / "slot_02" / "caption.sav").write_bytes(caption(self.picture))
+        self.saves = self.tmp / "assets" / "saves"
+        self.saves.mkdir(parents=True)
+        (self.saves / "README.md").write_text("# Saves in the repository\n")
+
+    def run_main(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = saves.main(list(args))
+        return code, out.getvalue(), err.getvalue()
+
+    def scrub(self, name="forestfolk-start", *extra):
+        return self.run_main("scrub", str(self.src), "--slot", "02", "--out", str(self.saves / name),
+                             "--name-field", "progress.sav:%d:8" % NAME_AT, *extra)
+
+    def passing(self):
+        code, out, err = self.scrub()
+        self.assertEqual(code, 0, err)
+        (self.saves / "forestfolk-start" / "README.md").write_text("Forest Village, by Hero's house, child\n\nMade fresh.\n")
+        self.assertEqual(saves.repo_save_problems(str(self.saves)), [])
+
+    # -- the JPEG --
+
+    def test_grey_jpeg_is_a_baseline_jpeg_of_that_size(self):
+        for width, height in ((543, 306), (1, 1), (16, 16), (17, 9), (640, 360)):
+            with self.subTest(size=(width, height)):
+                jpeg = saves.grey_jpeg(width, height)
+                markers = [m for m, _, _ in saves.jpeg_segments(jpeg)]
+                self.assertEqual(markers, [0xE0, 0xDB, 0xDB, 0xC0, 0xC4, 0xC4, 0xC4, 0xC4, 0xDA])
+                self.assertEqual(jpeg[:2] + jpeg[-2:], b"\xff\xd8\xff\xd9")
+                self.assertEqual(saves.jpeg_size(jpeg), (width, height))
+                blocks = saves.jpeg_blocks(jpeg)
+                mcus = -(-width // 16) * -(-height // 16)
+                self.assertEqual({c: (len(d), set(d), a) for c, (d, a) in blocks.items()},
+                                 {1: (4 * mcus, {0}, False), 2: (mcus, {0}, False), 3: (mcus, {0}, False)})
+                self.assertIsNone(saves.jpeg_is_mid_grey(jpeg))
+        self.assertLess(len(saves.grey_jpeg(543, 306)), 4096)
+
+    def test_grey_levels_read_back(self):
+        # (every level: the DC written is the DC read, through the byte stuffing; only 128 is mid-grey)
+        for level in range(0, 256, 5):
+            jpeg = saves.grey_jpeg(33, 17, level)
+            luma = saves.jpeg_blocks(jpeg)[1]
+            self.assertEqual(set(luma[0]), {round((level - 128) * 8 / saves.QUANT_LUMA[0])})
+            self.assertFalse(luma[1])
+            self.assertEqual(saves.jpeg_is_mid_grey(jpeg) is None, level == 128, level)
+        try:   # (an independent decoder, when this PC has one: the pixels are the level)
+            from PIL import Image
+        except ImportError:
+            return
+        for level in (0, 128, 200, 255):
+            img = Image.open(io.BytesIO(saves.grey_jpeg(543, 306, level)))
+            img.load()
+            self.assertEqual(img.size, (543, 306))
+            self.assertTrue(all(abs(lo - level) <= 1 and abs(hi - level) <= 1 for lo, hi in img.getextrema()))
+
+    def test_a_picture_is_not_grey(self):
+        self.assertEqual(saves.jpeg_size(self.picture), (543, 306))
+        self.assertIn("detail", saves.jpeg_is_mid_grey(self.picture))
+        grey = saves.grey_jpeg(543, 306)
+        self.assertIn("ends early", saves.jpeg_is_mid_grey(grey[:len(grey) - 500] + b"\xff\xd9"))
+        self.assertIn("after the scan", saves.jpeg_is_mid_grey(grey[:-2] + b"\x00\x00\xff\xd9"))
+        self.assertIn("not baseline", saves.jpeg_is_mid_grey(grey.replace(b"\xff\xc0", b"\xff\xc2", 1)))
+        self.assertIn("not a JPEG", saves.jpeg_is_mid_grey(b"\x89PNG\r\n\x1a\n" + grey))
+
+    # -- caption.sav --
+
+    def test_caption_layout(self):
+        good = caption(self.picture)
+        got = saves.caption_layout(good)
+        self.assertEqual((got["scene"], got["map"], got["width"], got["height"], got["jpeg"]),
+                         ("TestScene", "TestScene/Room_1", 543, 306, self.picture))
+        spoilt = {
+            "magic": b"\0\0\0\0" + good[4:],
+            "540": good[:540] + (1000).to_bytes(4, "little") + good[544:],
+            "length": good[:1392] + (len(self.picture) - 1).to_bytes(4, "little") + good[1396:],
+            "trailing": good + b"\0",
+            "no jpeg": good[:1396] + b"\0" * len(self.picture),
+            "name": good[:684] + b"\x01bad" + good[688:],
+            "short": good[:1000],
+        }
+        for what, data in spoilt.items():
+            with self.subTest(what):
+                with self.assertRaisesRegex(saves.Fail, "not the caption.sav layout understood"):
+                    saves.caption_layout(data)
+
+    # -- scrub --
+
+    def test_scrub_without_a_name_field_notes_there_is_none(self):
+        """This game's saves show no player name (the Load screen: picture, date, place, hearts): no field to set."""
+        code, out, err = self.run_main("scrub", str(self.src), "--slot", "02", "--out", str(self.saves / "forestfolk-start"))
+        self.assertEqual(code, 0, err)
+        self.assertIn("no player name to set", out)
+        for f in ("progress.sav", "caption.sav"):
+            self.assertEqual(int((self.saves / "forestfolk-start" / "slot_00" / f).stat().st_mtime), saves.SCRUB_TIME, f)
+
+    def test_scrub(self):
+        code, out, err = self.scrub()
+        self.assertEqual(code, 0, err)
+        dest = self.saves / "forestfolk-start"
+        self.assertEqual(sorted(str(p.relative_to(dest)) for p in dest.rglob("*")),
+                         ["README.md", "slot_00", os.path.join("slot_00", "caption.sav"),
+                          os.path.join("slot_00", "progress.sav")])
+        progress = (dest / "slot_00" / "progress.sav").read_bytes()
+        self.assertEqual(progress, PROGRESS[:NAME_AT] + b"FARM\0\0\0\0" + PROGRESS[NAME_AT + 8:])
+        new = (dest / "slot_00" / "caption.sav").read_bytes()
+        old = caption(self.picture)
+        dated = bytearray(old[:1392])
+        for field, at in DATE_AT.items():
+            dated[at + 4:at + 8] = saves.SCRUB_DATE[field].to_bytes(4, "little")
+        self.assertEqual(new[:1392], bytes(dated))   # (the header kept, but for the date and the JPEG's length)
+        self.assertEqual(new[HEALTH_AT:HEALTH_AT + 8], old[HEALTH_AT:HEALTH_AT + 8])
+        self.assertEqual({f: v for f, (_, v) in saves.caption_dates(new).items()},
+                         {"year": 2026, "month": 1, "day": 1, "hour": 0, "minute": 0, "second": 0})
+        for field, at in DATE_AT.items():
+            self.assertIn("caption.sav: the save date (%s at %d): %d -> %d" % (field, at, DATE[field],
+                                                                              saves.SCRUB_DATE[field]), out)
+        self.assertIn("the files' own; the Load screen's date is caption.sav's", out)
+        self.assertNotIn("(the Load screen's date)", out)
+        grey = saves.grey_jpeg(543, 306)
+        self.assertEqual(new[1392:], len(grey).to_bytes(4, "little") + grey)
+        self.assertIsNone(saves.jpeg_is_mid_grey(saves.caption_layout(new)["jpeg"]))
+        self.assertIn("player name at 100 (8 bytes, ascii): 504c415945520000 -> 4641524d00000000 (FARM)", out)
+        self.assertIn("the picture at 1396 (JPEG 543x306, %d bytes) replaced by a mid-grey JPEG 543x306 of %d bytes"
+                      % (len(self.picture), len(grey)), out)
+        self.assertIn("the JPEG's length at 1392: %d -> %d" % (len(self.picture), len(grey)), out)
+        self.assertIn("scene TestScene, map TestScene/Room_1", out)
+        self.assertIn("README.md: written from the template", out)
+        self.assertIn("first line is still the template's", " ".join(saves.repo_save_problems(str(self.saves))))
+        # (the source only read)
+        self.assertEqual((self.src / "slot_02" / "progress.sav").read_bytes(), PROGRESS)
+        self.assertEqual((self.src / "slot_02" / "caption.sav").read_bytes(), old)
+        code, out, err = self.scrub()
+        self.assertEqual(code, 1)
+        self.assertIn("already holds a save", err)
+
+    def test_scrub_refusals(self):
+        cases = []
+        cases.append(("bad name", lambda: None, ("ForestFolk Start",), "--out: a repo save's folder"))
+        cases.append(("profile", lambda: None, ("_profile",), "--out: a repo save's folder"))
+        cases.append(("no slot", lambda: None, ("x", "--slot", "07"), "has no slot_07"))
+        cases.append(("extra file", lambda: (self.src / "slot_02" / "notes.txt").write_bytes(b"x"), ("x",),
+                      "notes.txt besides"))
+        cases.append(("layout", lambda: (self.src / "slot_02" / "caption.sav").write_bytes(caption(self.picture) + b"\0"),
+                      ("x",), "not the caption.sav layout understood"))
+        cases.append(("huge picture", lambda: (self.src / "slot_02" / "caption.sav").write_bytes(
+            caption(saves.grey_jpeg(8, 8).replace(b"\x00\x08\x00\x08\x03", b"\x10\x00\x10\x00\x03", 1))), ("x",),
+            "larger than a file-select picture"))
+        def dates(**kw):
+            return lambda: (self.src / "slot_02" / "caption.sav").write_bytes(caption(self.picture, **kw))
+        cases.append(("no day", dates(date_at={f: o for f, o in DATE_AT.items() if f != "day"}), ("x",),
+                      "the date's day key 0xbd46f485 is not in the header"))
+        cases.append(("two minutes", dates(more=[("minute", 400)]), ("x",), "the date's minute key 0x27853bf7 is 2 times"))
+        cases.append(("key in the picture's length", dates(date_at=dict(DATE_AT, year=1388)), ("x",),
+                      "the date's year key 0x9811a3f7 is not whole"))
+        cases.append(("off the grid", dates(date_at=dict(DATE_AT, hour=332)), ("x",), "not 8-byte aligned"))
+        cases.append(("long name", lambda: None, ("x", "--name", "FARMFARMFARM"), "--name: up to 8"))
+        cases.append(("field", lambda: None, ("x", "--name-field", "account.sav:0:8"), "--name-field FILE"))
+        if os.name != "nt":
+            cases.append(("symlink", lambda: os.symlink(self.tmp / "secret", self.src / "slot_02" / "secret"), ("x",),
+                          "is a symlink"))
+        for what, spoil, args, why in cases:
+            with self.subTest(what):
+                backup = self.tmp / "keep"
+                shutil.copytree(self.src, backup)
+                spoil()
+                out_name, rest = args[0], list(args[1:])
+                argv = ["scrub", str(self.src), "--slot", "02", "--out", str(self.saves / out_name),
+                        "--name-field", "progress.sav:%d:8" % NAME_AT]
+                if "--slot" in rest:
+                    argv[3] = rest[rest.index("--slot") + 1]
+                    rest = []
+                code, out, err = self.run_main(*(argv + rest))
+                self.assertEqual(code, 1, out)
+                self.assertIn(why, err)
+                self.assertFalse((self.saves / out_name).exists())
+                shutil.rmtree(self.src)
+                backup.rename(self.src)
+
+    # -- check-repo-saves --
+
+    def test_check_passes(self):
+        self.passing()
+        code, out, err = self.run_main("check-repo-saves", str(self.saves))
+        self.assertEqual(code, 0, out)
+        self.assertIn("passes: 1 repo save(s)", out)
+        (self.saves / ".gitkeep").write_bytes(b"")
+        self.assertEqual(saves.repo_save_problems(str(self.saves)), [])
+
+    def test_check_refusals(self):
+        self.passing()
+        save = self.saves / "forestfolk-start"
+        cases = [
+            ("extra in save", lambda: (save / "notes.txt").write_text("x"), "forestfolk-start/notes.txt does not belong"),
+            ("extra in slot", lambda: (save / "slot_00" / "x.bin").write_bytes(b"x"), "slot_00/x.bin does not belong"),
+            ("second slot", lambda: shutil.copytree(save / "slot_00", save / "slot_01"), "slot_01 does not belong"),
+            ("settings", lambda: (save / "slot_00" / "longshot_options.ini").write_text("x"),
+             "longshot_options.ini does not belong"),
+            ("top level", lambda: (self.saves / "claysong_env.txt").write_text("x"), "claysong_env.txt does not belong"),
+            ("folder name", lambda: shutil.copytree(save, self.saves / "Bad Name"), "Bad Name does not belong"),
+            ("gitkeep", lambda: (self.saves / ".gitkeep").write_text("x"), ".gitkeep does not belong"),
+            ("profile", lambda: (self.saves / "_profile").mkdir() or (self.saves / "_profile" / "account.sav").write_bytes(
+                b"someone's account"), "_profile/ is not shipped any more"),
+            ("profile's account", lambda: (self.saves / "_profile").mkdir() or (self.saves / "_profile" / "account.sav")
+             .write_bytes(b"someone's account"), "_profile/account.sav: account.sav is made by the game"),
+            ("empty profile", lambda: (self.saves / "_profile").mkdir(), "_profile/ is not shipped any more"),
+            ("stray account", lambda: (save / "slot_00" / "account.sav").write_bytes(b"x"),
+             "forestfolk-start/slot_00/account.sav: account.sav is made by the game"),
+            ("stray option", lambda: (save / "option.sav").write_bytes(b"x"),
+             "forestfolk-start/option.sav: option.sav is made by the game"),
+            ("top account", lambda: (self.saves / "account.sav").write_bytes(b"x"),
+             "account.sav: account.sav is made by the game"),
+            ("date", lambda: (save / "slot_00" / "caption.sav").write_bytes(caption(saves.grey_jpeg(32, 32))),
+             "the save date is not 2026-01-01 00:00:00 (month 11, day 14, hour 9, minute 41, second 7): not scrubbed"),
+            ("year", lambda: (save / "slot_00" / "caption.sav").write_bytes(caption(saves.grey_jpeg(32, 32), date=dict(
+                saves.SCRUB_DATE, year=2025))), "(year 2025): not scrubbed"),
+            ("no date", lambda: (save / "slot_00" / "caption.sav").write_bytes(caption(saves.grey_jpeg(32, 32), date_at={})),
+             "the date's year key 0x9811a3f7 is not in the header"),
+            ("no readme", lambda: (save / "README.md").unlink(), "forestfolk-start/README.md is missing"),
+            ("top readme", lambda: (self.saves / "README.md").unlink(), "README.md is missing"),
+            ("empty readme", lambda: (save / "README.md").write_text("\n\n"), "has no first line"),
+            ("empty file", lambda: (save / "slot_00" / "progress.sav").write_bytes(b""), "progress.sav is empty"),
+            ("large", lambda: (save / "slot_00" / "progress.sav").write_bytes(b"\0" * (saves.REPO_CAPS["progress.sav"] + 1)),
+             "over the"),
+            ("picture", lambda: (save / "slot_00" / "caption.sav").write_bytes(caption(saves.grey_jpeg(32, 32, 90))),
+             "not flat mid-grey"),
+            ("real-sized picture", lambda: (save / "slot_00" / "caption.sav").write_bytes(caption(self.picture)),
+             "not flat mid-grey"),
+            ("layout", lambda: (save / "slot_00" / "caption.sav").write_bytes(caption(saves.grey_jpeg(8, 8)) + b"\0"),
+             "not the caption.sav layout understood"),
+        ]
+        if os.name != "nt":
+            cases.append(("symlink", lambda: (save / "slot_00" / "progress.sav").unlink() or
+                          os.symlink(self.tmp / "secret", save / "slot_00" / "progress.sav"),
+                          "slot_00/progress.sav is a symlink"))
+            cases.append(("linked save", lambda: os.symlink(save, self.saves / "linked"), "linked is a symlink"))
+        for what, spoil, why in cases:
+            with self.subTest(what):
+                keep = self.tmp / "keep"
+                shutil.copytree(self.saves, keep, symlinks=True)
+                spoil()
+                code, out, err = self.run_main("check-repo-saves", str(self.saves))
+                self.assertEqual(code, 1, out)
+                self.assertIn(why, out)
+                shutil.rmtree(self.saves)
+                keep.rename(self.saves)
+        self.assertEqual(saves.repo_save_problems(str(self.saves)), [])
+
+    def test_the_checkouts_repo_saves_pass(self):
+        # (whatever assets/saves holds in this checkout: every save added there is checked with the other tests)
+        self.assertEqual(saves.repo_save_problems(saves.REPO_SAVES), [])
+
+class WindowsDefault(Case):
+    """The Windows default for Claysong is the launcher's %APPDATA%\\Claysong\\save (docs/user/saves.md); the old game folder
+    (%USERPROFILE%\\Games\\Claysong\\user\\save, the 2.x Builder's and a build started on its own) is still found and said."""
+
+    def setUp(self):
+        super().setUp()
+        patch = mock.patch.object(saves, "WINDOWS", True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.launcher = self.appdata / "Claysong" / "save" / UID
+        self.fresh = self.appdata / "Claysong" / "save" / saves.USER_ID   # (where a save with none yet is made: the game's user)
+        self.old = self.home / "Games" / "Claysong" / "user" / "save" / UID
+        self.hk = self.home / "Games" / "Upstream" / "user" / "save" / UID
+
+    def test_the_launchers_folder_comes_first_then_the_old_game_folder(self):
+        self.assertEqual(saves.folders(saves.CLAYSONG), [str(self.appdata / "Claysong"), str(self.home / "Games" / "Claysong")])
+        with mock.patch.object(saves, "WINDOWS", False):
+            self.assertEqual(saves.folders(saves.CLAYSONG), [str(self.data / "claysong")])
+
+    def test_the_launchers_save_is_found_and_nothing_is_said(self):
+        make_save(self.launcher, b"R")
+        self.assertEqual(saves.locate(saves.CLAYSONG, None, "--claysong"),
+                         (str(self.appdata / "Claysong"), {UID: str(self.launcher)}))
+        code, out, err = self.run_main("list")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Claysong: %s" % (self.appdata / "Claysong"), out)
+        self.assertNotIn("old game folder", out)
+        self.assertNotIn("old game folder", err)
+
+    def test_the_old_game_folder_is_still_found_and_said(self):
+        make_save(self.old, b"O")
+        self.assertEqual(saves.locate(saves.CLAYSONG, None, "--claysong")[1], {UID: str(self.old)})
+        code, out, err = self.run_main("list")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Claysong: %s" % (self.home / "Games" / "Claysong"), out)
+        self.assertIn("the old game folder", out)
+        self.assertIn(str(self.appdata / "Claysong" / "save"), out)         # (where the launcher keeps it)
+        # (an export from it works and says it too)
+        make_save(self.hk, b"H")
+        code, out, err = self.run_main("export", "upstream")
+        self.assertEqual(code, 0, err)
+        self.assertIn("the old game folder", out)
+        self.assertEqual(tree(self.hk), tree(self.old))
+
+    def test_with_both_the_launchers_is_used_and_the_old_one_is_said(self):
+        make_save(self.launcher, b"R")
+        make_save(self.old, b"O")
+        self.assertEqual(saves.locate(saves.CLAYSONG, None, "--claysong")[1], {UID: str(self.launcher)})
+        code, out, err = self.run_main("list")
+        self.assertIn("Claysong: %s" % (self.appdata / "Claysong"), out)
+        self.assertIn("also holds a save", out)
+        self.assertIn(str(self.home / "Games" / "Claysong"), out)
+        make_save(self.hk, b"H")
+        code, out, err = self.run_main("export", "upstream")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(self.hk), tree(self.launcher))                  # (the launcher's save is the one copied)
+        self.assertIn("also holds a save", out)
+
+    def test_nothing_found_says_both_places(self):
+        with self.assertRaises(saves.Fail) as e:
+            saves.locate(saves.CLAYSONG, None, "--claysong")
+        for place in (self.appdata / "Claysong", self.home / "Games" / "Claysong"):
+            self.assertIn(str(place), str(e.exception))
+        self.assertIn("--claysong", str(e.exception))
+
+    def test_a_save_copied_in_with_none_goes_to_the_launchers_folder(self):
+        make_save(self.hk, b"H")
+        (self.home / "Games" / "Claysong").mkdir(parents=True)   # (a 2.x game folder with no save of its own)
+        code, out, err = self.run_main("import", "upstream")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(self.fresh), tree(self.hk))
+        self.assertFalse((self.home / "Games" / "Claysong" / "user").exists())
+        self.assertEqual(saves.default_backup_dir(), str(self.localappdata / "Claysong" / "oot-save-backups"))
+
+    def test_a_save_copied_in_goes_where_the_save_already_is(self):
+        make_save(self.old, b"O")
+        make_save(self.hk, b"H")
+        before_hk = tree(self.hk)
+        code, out, err = self.run_main("import", "upstream")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(self.old), before_hk)
+        self.assertIn("the old game folder", out)
+        self.assertFalse(self.launcher.exists())
+
+    def test_claysong_names_a_game_folder_or_a_user_folder(self):
+        make_save(self.hk, b"H")
+        game = self.tmp / "G"
+        (game / "user").mkdir(parents=True)
+        user = self.tmp / "U"
+        (user / "save").mkdir(parents=True)
+        empty = self.tmp / "E"
+        empty.mkdir()
+        for folder, where in ((game, game / "user" / "save" / saves.USER_ID), (user, user / "save" / saves.USER_ID),
+                              (empty, empty / "user" / "save" / saves.USER_ID)):
+            code, out, err = self.run_main("import", "upstream", "--claysong", str(folder))
+            self.assertEqual(code, 0, err)
+            self.assertEqual(tree(where), tree(self.hk), folder)
+            self.assertNotIn("the old game folder", out)
+        self.assertFalse(self.launcher.exists())
+        self.assertEqual(saves.locate(saves.CLAYSONG, str(user), "--claysong")[1], {saves.USER_ID: str(user / "save" / saves.USER_ID)})
+
+    def test_upstream_keeps_its_game_folder(self):
+        # (only Claysong's default moved: Upstream's is still %USERPROFILE%\Games\Upstream\user\save, made when that folder is there)
+        make_save(self.launcher, b"R")
+        code, out, err = self.run_main("export", "upstream")
+        self.assertEqual(code, 1)
+        self.assertIn("--upstream", err)
+        (self.home / "Games" / "Upstream").mkdir(parents=True)
+        code, out, err = self.run_main("export", "upstream")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tree(self.hk.parent / saves.USER_ID), tree(self.launcher))
+
+    def test_linux_says_nothing_of_old_folders(self):
+        with mock.patch.object(saves, "WINDOWS", False):
+            code, out, err = self.run_main("list")
+        self.assertNotIn("old game folder", out)
+
+if __name__ == "__main__":
+    unittest.main()

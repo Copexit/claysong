@@ -1,0 +1,835 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/memory-settings"
+name = "Memory settings"
+version = "1.0.0"
+description = "The hidden memory settings, each an environment switch before: video memory, captures, staging, the texture pools and the host's memory."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = []
+system = { enabled = "always", required = true }
+
+# (every setting here is hidden: no row in the menu. One is set for a run with its old switch, in the game's environment
+# (the builder resolves claysong_env.txt into it; "switch": gpu/vk/switches.def's SETTING row), or with LONGSHOT_SET=system/memory-settings:<key>=<value>)
+
+[[settings]]
+id = "mirror_heat_cap_kb"
+switch = "RX_VK_MIRROR_HEAT_CAP_KB"
+type = "slider"
+min = 0
+max = 9999
+step = 1
+default = 0
+label = "Mirror heat per binding"
+help = "The most a single binding adds to its pool's heat, in KB. 0 Auto: 1024. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "mirror_hot_mb"
+switch = "RX_VK_MIRROR_HOT_MB"
+type = "slider"
+min = 0
+max = 4096
+step = 1
+default = 0
+label = "Hot mirror heat"
+help = "The heat, in MB of bound bytes decayed, a buffer pool needs to take the last part of the mirror budget the small cap keeps. 0 Auto: 64. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "mirror_small_pct"
+switch = "RX_VK_MIRROR_SMALL_PCT"
+type = "slider"
+min = 0
+max = 100
+step = 1
+default = 0
+label = "Small mirrors' share"
+help = "The share of the mirror budget the mirrors of pools under mirror_hot_mb of heat may fill, in percent (100: no cap). 0 Auto: 70. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "buffer_mirrors"
+switch = "RX_VK_MIRROR"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Buffer-pool mirrors"
+help = "VRAM mirrors of the game's buffer pools. Auto: on discrete GPUs, off on integrated ones (device_policy.h mirrors). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "texture_capture_max_mb"
+switch = "RX_VK_TEX_CAPTURE_MAX_MB"
+type = "slider"
+min = 0
+max = 8192
+step = 1
+default = 0
+label = "Texture capture limit"
+help = "The largest uploaded texture, in MB, whose storage joins the submit-time memory capture. 0 Auto: 2048. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "staging_idle_seconds"
+switch = "RX_VK_STAGING_IDLE_S"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 3601
+step = 1
+default = 0
+label = "Staging idle"
+help = "Seconds a staging arena may go unused before it counts as stale and is freed. 0 Auto: 30 (5 while Linux memory pressure is on); else the value plus one (1: kept). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "staging_keep_mb"
+switch = "RX_VK_STAGING_KEEP_MB"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 8193
+step = 1
+default = 0
+label = "Idle staging kept"
+help = "The MB of idle staging arenas kept instead of freed, plus 1: 1 none, 257 256 MB. 0 Auto: 128 MB when the driver allows 6.5 GB or less, 256 MB elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "mirror_budget_mb"
+switch = "RX_VK_MIRROR_MB"
+type = "slider"
+min = 0
+max = 65537
+step = 1
+default = 0
+label = "Mirror budget"
+help = "The VRAM mirrors' budget in MB. 0 Auto: by VRAM (mirror_budget.h: a quarter, 2-3 GB cap; less on cards of 6.5 GB or less); else the value minus one. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "target_pool_idle_presents"
+switch = "RX_VK_POOL_IDLE"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 10001
+step = 1
+default = 0
+label = "Pooled target idle"
+help = "How many presents a pooled render target may wait unused before it is destroyed. 0 Auto: 64 on an integrated GPU while render targets' memory is taken by size, else 8; else the value minus one. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "retire_min_seconds"
+switch = "RX_VK_RETIRE_MIN_SECS"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 3601
+step = 1
+default = 0
+label = "Retired import short wait"
+help = "The shorter wait, in seconds, for a retired pool's import while the system heap is past its high mark. 0 Auto: 2; else the value minus one. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "retire_seconds"
+switch = "RX_VK_RETIRE_SECS"
+type = "slider"
+min = 0
+max = 3600
+step = 1
+default = 0
+label = "Retired import wait"
+help = "How long, in seconds, a retired (or valve-evicted) pool's import is held before it is freed, in the wait mode. 0 Auto: 30. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "sparse_spare_mb"
+switch = "RX_VK_SPARSE_SPARE_MB"
+type = "slider"
+min = 0
+max = 65537
+step = 1
+default = 0
+label = "Sparse spares"
+help = "The address space, in MB, the freed sparse mirrors' buffers kept for the next mirror of their size may hold together (never more than a quarter of the device's). 0 Auto: 4096; else the value minus one (1: none kept). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "target_pool_mb"
+switch = "RX_VK_TARGET_POOL_MB"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 65537
+step = 1
+default = 0
+label = "Render target pool"
+help = "The cap, in MB, on the pool of render targets kept for reuse. 0 Auto: a twelfth of the VRAM the driver allows, 256 to 768 MB; else the value minus one. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "target_pool_hold"
+switch = "RX_VK_TARGET_POOL_HOLD"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 100001
+step = 1
+default = 0
+label = "Render target hold"
+help = "The window, in presents, over which a render target's shape asked for in 3 of its last 128 presents keeps as many pooled images as one present of that window asked for at most. 0 Auto: 128; else the value minus one (1: off, the pool lets them go after their idle presents; 2: 128). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "target_reuse_memory"
+switch = "RX_VK_TARGET_REUSE_MEMORY"
+switchValues = ["", "0", "1", "2"]
+type = "choice"
+options = ["Auto", "New", "Fits", "By size"]
+default = 0
+label = "Render target memory reuse"
+help = "How a render target not in the pool gets its memory: a new allocation of its size (New), a pooled image's memory it fits in (Fits, up to 1.5 times its size or its size class) or more (By size). Auto: By size on an integrated GPU, Fits elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "texture_ahead_us"
+switch = "RX_VK_TEX_AHEAD_MS"
+switchAdd = 1
+switchScale = 1000
+type = "slider"
+min = 0
+max = 1000001
+step = 1
+default = 0
+label = "Texture prepare ahead"
+help = "The time, in microseconds, a light frame may spend preparing textures ahead of their first draw (with RX_VK_TEX_AHEAD=1). 0 Auto: 12000; else the value minus one. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "upload_budget_us"
+switch = "RX_VK_UPLOAD_BUDGET_MS"
+switchAdd = 1
+switchScale = 1000
+type = "slider"
+min = 0
+max = 1000001
+step = 1
+default = 0
+label = "Upload budget"
+help = "The per-frame upload time, in microseconds, after which new non-terrain ASTC textures wait a frame. 0 Auto: 12000; else the value minus one (1: no deferral). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "texture_budget_mb"
+switch = "RX_VK_VRAM_MB"
+type = "slider"
+min = 0
+max = 1048576
+step = 1
+default = 0
+label = "Texture budget"
+help = "The texture budget in MB, for a test, in place of the hardware rule. 0 Auto: by rule from the driver's allowance, the card's VRAM, system RAM and integrated or not (texture_budget.h). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "writeback_max_kb"
+switch = "RX_VK_WB_MAX_KB"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 1048577
+step = 1
+default = 0
+label = "Write-back whole limit"
+help = "The size in KB from which a GPU-written binding is written back only where the CPU reads or writes it. 0 Auto: 1024; else the value minus one (1: off). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "writeback_probation"
+switch = "RX_VK_WB_PROBATION"
+type = "slider"
+min = 0
+max = 100000
+step = 1
+default = 0
+label = "Write-back probation"
+help = "How many submissions write a large binding back whole before it may be left out of the write-back. 0 Auto: 8. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "writeback_shadow_mb"
+switch = "RX_VK_WB_SHADOW_MB"
+type = "slider"
+min = 0
+max = 65537
+step = 1
+default = 0
+label = "Write-back shadows"
+help = "The most VRAM the write-back diff's shadows may take, in MB. 0 Auto: an eighth of the allowed VRAM (512 MB if unknown), at most 512 MB on an integrated GPU; else the value minus one. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "astc_bc_min_mb"
+switch = "RX_VK_ASTC_BC_MB"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 1025
+step = 1
+default = 0
+label = "ASTC to BC from"
+help = "The size as RGBA8, in MB, from which a coarse-block decoded ASTC texture is re-encoded as BC3. 0 Auto: 1; else the value plus one. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "bc_idle_seconds"
+switch = "RX_VK_BC_IDLE_S"
+type = "slider"
+min = 0
+max = 3600
+step = 1
+default = 0
+label = "BC scratch idle"
+help = "Seconds of disuse after which the ASTC-to-BC scratch images are given back. 0: never. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "capture_spare_mb"
+switch = "RX_VK_CAP_SPARE_MB"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 8193
+step = 1
+default = 0
+label = "Spare capture buffers"
+help = "The MB of spare capture buffers kept for reuse, plus 1: 1 no limit, 65 64 MB. 0 Auto: 32 MB on cards allowing 6.5 GB or less, no limit elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "capture_eager_captures"
+switch = "RX_VK_CAPTURE_EAGER"
+type = "slider"
+min = 0
+max = 9999
+step = 1
+default = 0
+label = "New pools in the captures"
+help = "Keeps a newly made pool in the captures only for its first n captures. 0: no limit. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "capture_pool_mb"
+switch = "RX_VK_CAPTURE_POOL_MB"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 4097
+step = 1
+default = 0
+label = "Pools captured from the start"
+help = "The largest game pool, in MB, that joins the captures from when it is made. 0 Auto: 64; else the value plus one (1: none). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "descriptor_pool_div"
+switch = "RX_VK_DESC_POOL_DIV"
+type = "slider"
+min = 0
+max = 32
+step = 1
+default = 0
+label = "Descriptor pool share"
+help = "Each recording's descriptor pool an n-th (1 to 32) of its size, for the memory the driver keeps. 0 Auto: 1, full size. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "dmabuf_piece_mb"
+switch = "RX_VK_DMABUF_PIECE_MB"
+type = "slider"
+min = 0
+max = 4096
+step = 1
+default = 0
+label = "Dma-buf piece"
+help = "Caps each dma-buf piece of a pool at n MB, to try the sparse multi-piece path with the kernel limit raised. 0 Auto: udmabuf's size limit. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "evict_min_unused"
+switch = "RX_VK_EVICT_MIN_UNUSED"
+type = "slider"
+min = 0
+max = 9999
+step = 1
+default = 0
+label = "Eviction age"
+help = "The frames a texture must go unused before an over-budget eviction may take it. 0 Auto: 60. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "keep_finalized_mb"
+switch = "RX_VK_KEEP_FINALIZED_MB"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 4097
+step = 1
+default = 0
+label = "Finalized textures kept"
+help = "The MB of small finalized GPU-drawn textures kept from eviction. 0 Auto: 128; else the value plus one (1: none kept). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "malloc_trim_mb"
+switch = "RX_VK_MALLOC_TRIM_MB"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 4097
+step = 1
+default = 0
+label = "Malloc trim"
+help = "The MB of free malloc arena memory that start a malloc_trim on a worker. 0 Auto: 192 (64 while Linux memory pressure is on); else the value plus one (1: never trims). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "memory_mb"
+switch = "HOS_MEMORY_MB"
+type = "slider"
+min = 0
+max = 10000
+default = 0
+unit = "MB"
+label = "Game memory"
+help = "The memory the game is told it has, MB, up to 10000; the game sizes its heap from it. 0 (Auto): 9809 MB, a Switch 2 application's (3285 MB on the web)."
+hidden = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+restart = true
+
+[[settings]]
+id = "guest_memfd"
+switch = "HOS_GUEST_MEMFD"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Shared game memory"
+help = "Linux: the game's memory in a memfd, so the GPU imports its pages as dma-bufs. Off: anonymous memory, as before. On: the memfd even where /dev/udmabuf cannot be opened. Auto: the memfd where /dev/udmabuf can be opened."
+hidden = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+restart = true
+
+[[settings]]
+id = "ws_floor_mb"
+switch = "HOS_WS_FLOOR_MB"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 10000
+default = 0
+label = "Working set minimum"
+help = "Windows: the game's memory Windows keeps in RAM before it trims, MB plus one (1: none, Windows' own minimum; n + 1: n MB, at most 9999 and half the RAM). 0 (Auto): a quarter of the RAM, at most 4096 MB. HOS_WS_FLOOR_MB=<MB> sets it."
+hidden = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+restart = true
+
+[[settings]]
+id = "astc_chunk_mpx"
+switch = "RX_VK_ASTC_CHUNK_MPX"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 4097
+default = 0
+label = "ASTC upload chunk"
+help = "Decoded texels, in millions, per GPU ASTC upload submission before it is flushed to the queue, plus one (1: the whole upload in one submission). 0 Auto: 16. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "avail_reserve_mb"
+switch = "RX_VK_AVAIL_RESERVE_MB"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 10000
+default = 0
+label = "Available RAM reserve"
+help = "Physical RAM (MemAvailable), in MB (up to 9999), the renderer leaves free on Linux before it frees its own, plus one (1: the check off). 0 Auto: 1536. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "bc_layers"
+switch = "RX_VK_BC_LAYERS"
+type = "slider"
+min = 0
+max = 8
+default = 0
+label = "BC scratch layers"
+help = "How many layers the 2048 x 2048 ASTC-to-BC scratch images have, which is how many one run decodes and encodes at a level over 1024 (1 to 8). 0 Auto: 1. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "bc_small_layers"
+switch = "RX_VK_BC_SMALL_LAYERS"
+type = "slider"
+min = 0
+max = 8
+default = 0
+label = "Small BC scratch layers"
+help = "How many layers the small (1024 x 1024) ASTC-to-BC scratch has (1 to 8; 1: no small scratch, so no groups of levels either). 0 Auto: 8 on RADV, NVIDIA's driver and AMD's Windows driver, 1 elsewhere. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "commit_reserve_mb"
+switch = "RX_VK_COMMIT_RESERVE_MB"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 1048577
+default = 0
+label = "Commit reserve"
+help = "The MB (up to 9999) of commit (or swap, on Linux) the textures leave free for the rest of the system, plus one (1: the rule off). 0 Auto: 2560 (Windows' commit rule; Linux pressure's own default). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "compact_min_free_mb"
+switch = "RX_VK_COMPACT_MB"
+type = "slider"
+min = 0
+max = 8192
+default = 0
+label = "Compaction free space"
+help = "The MB that must be free in the textures' pool before a VRAM compaction run starts (1 and up). 0 Auto: a sixteenth of the driver's VRAM allowance, held to 64-512 MB (512 when it is not known). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "drop_shader_modules"
+switch = "RX_VK_DROP_MODULES"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Drop shader modules"
+help = "The shader modules let go (On) or kept (Off) after the precompile. Auto: on Linux, let go with 20 GB of RAM or less or a memory shortfall at the start, kept otherwise. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "image_block_mb"
+switch = "RX_VK_IMAGE_BLOCK_MB"
+type = "slider"
+min = 0
+max = 1024
+default = 0
+label = "Image pool block"
+help = "The size, in MB, of the image pools' memory blocks (16 and up). 0 Auto: 32. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "image_prealloc_blocks"
+switch = "RX_VK_IMAGE_PREALLOC"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 257
+default = 0
+label = "Blocks made at the start"
+help = "How many blocks the textures' pool makes at the start, plus one (1: none). 0 Auto: 15% of VRAM in blocks (2-24), 8% (2-12) under 8 GB; none on an integrated GPU. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "import_cap_mb"
+switch = "RX_VK_IMPORT_CAP_MB"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 10000
+default = 0
+label = "Import valve cap"
+help = "Caps the budget the idle-import valve measures against, in MB (up to 9999), plus one (1: no cap at 12 GB and above). 0 Auto: 4500 MB when the heap budget is 12 GB or more, the heap's own budget below. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "import_chunk_mb"
+switch = "RX_VK_IMPORT_CHUNK_MB"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 1025
+default = 0
+label = "Import chunk"
+help = "The chunk size, in MB, game memory is imported by, and so a pool mirror's least size, plus one (1: by pool). 0 Auto: 4 where pools have VRAM mirrors (discrete cards), 16 without. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "import_high_pct"
+switch = "RX_VK_IMPORT_HIGH"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 101
+default = 0
+label = "Import give-back high"
+help = "The percent of the system heap budget past which idle (and retired) imports of game memory are given back, plus one (1: the valve off). 0 Auto: 85 on Linux and Windows NVIDIA, off on Windows AMD and Intel; the retired valve 85. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "import_low_pct"
+switch = "RX_VK_IMPORT_LOW"
+type = "slider"
+min = 0
+max = 95
+default = 0
+label = "Import give-back low"
+help = "The percent of the system heap budget the import give-back valves bring usage down to (10 to 95). 0 Auto: 70 for the idle-import valve, 75 for the retired valve. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "import_span_mb"
+switch = "RX_VK_IMPORT_SPAN_MB"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 1025
+default = 0
+label = "Import span"
+help = "Up to this size, in MB, an import also takes the chunks of game pools that run across its ends, plus one (1: never). 0 Auto: 64. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "keep_shader_modules"
+switch = "RX_VK_KEEP_MODULES"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Keep shader modules"
+help = "On keeps the shader modules after the precompile whatever the RAM rule says. Auto: the RAM rule (drop_shader_modules). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "keep_retired_imports"
+switch = "RX_VK_KEEP_RETIRED"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Keep retired imports"
+help = "Retired pools' imports kept for the session (On), or given back as soon as the GPU is past them (Off), on every OS and vendor. Auto: freed after a wait on Windows AMD and Intel, at once on Linux and Windows NVIDIA. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "late_defer"
+switch = "RX_VK_LATE_DEFER"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Late pages deferred"
+help = "A capture's late pages left to the CPU reads that need them (On) instead of waited for at the capture's take (Off), where the pools have no mirror. Auto: as the early readbacks, where pools have no mirror; always off with mirrors. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "low_vram_mips"
+switch = "RX_VK_LOW_VRAM_MIPS"
+switchValues = ["", "0"]
+type = "choice"
+options = ["Auto", "Off"]
+label = "Low-VRAM texture limits"
+help = "Off turns off the smaller texture limits (1024 wide, 8 MB) used on low-VRAM PCs at Minimum and 6 GB cards at Low. Auto: on at Minimum's settings when the driver allows 4.5 GiB or less, or on an integrated GPU with 16 GB of RAM or less; and on a 6 GB card at Low or Minimum. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]

@@ -1,0 +1,59 @@
+[package]
+name = "build-driver"
+description = "The builder's driver: a player's dump to a game folder, the stages in order with their caches, the work folder and the stores, the game folder's files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tracing.workspace = true
+# (the broker's `trust`: the game's own rule for a narrowing of trust.json, without the mod runtime)
+api = { workspace = true, default-features = false }
+build-assets.workspace = true
+build-compile.workspace = true
+build-core.workspace = true
+build-tools = { workspace = true, features = ["pack"] }
+# (the game's broker ops, broker.rs: a symlink or a file opened as the system opens it, the stamp's addresses)
+crash.workspace = true
+game-files.workspace = true
+image.workspace = true
+launcher-profile.workspace = true
+lift.workspace = true
+# (mod: the Mod API's tools and its channel ops, modhook.rs; the store of source mods in the storage budget)
+mod-store.workspace = true
+modtool.workspace = true
+# (the record's "mods": the stamp the game checks its build against)
+mods-stamp.workspace = true
+code-mods.workspace = true
+# (net.rs: mods' network for the game, the builder's engine)
+net-broker.workspace = true
+# (net.rs: a packaged mod's manifest read out of its package)
+mod-archive.workspace = true
+# (play::mods_stamp: a launcher profile's code mods, the Mod API's layer over launcher-profile)
+profile-mods.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+ruzstd.workspace = true
+# (the script system mods' shipped files: the rule the game's table of them is hashed by)
+schema.workspace = true
+memmap2.workspace = true
+sha1_smol.workspace = true
+sites.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# (the broker's save_download: the game's file handle duplicated out of its process)
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Threading"] }
+
+[dev-dependencies]
+# (the synthetic .nup builder, for tests/driver.rs's index of a moved .nup)
+game-files = { workspace = true, features = ["testkit"] }
+# (net.rs's test: a packaged mod)
+mod-archive = { workspace = true, features = ["testkit"] }
+
+[lints]
+workspace = true

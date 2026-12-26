@@ -1,0 +1,35 @@
+# The hook sites the sprint-walk built-in mod (system/sprint-walk) owns, in the core's format (game/sites/sites.toml,
+# docs/dev/reference/hooks.md): each site's definition and where it is in each supported game build (its builds.<build
+# id> entry). Read with the core's by the one reader (game/crates/site-table); each site's flag and slot is made from its
+# row (game-sites' build.rs). A build with no place for one of these sites leaves the whole mod out, and the game holds
+# it back with why.
+format = 1
+
+# Sprint (mods/sprint-walk).
+[[site]]
+name = "sprint.hero"
+engine = "hos_site_sprint_hero"
+doc = "Hero's movement update has loaded his input flags into x10 (x19 Hero), before the sprint's start and keep tests"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:hero", "x10:u64:flags"]
+# e0f3ccfa: Sprint (mods/sprint-walk): two places load Hero's input flags, whose bit 4 is the dash input, the game's own run after
+# a roll. Hero's movement update (f_804caa80) loads them into x10 for the sprint's start and keep tests; his stance and
+# camera update (f_80c225d0) loads their low byte into x8. Hero is in x19 at both. The callbacks OR the bit in while
+# Sprint runs, after each load, where the text patch they replaced put its call.
+signature_offset = 0x3d10
+signature = "f9402a6a b9402e69 f940014a 37a00009/fff8001f"   # (ldr x10, [x19, #0x50]; ldr w9, [x19, #0x2c]; ldr x10, [x10]; tbnz w9, #20, *)
+builds.e0f3ccfa = { fn = "f_804caa80", offset = 0x3d18 }
+
+[[site]]
+name = "sprint.stance"
+engine = "hos_site_sprint_stance"
+doc = "Hero's stance and camera update has loaded his input flags' low byte into x8 (x19 Hero), before it tests the dash bit"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:hero", "w8:u8:flags"]
+signature_offset = 0x5968
+signature = "f9402a68 39400108 37200008/fff8001f"   # (ldr x8, [x19, #0x50]; ldrb w8, [x8]; tbnz w8, #4, *)
+builds.e0f3ccfa = { fn = "f_80c225d0", offset = 0x596c }

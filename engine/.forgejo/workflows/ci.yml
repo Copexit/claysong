@@ -1,0 +1,736 @@
+# The checks of every pull request to main and every push to it (docs/dev/reference/ci.md): lint (pre-commit,
+# ShellCheck, actionlint); the third-party parts; the Rust workspace's checks (rustfmt, clippy,
+# cargo test, then the builder end to end on a synthetic game, from the same build); the host's C compiled for Windows
+# (scripts/check_host_compile.py, with llvm-mingw); the renderer built alone for Linux and Windows, without and with AMD
+# FSR 4, when the change touches it (longshot-builder dev compile --only renderer); tests/run_all.py's game-free checks, in
+# 2 parts (the shader recompiler's SPIR-V fixtures among them); the website's build and checks, whose dist/ is the pull
+# request's preview (ClaysongAdmin/Release's claysong-website-preview.yml). The title and the description are pr-description.yml's. No game data is involved.
+# There is no Windows runner: what only Windows can check is in docs/dev/reference/releases.md, "Windows tester".
+#
+# The jobs that need tools run in a CI image (scripts/linux/checks.Dockerfile, its tools installed by
+# scripts/linux/ci_setup.sh): git.upstream.invalid/claysongdev/claysong-ci-checks:<tag> (the compilers and Rust: rust,
+# host-windows, tests) or claysong-ci-lite:<tag> (lint, website), each tag a hash of the images' inputs, which
+# ClaysongAdmin/Release's claysong-ci-image.yml pushes from main only. A pull request that changes those inputs has
+# no image yet: its jobs run ci_setup.sh first, on the runners' own Ubuntu 24.04, so it is checked with its own tools
+# and pushes nothing (job changes, scripts/linux/ci_image.sh). Caches are read by every run and written only by a push
+# to main, so a pull request never writes what another reads (docs/dev/reference/ci.md, Caches): main's tree (scripts/ci_git_base.sh), the registry crates'
+# builds (scripts/ci_cargo_prune.py), ccache's objects, llvm-mingw's and tools.lock's downloads. A pull request that
+# changes only the site, the docs or the other workflows' files skips the compiling jobs (job changes,
+# scripts/ci_changes.py); a push to main runs every job. A pull request's newer push cancels its older run.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # (CI builds each crate once: no incremental state, which would only be written, never read. No debug info in the
+  # checks' dev builds: they linking faster and the dependencies' cache is smaller, and a failing test still names its file
+  # and line)
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+
+jobs:
+  # (what the other jobs need. The CI image: its tag is a hash of its inputs at this commit, and the registry is asked
+  # whether it has it (scripts/linux/ci_image.sh image); when not, the jobs run on the runners' own image and install the
+  # tools first. Whether rust and host-windows are needed: on a pull request, not when it changes only the site, the
+  # docs or the other workflows' files (scripts/ci_changes.py, the base's; anything unsure runs them). A push or a run
+  # by hand runs everything. A job not needed shows as skipped, which Forgejo and forge.py count as passed)
+  changes:
+    name: What the change needs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.files.outputs.code || 'true' }}
+      # (a base whose ci_changes.py says no renderer= takes code=)
+      renderer: ${{ steps.files.outputs.renderer || steps.files.outputs.code || 'true' }}
+      checks: ${{ steps.image.outputs.checks }}
+      checks_ready: ${{ steps.image.outputs.checks_ready }}
+      lite: ${{ steps.image.outputs.lite }}
+      lite_ready: ${{ steps.image.outputs.lite_ready }}
+    steps:
+      - name: Check out the CI images' inputs
+        uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/linux/ci_image.sh
+            scripts/linux/ci_setup.sh
+            scripts/linux/checks.Dockerfile
+            scripts/ci_rust.sh
+            scripts/fetch_commit.sh
+            mise.toml
+            mise.lock
+            .pre-commit-config.yaml
+          sparse-checkout-cone-mode: false
+      - name: The CI images
+        id: image
+        # (the public address, not github.server_url: a job's server_url is the forge inside the server, claysong-git:3000,
+        # a name the runner's container engine does not resolve, and the image is pulled by the host it names)
+        run: scripts/linux/ci_image.sh image https://git.upstream.invalid
+      - name: Check out the base's scripts (in base/)
+        if: github.event_name == 'pull_request'
+        uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Whether the compiling jobs are needed (the pull request's files, by the base's script)
+        id: files
+        if: github.event_name == 'pull_request'
+        env:
+          FORGEJO_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -f base/scripts/ci_changes.py ]; then
+            python3 -I base/scripts/ci_changes.py --server "${{ github.server_url }}" --repo "${{ github.repository }}" --pr "$PR_NUMBER"
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"   # (a base from before the script: everything runs)
+          fi
+
+  # (pre-commit on what the change touches (whitespace, YAML and JSON, gitleaks, ruff: .pre-commit-config.yaml), as
+  # `mise run lint` runs it, its hooks fetched in the image; ShellCheck on every shell script under scripts/; actionlint
+  # on the workflows. The range is the pull request's base, or the push's previous tip, to the commit: both commits
+  # fetched alone, so no history is needed)
+  lint:
+    name: Lint (pre-commit, ShellCheck, actionlint)
+    needs: changes
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ needs.changes.outputs.lite }}
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tools (no CI image for this commit yet)
+        if: needs.changes.outputs.lite_ready != 'true'
+        run: scripts/linux/ci_setup.sh --github-env --image lite
+      - name: pre-commit on the changed files
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          ORIGIN: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$PWD"
+          if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ] &&
+            git fetch -q --depth=1 "$ORIGIN" "$BASE"; then
+            mapfile -d '' files < <(git diff -z --name-only --diff-filter=d "$BASE" HEAD)
+            echo "${#files[@]} files changed since ${BASE:0:12}"
+            if [ ${#files[@]} -gt 0 ]; then pre-commit run --show-diff-on-failure --files "${files[@]}"; fi
+          else
+            pre-commit run --show-diff-on-failure --all-files
+          fi
+      - name: ShellCheck (scripts/)
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          mapfile -d '' files < <(find scripts -type f -name '*.sh' -print0)
+          shellcheck --version
+          if [ ${#files[@]} -gt 0 ]; then shellcheck -S error "${files[@]}"; fi
+      - name: actionlint (the workflows)
+        if: ${{ !cancelled() }}
+        run: |
+          actionlint -version
+          actionlint -color -config-file .forgejo/actionlint.yaml .forgejo/workflows/*.yml
+
+  # (scripts/check_third_party.py: every part as its notes say, and the pull request's changes to them. Python's
+  # standard library only: the runners' own image. third-party.yml keeps the nightly comparison with upstream)
+  third-party:
+    name: Third-party parts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the commit, with its history
+        uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none   # (history without file contents: the server sends commits and trees only; files come when read)
+          persist-credentials: false
+      - name: Every third-party part
+        run: python3 -I scripts/check_third_party.py
+      - name: The pull request's changes to them
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: |
+          git fetch -q origin "${{ github.base_ref }}"
+          python3 -I scripts/check_third_party.py --base FETCH_HEAD
+
+  # (the Rust workspace's checks: longshot-builder's crates, its lifter among them, and longshot-rs, as `mise run rust` runs
+  # them; then the builder end to end on a synthetic game (builder/crates/synthetic-game): a made-up AArch64 program
+  # packed as a game, lifted, compiled and linked by longshot-builder's stages, and run, no game data, from cargo test's
+  # own build. build-compile's compile_linking test compiles and links with clang and ld.lld, a64's llvm_mc test compares the
+  # decoder with llvm-mc: both fail when their tool is missing (CLAYSONG_NO_CLANG=1 skips them, never here); the image
+  # has the distribution's clang, lld and llvm-mc)
+  rust:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: Rust (rustfmt, clippy, cargo test, end to end)
+    runs-on: ubuntu-24.04
+    env:
+      LLVM_MC: /usr/bin/llvm-mc   # (named, the a64 decoder's check against it runs rather than skips)
+    container:
+      image: ${{ needs.changes.outputs.checks }}
+    timeout-minutes: 40
+    steps:
+      # (main's tree from this runner's cache, so that checkout fetches only what the commit adds; anything amiss, and it
+      # fetches all as before: scripts/ci_git_base.sh)
+      - name: Restore main's tree (git-base)
+        uses: https://github.com/actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/git-base
+          key: git-base
+      - name: Seed the checkout
+        env:
+          BASE: ${{ runner.temp }}/git-base
+          ORIGIN: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          tip=$(git --git-dir="$BASE" rev-parse -q --verify 'refs/heads/base^{commit}' 2> /dev/null) || exit 0
+          if git init -q . && git remote add origin "$ORIGIN" && cp "$BASE/shallow" .git/shallow &&
+            echo "$BASE/objects" > .git/objects/info/alternates && git update-ref --no-deref HEAD "$tip"; then
+            echo "main's ${tip:0:12} as the checkout's base"
+          else
+            rm -rf .git
+          fi
+      - name: Check out source
+        uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # (Claysong's own shaders compiled into gen/shaders/ with the pinned glslang: nothing compiled is checked in,
+      # builder/crates/gen-shaders)
+      - name: The generated shaders
+        run: scripts/ci_shaders.sh
+      - name: The checkout's own objects
+        run: scripts/ci_git_base.sh dissociate
+      - name: main's tree for later runs
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: scripts/ci_git_base.sh save
+      - name: Save main's tree (git-base)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: https://github.com/actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/git-base
+          key: git-base
+      - name: The tools (no CI image for this commit yet)
+        if: needs.changes.outputs.checks_ready != 'true'
+        run: scripts/linux/ci_setup.sh --github-env --image checks
+      - name: The Rust version
+        id: rust
+        run: |
+          echo "version=$(sed -n 's/^rust = { version = "\([0-9.]*\)".*/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
+          rustc --version
+      # (the registry crates, downloaded and built, for Cargo.lock and mise.toml's Rust: a checkout's new times make cargo
+      # build the workspace's own crates again whatever a cache holds, so only the dependencies are kept
+      # (scripts/ci_cargo_prune.py), one entry per lock. Read by every run, written only by a push to main; host-windows
+      # reads it too. $CARGO_HOME is the image's /opt/cargo)
+      - name: Restore the registry crates' builds
+        id: cache-restore
+        uses: https://github.com/actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /opt/cargo/registry/index
+            /opt/cargo/registry/cache
+            target
+          key: rust-deps-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-deps-${{ steps.rust.outputs.version }}-
+      - name: rustfmt
+        run: cargo fmt --all --check
+      - name: clippy
+        if: ${{ !cancelled() }}
+        # (modtool apart: it runs the game's crates on host-sys's fake host, which one invocation would unify into
+        # the game's crates and compile their real host paths out of the checks; mise.toml's rust task says the same)
+        run: |
+          cargo clippy --workspace --exclude modtool --all-targets --locked -- -D warnings
+          cargo clippy -p modtool --all-targets --locked -- -D warnings
+      # (the files generated into the repository, checked in and compared with what their sources make now: schema-gen's
+      # from the mod API's schema (docs/modding/api-schema.md), ffi-gen's game/game.h and host-sys's ffi.rs
+      # (docs/dev/reference/ffi.md))
+      - name: The generated files
+        if: ${{ !cancelled() }}
+        run: |
+          cargo run -q -p schema-gen --locked -- --check
+          cargo run -q -p ffi-gen --locked -- --check
+      - name: cargo test
+        if: ${{ !cancelled() }}
+        # (modtool apart, as clippy above)
+        run: |
+          cargo test --workspace --exclude modtool --locked
+          cargo test -p modtool --locked
+      # (cargo test's build again, the workspace's features and all, with its one ignored test asked for: nothing is
+      # compiled twice)
+      - name: The synthetic game, end to end
+        if: ${{ !cancelled() }}
+        env:
+          CLAYSONG_E2E: '1'
+        run: cargo test --workspace --exclude modtool --locked --test end_to_end -- --ignored --nocapture
+      - name: The dependencies alone, for the cache
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache-restore.outputs.cache-hit != 'true' }}
+        run: python3 -I scripts/ci_cargo_prune.py
+      - name: Save the registry crates' builds
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache-restore.outputs.cache-hit != 'true' }}
+        uses: https://github.com/actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /opt/cargo/registry/index
+            /opt/cargo/registry/cache
+            target
+          key: rust-deps-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+
+  # (the host's C as a player's Windows build compiles it, with llvm-mingw's Linux build of tools.lock's release: every
+  # host unit build-compile plans, with its flags, compiled -fsyntax-only against a synthetic gen/rt (the lift's runtime
+  # headers): the Windows branches of host code are compiled on every change, with no game and no Windows runner)
+  host-windows:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: Host C for Windows (llvm-mingw, compile only)
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ needs.changes.outputs.checks }}
+    timeout-minutes: 20
+    steps:
+      # (main's tree from this runner's cache, so that checkout fetches only what the commit adds; anything amiss, and it
+      # fetches all as before: scripts/ci_git_base.sh)
+      - name: Restore main's tree (git-base)
+        uses: https://github.com/actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/git-base
+          key: git-base
+      - name: Seed the checkout
+        env:
+          BASE: ${{ runner.temp }}/git-base
+          ORIGIN: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          tip=$(git --git-dir="$BASE" rev-parse -q --verify 'refs/heads/base^{commit}' 2> /dev/null) || exit 0
+          if git init -q . && git remote add origin "$ORIGIN" && cp "$BASE/shallow" .git/shallow &&
+            echo "$BASE/objects" > .git/objects/info/alternates && git update-ref --no-deref HEAD "$tip"; then
+            echo "main's ${tip:0:12} as the checkout's base"
+          else
+            rm -rf .git
+          fi
+      - name: Check out source
+        uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The checkout's own objects
+        run: scripts/ci_git_base.sh dissociate
+      - name: The tools (no CI image for this commit yet)
+        if: needs.changes.outputs.checks_ready != 'true'
+        run: scripts/linux/ci_setup.sh --github-env --image checks
+      - name: The Rust version and llvm-mingw's
+        id: versions
+        run: |
+          echo "rust=$(sed -n 's/^rust = { version = "\([0-9.]*\)".*/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
+          echo "llvm=$(python3 -I scripts/longshot_builder.py llvm-mingw --name --host linux)" >> "$GITHUB_OUTPUT"
+      # (the downloads only, llvm-mingw's archive and tools.lock's, each checked by its size and SHA-256 when taken: read by
+      # every run, written only by a push to main, when missing)
+      - name: Restore llvm-mingw's archive
+        id: llvm-cache
+        uses: https://github.com/actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/llvm/.cache
+          key: ${{ steps.versions.outputs.llvm }}-archive
+      - name: Restore tools.lock's Windows downloads
+        id: tools-cache
+        uses: https://github.com/actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/tools-cache
+          key: windows-tools-downloads-${{ hashFiles('tools.lock') }}
+      # (the rust job's cache, read only: the builder below is built with most of the same registry crates)
+      - name: Restore the registry crates' builds
+        uses: https://github.com/actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /opt/cargo/registry/index
+            /opt/cargo/registry/cache
+            target
+          key: rust-deps-${{ steps.versions.outputs.rust }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-deps-${{ steps.versions.outputs.rust }}-
+      - name: llvm-mingw
+        run: echo "CLAYSONG_MINGW=$(python3 -I scripts/longshot_builder.py llvm-mingw "$RUNNER_TEMP/llvm" --host linux)" >> "$GITHUB_ENV"
+      # (tools.lock's windows-x64 libraries, what a player's Windows build compiles with: the Vulkan, SPIR-V and VMA
+      # headers, FFmpeg's and dav1d's)
+      - name: tools.lock's headers and FFmpeg
+        run: >-
+          cargo run --locked -q -p build-tools --
+          install "$RUNNER_TEMP/win-tools" --system windows-x64 --only headers ffmpeg --cache "$RUNNER_TEMP/tools-cache"
+      # (ccache over the -fsyntax-only compiles, as the tests job's: read by every run, written only by a push to main,
+      # keyed by llvm-mingw's version and the host's sources, the nearest older entry restored. The work folder in the checkout and
+      # CCACHE_BASEDIR the checkout, so every path in a command is the same each run; the compiler checked by
+      # llvm-mingw's name, not its unpacked file's time)
+      - name: Compiler cache
+        id: ccache
+        env:
+          LLVM: ${{ steps.versions.outputs.llvm }}
+        run: |
+          {
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+            echo "CCACHE_MAXSIZE=300M"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_NOHASHDIR=1"
+            echo "CCACHE_COMPILERCHECK=string:$LLVM"
+          } >> "$GITHUB_ENV"
+          echo "prefix=ccache-host-windows-$LLVM-" >> "$GITHUB_OUTPUT"
+          echo "key=ccache-host-windows-$LLVM-${{ hashFiles('host/**', 'game/**', 'tools.lock') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore the compiler cache
+        id: ccache-restore
+        uses: https://github.com/actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.key }}
+          restore-keys: ${{ steps.ccache.outputs.prefix }}
+      - name: The host's C, for Windows
+        env:
+          RX_TARGET: windows
+          RX_MARCH: x86-64-v3
+        run: |
+          ccache -z > /dev/null
+          CLAYSONG_HEADERS="$RUNNER_TEMP/win-tools/tools/headers" CLAYSONG_FFMPEG="$RUNNER_TEMP/win-tools/tools/ffmpeg" python3 -I scripts/check_host_compile.py \
+            --work "$GITHUB_WORKSPACE/.host-windows" --jobs "$(nproc)" --launcher ccache
+          ccache --show-stats
+      - name: Save the compiler cache
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: https://github.com/actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.key }}
+      - name: Save llvm-mingw's archive
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.llvm-cache.outputs.cache-hit != 'true' }}
+        uses: https://github.com/actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/llvm/.cache
+          key: ${{ steps.versions.outputs.llvm }}-archive
+      - name: Save tools.lock's Windows downloads
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.tools-cache.outputs.cache-hit != 'true' }}
+        uses: https://github.com/actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/tools-cache
+          key: windows-tools-downloads-${{ hashFiles('tools.lock') }}
+
+  # (the renderer alone, as a player's build compiles it (compile --only renderer: no lift, no game), for Linux and for
+  # Windows, without and with AMD FSR 4: a build check, which ships nothing (it was the release's, after its uploads).
+  # Only when the change touches what that compile reads (scripts/ci_changes.py's RENDERER); a push to main runs it. The
+  # builder is a developer's, cargo's dev build over the rust job's cache (read only); the compilers are tools.lock's,
+  # installed by it into the checkout (tools/<name>, where compile --root takes them): linux-x64's llvm, sysroot and
+  # headers, or windows-x64's headers with llvm-mingw's Linux build. The compiled objects are kept in a store per platform
+  # (an object's key is its compiler, flags, source and headers: build-compile's store.rs), read by every run and written
+  # by a push to main whose renderer files have no entry yet, from an empty store: an entry holds one tree's objects)
+  renderer:
+    needs: changes
+    if: needs.changes.outputs.renderer == 'true'
+    name: Renderer build check (${{ matrix.name }}, compile --only renderer, without and with FSR 4)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            system: linux-x64
+            tools: llvm sysroot headers
+            module: longshot_vk.so
+          - name: Windows
+            system: windows-x64
+            tools: headers
+            module: longshot_vk.dll
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ needs.changes.outputs.checks }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash   # (PIPESTATUS)
+    env:
+      RX_RELEASE: '1'
+      RX_MARCH: x86-64-v3
+      SYSTEM: ${{ matrix.system }}
+      MODULE: ${{ matrix.module }}
+    steps:
+      # (main's tree from this runner's cache, so that checkout fetches only what the commit adds; anything amiss, and it
+      # fetches all as before: scripts/ci_git_base.sh)
+      - uses: https://github.com/actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/git-base
+          key: git-base
+      - name: Seed the checkout
+        env:
+          BASE: ${{ runner.temp }}/git-base
+          ORIGIN: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          tip=$(git --git-dir="$BASE" rev-parse -q --verify 'refs/heads/base^{commit}' 2> /dev/null) || exit 0
+          if git init -q . && git remote add origin "$ORIGIN" && cp "$BASE/shallow" .git/shallow &&
+            echo "$BASE/objects" > .git/objects/info/alternates && git update-ref --no-deref HEAD "$tip"; then
+            echo "main's ${tip:0:12} as the checkout's base"
+          else
+            rm -rf .git
+          fi
+      - name: Check out source
+        uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The checkout's own objects
+        run: scripts/ci_git_base.sh dissociate
+      - name: The tools (no CI image for this commit yet)
+        if: needs.changes.outputs.checks_ready != 'true'
+        run: scripts/linux/ci_setup.sh --github-env --image checks
+      - name: The Rust version and llvm-mingw's
+        id: versions
+        run: |
+          echo "rust=$(sed -n 's/^rust = { version = "\([0-9.]*\)".*/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
+          echo "llvm=$(python3 -I scripts/longshot_builder.py llvm-mingw --name --host linux)" >> "$GITHUB_OUTPUT"
+      # (the rust job's cache, read only: the builder below is cargo's dev build of the same registry crates)
+      - uses: https://github.com/actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /opt/cargo/registry/index
+            /opt/cargo/registry/cache
+            target
+          key: rust-deps-${{ steps.versions.outputs.rust }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-deps-${{ steps.versions.outputs.rust }}-
+      # (tools.lock's glslang and shaderc in the checkout, and Claysong's own shaders compiled with the former)
+      - name: The generated shaders
+        run: scripts/ci_shaders.sh
+      - name: longshot-builder (a developer's build)
+        run: |
+          cargo build --locked -q -p longshot-builder
+          echo "BUILDER=$PWD/target/debug/longshot-builder" >> "$GITHUB_ENV"
+      # (the downloads only, tools.lock's archives and llvm-mingw's, each checked by its size and SHA-256 when taken: read
+      # by every run, written only by a push to main, when missing)
+      - id: tools-cache
+        uses: https://github.com/actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/tools-cache
+          key: renderer-tools-downloads-${{ matrix.system }}-${{ hashFiles('tools.lock') }}
+      - name: The build tools (tools.lock, ${{ matrix.system }})
+        env:
+          TOOLS: ${{ matrix.tools }}
+        run: |
+          # shellcheck disable=SC2086   # (the tools' names, one word each)
+          "$BUILDER" dev tools install "$PWD" --system "$SYSTEM" --cache "$RUNNER_TEMP/tools-cache" --only $TOOLS
+      - id: llvm-cache
+        if: matrix.system == 'windows-x64'
+        uses: https://github.com/actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/llvm/.cache
+          key: ${{ steps.versions.outputs.llvm }}-archive
+      - name: llvm-mingw
+        if: matrix.system == 'windows-x64'
+        run: |
+          echo "CLAYSONG_MINGW=$(python3 -I scripts/longshot_builder.py llvm-mingw "$RUNNER_TEMP/llvm" --host linux)" >> "$GITHUB_ENV"
+          echo "RX_TARGET=windows" >> "$GITHUB_ENV"
+      # (main's objects for these renderer files, else the newest main left; a push to main reads only its own entry)
+      - name: The object store's key
+        id: store
+        env:
+          FILES: ${{ hashFiles('gpu/**', 'host/**', 'game/**/*.h', 'third_party/**', 'assets/claysong*.png', 'assets/claysong*.ico', 'assets/profiles/**', 'builder/**', 'Cargo.lock', 'tools.lock') }}
+        run: |
+          echo "prefix=renderer-store-$SYSTEM-" >> "$GITHUB_OUTPUT"
+          echo "key=renderer-store-$SYSTEM-$FILES" >> "$GITHUB_OUTPUT"
+      - id: store-restore
+        uses: https://github.com/actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/vk-store
+          key: ${{ steps.store.outputs.key }}
+          restore-keys: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') && steps.store.outputs.prefix || '' }}
+      - name: ${{ matrix.module }}
+        run: |
+          "$BUILDER" dev compile --only renderer --work "$RUNNER_TEMP/vk-work" --root "$PWD" --store "$RUNNER_TEMP/vk-store" \
+            --jobs "$(nproc)" | tee "$RUNNER_TEMP/vk.log"
+          test "${PIPESTATUS[0]}" -eq 0
+          if grep -q "with AMD FSR 4" "$RUNNER_TEMP/vk.log"; then echo "::error::built with AMD FSR 4 unasked"; exit 1; fi
+          ls -l "$RUNNER_TEMP/vk-work/build/$MODULE"
+      - name: ${{ matrix.module }} with AMD FSR 4
+        if: ${{ !cancelled() }}
+        run: |
+          "$BUILDER" dev compile --only renderer --work "$RUNNER_TEMP/vk-fsr" --root "$PWD" --store "$RUNNER_TEMP/vk-store" \
+            --jobs "$(nproc)" --upscaler fsr4 | tee "$RUNNER_TEMP/vk-fsr.log"
+          test "${PIPESTATUS[0]}" -eq 0
+          grep -q "with AMD FSR 4" "$RUNNER_TEMP/vk-fsr.log"
+          ls -l "$RUNNER_TEMP/vk-fsr/build/$MODULE"
+      - if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.store-restore.outputs.cache-hit != 'true' }}
+        uses: https://github.com/actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/vk-store
+          key: ${{ steps.store.outputs.key }}
+      - if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.tools-cache.outputs.cache-hit != 'true' }}
+        uses: https://github.com/actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/tools-cache
+          key: renderer-tools-downloads-${{ matrix.system }}-${{ hashFiles('tools.lock') }}
+      - if: ${{ !cancelled() && matrix.system == 'windows-x64' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.llvm-cache.outputs.cache-hit != 'true' }}
+        uses: https://github.com/actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/llvm/.cache
+          key: ${{ steps.versions.outputs.llvm }}-archive
+
+  # (every game-free check, tests/run_all.py --strict, in 2 parts at once (--shard, split by tests/run_all_times.json):
+  # each check is in exactly one part; the shader recompiler's SPIR-V fixtures are three of them. Not skipped by
+  # changes: many checks read docs/ and the top-level documents. The tools are the CI image's (the same as a local
+  # `tests/run_all.py --container`); the C and C++ compiles go through ccache, with the cache main's runs leave. A
+  # summary of what failed, with each failure's first error line, is the job's summary)
+  tests:
+    name: Game-free checks (run_all.py, part ${{ matrix.shard }})
+    needs: changes
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ needs.changes.outputs.checks }}
+    timeout-minutes: 60
+    steps:
+      # (main's tree from this runner's cache, so that checkout fetches only what the commit adds; anything amiss, and it
+      # fetches all as before: scripts/ci_git_base.sh)
+      - name: Restore main's tree (git-base)
+        uses: https://github.com/actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/git-base
+          key: git-base
+      - name: Seed the checkout
+        env:
+          BASE: ${{ runner.temp }}/git-base
+          ORIGIN: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          tip=$(git --git-dir="$BASE" rev-parse -q --verify 'refs/heads/base^{commit}' 2> /dev/null) || exit 0
+          if git init -q . && git remote add origin "$ORIGIN" && cp "$BASE/shallow" .git/shallow &&
+            echo "$BASE/objects" > .git/objects/info/alternates && git update-ref --no-deref HEAD "$tip"; then
+            echo "main's ${tip:0:12} as the checkout's base"
+          else
+            rm -rf .git
+          fi
+      - name: Check out source
+        uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The checkout's own objects
+        run: scripts/ci_git_base.sh dissociate
+      - name: The tools (no CI image for this commit yet)
+        if: needs.changes.outputs.checks_ready != 'true'
+        run: scripts/linux/ci_setup.sh --github-env --image checks
+      # (tools.lock's glslang and shaderc in the checkout, and Claysong's own shaders compiled with the former)
+      - name: The generated shaders
+        run: scripts/ci_shaders.sh
+      # (the cache's key: the compilers' versions and the shader recompiler's sources, the objects worth keeping)
+      - name: Compiler cache
+        id: ccache
+        env:
+          RECOMPILER: ${{ hashFiles('gpu/vk/eden/**', 'gpu/vk/sirit/**', 'gpu/vk/compat/**', 'gpu/compat/**') }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/ccache-bin"
+          for c in cc c++ gcc g++ clang clang++; do ln -sf "$(command -v ccache)" "$RUNNER_TEMP/ccache-bin/$c"; done
+          echo "$RUNNER_TEMP/ccache-bin" >> "$GITHUB_PATH"
+          {
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+            echo "CCACHE_MAXSIZE=600M"
+          } >> "$GITHUB_ENV"
+          compilers=$( { clang++ --version; g++ --version; } | sha256sum | cut -c1-16)
+          prefix="ccache-tests-part${SHARD%/*}of${SHARD#*/}-$compilers-"
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+          echo "key=$prefix$RECOMPILER" >> "$GITHUB_OUTPUT"
+      - name: Restore the compiler cache
+        id: ccache-restore
+        uses: https://github.com/actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.key }}
+          restore-keys: ${{ steps.ccache.outputs.prefix }}
+      # (the checks that run the release longshot-builder (test_lifter_semantics.py) or crash's record_child example
+      # (test_crash_record.py) build it with cargo first: from cold, under this part's other checks, that took more than a
+      # check's 600 s. Built here, before them, in the part that has them; their own cargo build then finds it made)
+      - name: The release builds, for the checks that run them
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          checks=$(python3 -I -B tests/run_all.py --list --shard "$SHARD")
+          # (the developer longshot-builder: the 50 checks that make their site hooks run it (tests/sitehooks.py), each
+          # with cargo, which built it cold under the part's other checks, one at a time behind cargo's lock, 400 s and
+          # more each, past the limit for some)
+          echo "the developer longshot-builder, for the site-hook checks"
+          cargo build --locked -q -p longshot-builder
+          if grep -qx 'tests/test_lifter_semantics.py' <<< "$checks"; then
+            cargo build --locked --release -q -p longshot-builder
+          fi
+          # (test_lifter.py is the rust job's three checks again, its tests in release and with llvm-mc named: its
+          # clippy and its release test build made here, alone, it then only runs them)
+          if grep -qx 'tests/test_lifter.py' <<< "$checks"; then
+            (cd builder && cargo clippy --locked -q --workspace --all-targets && cargo test --locked -q --release --workspace --no-run)
+          fi
+          if grep -qx 'tests/test_crash_record.py' <<< "$checks"; then
+            (cd builder && cargo build -q -p crash --example record_child)
+          fi
+      # (--strict: a check whose compiler, headers or package is missing here fails instead of being skipped. --timeout
+      # 1200: tests/test_recorder_sync.py took 445 s on CircleCI and more than 900 s on a 10-core runner beside 9 others)
+      - name: Every check of this part
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: python3 -I -B tests/run_all.py --strict --timeout 1200 --shard "$SHARD"
+      - name: Compiler cache statistics
+        if: ${{ !cancelled() }}
+        run: ccache --show-stats
+      - name: Save the compiler cache
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.ccache-restore.outputs.cache-hit != 'true' }}
+        uses: https://github.com/actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.key }}
+
+  # (on every change, not only website/ ones: the site reads docs/ and the repository's files, so other changes can break
+  # it. No secrets here. A pull request's built site (dist/) is kept as the artifact website-dist-<head commit>, which
+  # ClaysongAdmin/Release's claysong-website-preview.yml uploads as files, from its own code: the site is built once)
+  website:
+    name: Website build and checks
+    needs: changes
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ needs.changes.outputs.lite }}
+    timeout-minutes: 20
+    steps:
+      # (main's tree from this runner's cache, so that checkout fetches only what the commit adds; anything amiss, and it
+      # fetches all as before: scripts/ci_git_base.sh)
+      - name: Restore main's tree (git-base)
+        uses: https://github.com/actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/git-base
+          key: git-base
+      - name: Seed the checkout
+        env:
+          BASE: ${{ runner.temp }}/git-base
+          ORIGIN: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          tip=$(git --git-dir="$BASE" rev-parse -q --verify 'refs/heads/base^{commit}' 2> /dev/null) || exit 0
+          if git init -q . && git remote add origin "$ORIGIN" && cp "$BASE/shallow" .git/shallow &&
+            echo "$BASE/objects" > .git/objects/info/alternates && git update-ref --no-deref HEAD "$tip"; then
+            echo "main's ${tip:0:12} as the checkout's base"
+          else
+            rm -rf .git
+          fi
+      - name: Check out source
+        uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The checkout's own objects
+        run: scripts/ci_git_base.sh dissociate
+      - name: The tools (no CI image for this commit yet)
+        if: needs.changes.outputs.lite_ready != 'true'
+        run: scripts/linux/ci_setup.sh --github-env --image lite
+      - name: Build and check
+        run: scripts/website_check.sh
+      - name: Upload website-dist-${{ github.event.pull_request.head.sha }}
+        if: github.event_name == 'pull_request' && hashFiles('website/dist/index.html') != ''
+        uses: https://data.forgejo.org/forgejo/upload-artifact@16871d9e8cfcf27ff31822cac382bbb5450f1e1e   # v4 (4.3.1 with the GHES check off; Forgejo's: GitHub's v4 and later refuse a server that is not github.com)
+        with:
+          name: website-dist-${{ github.event.pull_request.head.sha }}
+          path: website/dist
+          if-no-files-found: error
+          retention-days: 1

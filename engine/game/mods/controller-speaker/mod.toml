@@ -1,0 +1,147 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/controller-speaker"
+name = "Controller speaker"
+version = "1.0.0"
+description = "Which of the game's sounds play on a DualSense's own speaker: GuideWisp, Z-targeting, the clayflute, pick-ups and more, each where its row says."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["audio.pad"]
+system = { enabled = "always" }
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "pad_speaker_guidewisp_voice"
+type = "choice"
+label = "GuideWisp's voice"
+help = "Where this kind of sound plays with a DualSense on a USB cable. Off: with the rest of the game's sound. Controller only: on the controller's speaker, and no longer on the TV. Controller + TV: on both."
+options = ["Off", "Controller only", "Controller + TV"]
+default = 1
+place = { tab = "controller_speaker", order = 100 }
+store = "options"
+presetExempt = true
+
+[[settings]]
+id = "pad_speaker_guidewisp_sound"
+type = "choice"
+label = "GuideWisp's flight sounds"
+help = "Where this kind of sound plays with a DualSense on a USB cable. Off: with the rest of the game's sound. Controller only: on the controller's speaker, and no longer on the TV. Controller + TV: on both."
+options = ["Off", "Controller only", "Controller + TV"]
+default = 2
+place = { tab = "controller_speaker", order = 110 }
+store = "options"
+presetExempt = true
+
+[[settings]]
+id = "pad_speaker_target"
+type = "choice"
+label = "Z-targeting"
+help = "Where this kind of sound plays with a DualSense on a USB cable. Off: with the rest of the game's sound. Controller only: on the controller's speaker, and no longer on the TV. Controller + TV: on both."
+options = ["Off", "Controller only", "Controller + TV"]
+default = 1
+place = { tab = "controller_speaker", order = 120 }
+store = "options"
+presetExempt = true
+
+[[settings]]
+id = "pad_speaker_clayflute"
+type = "choice"
+label = "ClayFlute"
+help = "Where this kind of sound plays with a DualSense on a USB cable. Off: with the rest of the game's sound. Controller only: on the controller's speaker, and no longer on the TV. Controller + TV: on both."
+options = ["Off", "Controller only", "Controller + TV"]
+default = 2
+place = { tab = "controller_speaker", order = 130 }
+store = "options"
+presetExempt = true
+
+[[settings]]
+id = "pad_speaker_pickup"
+type = "choice"
+label = "Pick-ups"
+help = "Where this kind of sound plays with a DualSense on a USB cable. Off: with the rest of the game's sound. Controller only: on the controller's speaker, and no longer on the TV. Controller + TV: on both."
+options = ["Off", "Controller only", "Controller + TV"]
+default = 1
+place = { tab = "controller_speaker", order = 140 }
+store = "options"
+presetExempt = true
+
+[[settings]]
+id = "pad_speaker_item"
+type = "choice"
+label = "Items"
+help = "Where this kind of sound plays with a DualSense on a USB cable. Off: with the rest of the game's sound. Controller only: on the controller's speaker, and no longer on the TV. Controller + TV: on both."
+options = ["Off", "Controller only", "Controller + TV"]
+default = 2
+place = { tab = "controller_speaker", order = 150 }
+store = "options"
+presetExempt = true
+
+[[settings]]
+id = "pad_speaker_fairy"
+type = "choice"
+label = "Fairies"
+help = "Where this kind of sound plays with a DualSense on a USB cable. Off: with the rest of the game's sound. Controller only: on the controller's speaker, and no longer on the TV. Controller + TV: on both."
+options = ["Off", "Controller only", "Controller + TV"]
+default = 2
+place = { tab = "controller_speaker", order = 160 }
+store = "options"
+presetExempt = true
+
+[[settings]]
+id = "pad_speaker_ui"
+type = "choice"
+label = "Menu sounds"
+help = "Where this kind of sound plays with a DualSense on a USB cable. Off: with the rest of the game's sound. Controller only: on the controller's speaker, and no longer on the TV. Controller + TV: on both."
+options = ["Off", "Controller only", "Controller + TV"]
+default = 1
+place = { tab = "controller_speaker", order = 170 }
+store = "options"
+presetExempt = true
+
+[[settings]]
+id = "pad_speaker_agony"
+type = "choice"
+label = "Stone of Agony"
+help = "Where this kind of sound plays with a DualSense on a USB cable. Off: with the rest of the game's sound. Controller only: on the controller's speaker, and no longer on the TV. Controller + TV: on both."
+options = ["Off", "Controller only", "Controller + TV"]
+default = 1
+place = { tab = "controller_speaker", order = 180 }
+store = "options"
+presetExempt = true
+
+[[settings]]
+id = "pad_speaker_low_health"
+type = "choice"
+label = "Low health alarm"
+help = "Where this kind of sound plays with a DualSense on a USB cable. Off: with the rest of the game's sound. Controller only: on the controller's speaker, and no longer on the TV. Controller + TV: on both."
+options = ["Off", "Controller only", "Controller + TV"]
+default = 1
+place = { tab = "controller_speaker", order = 190 }
+store = "options"
+presetExempt = true
+
+[[settings]]
+id = "pad_speaker_fishing"
+type = "choice"
+label = "Fishing"
+help = "Where this kind of sound plays with a DualSense on a USB cable. Off: with the rest of the game's sound. Controller only: on the controller's speaker, and no longer on the TV. Controller + TV: on both."
+options = ["Off", "Controller only", "Controller + TV"]
+default = 1
+place = { tab = "controller_speaker", order = 200 }
+store = "options"
+presetExempt = true
+
+[[settings]]
+id = "pad_speaker_bottle"
+type = "choice"
+label = "Bottles"
+help = "Where this kind of sound plays with a DualSense on a USB cable. Off: with the rest of the game's sound. Controller only: on the controller's speaker, and no longer on the TV. Controller + TV: on both."
+options = ["Off", "Controller only", "Controller + TV"]
+default = 1
+place = { tab = "controller_speaker", order = 210 }
+store = "options"
+presetExempt = true

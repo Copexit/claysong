@@ -1,0 +1,136 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/host-settings"
+name = "Host settings"
+version = "1.0.0"
+description = "The host's hidden settings, each an environment switch before: input, audio, video decode and the host's other tuning."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = []
+system = { enabled = "always", required = true }
+
+# (every setting here is hidden: no row in the menu. One is set for a run with its old switch, in the game's environment
+# (the builder resolves claysong_env.txt into it; "switch": gpu/vk/switches.def's SETTING row), or with LONGSHOT_SET=system/host-settings:<key>=<value>)
+
+[[settings]]
+id = "nvn_rec_shift"
+switch = "HOS_NVN_REC_SHIFT"
+type = "slider"
+min = 0
+max = 24
+default = 0
+label = "Copy record buckets"
+help = "The host's guest copy records are bucketed by 2^n bytes, 12 to 24 (12: by page). 0 (Auto): 16, 64 KiB blocks."
+hidden = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+restart = true
+
+[[settings]]
+id = "shadow_bucket"
+switch = "HOS_SHADOW_BUCKET"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 4097
+default = 0
+label = "Shadow map side step"
+help = "A character's shadow map reserves the storage of the next multiple of this side up, plus one (1: every texture its own size; n + 1: a step of n). 0 (Auto): 384. HOS_SHADOW_BUCKET=<step> sets it."
+hidden = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+restart = true
+
+[[settings]]
+id = "pad_speaker_buffer_ms"
+switch = "HOS_PAD_SPEAKER_BUFFER_MS"
+type = "slider"
+min = 0
+max = 100
+default = 0
+unit = "ms"
+label = "Controller speaker buffer"
+help = "The controller speaker's ring target before the sync, 5 to 100 ms. 0 (Auto): 20 ms (40 with the low-latency ring off)."
+hidden = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+
+[[settings]]
+id = "pad_speaker_gain"
+switch = "HOS_PAD_SPEAKER_GAIN"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 8
+default = 0
+label = "Controller speaker gain"
+help = "The controller speaker's preamp gain plus one (n + 1: gain n, 0 to 7). 0 (Auto): gain 4. HOS_PAD_SPEAKER_GAIN=<0-7> sets it."
+hidden = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+
+[[settings]]
+id = "pad_speaker_path"
+switch = "HOS_PAD_SPEAKER_PATH"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 4
+default = 0
+label = "Controller speaker path"
+help = "The pad's output path plus one (n + 1: path n, 0 to 3; path 2: speaker and jack). 0 (Auto): path 3, the speaker alone. HOS_PAD_SPEAKER_PATH=<0-3> sets it."
+hidden = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+
+[[settings]]
+id = "mouse_decay_pct"
+switch = "HOS_MOUSE_DECAY"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 101
+default = 0
+unit = "%"
+label = "Mouse camera decay"
+help = "How fast the mouse's held stick deflection falls each 10 ms at full deflection, percent plus one (1: none; n + 1: n %). 0 (Auto): 30 %. HOS_MOUSE_DECAY=<percent> sets it, in whole percents."
+hidden = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+restart = true
+
+[[settings]]
+id = "mouse_min_decay_pct"
+switch = "HOS_MOUSE_MIN_DECAY"
+switchAdd = 1
+type = "slider"
+min = 0
+max = 101
+default = 0
+unit = "%"
+label = "Mouse camera least decay"
+help = "The least the mouse's held stick deflection falls each 10 ms, percent plus one (1: none; n + 1: n %). 0 (Auto): 20 %. HOS_MOUSE_MIN_DECAY=<percent> sets it, in whole percents."
+hidden = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+restart = true
+
+[[settings]]
+id = "ocb_preload"
+switch = "HOS_OCB_PRELOAD"
+type = "toggle"
+default = false
+label = "Preload neighbouring maps"
+help = "On: the game's preload of the neighbouring map Hero heads towards during play, held 2 s against a flickering choice, as before. Off (the default): no neighbour preloaded during play; an area loads when it is entered, behind its fade, and the maps the game read, unpacked and wrote during play are not copied for the renderer nor take the game's cores. Applies after a restart."
+hidden = true
+store = "options"
+presetExempt = true
+abi = ["host"]
+restart = true

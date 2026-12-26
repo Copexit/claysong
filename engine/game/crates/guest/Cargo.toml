@@ -1,0 +1,22 @@
+[package]
+name = "guest"
+description = "The game's memory and a guest thread's registers, read and written with every access checked: the only unsafe for guest memory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+host-sys.workspace = true
+thiserror.workspace = true
+
+[features]
+# (game-free tests of the crates above: guest memory in the stand-in host's buffers)
+fake = ["host-sys/fake"]
+
+[dev-dependencies]
+host-sys = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

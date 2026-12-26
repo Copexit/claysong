@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="setups_title">Prepared setups</string>
+    <string name="setups_row_detail">Shaders prepared for each graphics setup</string>
+    <string name="setups_current">Current</string>
+    <string name="setups_ready">Ready</string>
+    <string name="setups_partial">Not finished</string>
+    <string name="setups_stale">No longer usable</string>
+    <string name="setups_other">Other settings</string>
+    <string name="setups_used">%1$s used · %2$s free</string>
+    <string name="setups_detail">%1$s · %2$s · last used %3$s</string>
+    <string name="setups_empty">No prepared setups yet.</string>
+    <string name="setups_cleanup">Clean up</string>
+    <string name="setups_cleanup_confirm">Remove %1$d setups that cannot be used and free %2$s?</string>
+    <string name="setups_delete">Delete</string>
+    <string name="setups_finish">Finish</string>
+    <string name="setups_delete_confirm">Delete this setup? It frees %1$s.</string>
+    <string name="setups_delete_current_confirm">Delete the setup you play with? You will need to prepare again before playing (about 1 to 1.5 hours).</string>
+    <string name="setups_import">Import from a PC</string>
+    <string name="setups_imported">Setup imported.</string>
+    <string name="setups_import_missing">No prepared setup was found in this folder.</string>
+    <string name="setups_import_bad_key">This setup was made for different settings or another app version.</string>
+    <string name="setups_import_bad_driver">This setup was made for another graphics driver.</string>
+    <string name="setups_auto_cleaned">Removed %1$s of setups that could no longer be used.</string>
+    <string name="setups_lru_removed">Free space was low, so the setup for %1$s was removed.</string>
+</resources>

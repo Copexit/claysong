@@ -1,0 +1,44 @@
+[package]
+name = "net-broker"
+description = "Mods' network engine in the builder, the game's broker: claysong/net's HTTPS and WebSockets and claysong/ipc's local endpoints, with the grants, the address rule and the limits (docs/dev/reference/net-engine.md)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+tracing.workspace = true
+# (TLS: rustls with ring, the system's trusted certificates; no OpenSSL, no second TLS stack)
+rustls = { version = "=0.23.40", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-native-certs = "=0.8.3"
+# (WebSockets over the engine's own pinned TLS stream; its handshake only, no TLS of its own)
+tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
+httparse = "=1.10.1"
+# (a connect that can be given up: a non-blocking connect, looked at while the connection may be stopped; Unix sockets)
+socket2 = { version = "=0.6.1", features = ["all"] }
+
+[target.'cfg(unix)'.dependencies]
+# (a local endpoint's peer: its user, SO_PEERCRED or getpeereid)
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Networking_WinSock",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+# (a named pipe's server, in the tests)
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Pipes"] }
+
+[lints]
+workspace = true

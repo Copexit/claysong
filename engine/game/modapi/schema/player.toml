@@ -1,0 +1,79 @@
+# The module "claysong/player": Hero: read (state.read), and his life and rupees written (state.write). set() writes the
+# flag each field of its record is (game.flags.toml's [[range]] names it) with the same checks as game.flags.set. His
+# position (setPosition) goes through his character controller's own method, a request it applies at its next step, made on
+# his own thread by the site actors.write as claysong/actors' setPosition is (game_core::actors; docs/dev/reference/actors.md).
+
+[namespace]
+name = "player"
+since = "0.1"
+doc = "Hero: position, velocity, health and rupees."
+
+[[function]]
+name = "state"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+cache = "frame"
+doc = """Hero as he is now, or null when there is no Hero in play: on the title screen, the file select, while a map \
+loads, and while the game is paused (its pause screen, or a menu that stops Hero's update): the game updates Hero no \
+more than a quarter of a second ago, or he is not there. The record is frozen, and the same object for every call within one game frame (its `frame` says which)."""
+returns = { type = "PlayerState?", doc = "Hero in this frame, or null." }
+
+[[function]]
+name = "set"
+since = "0.1"
+permission = "state.write"
+contexts = ["mod"]
+doc = """Changes Hero's life and rupees, each the flag its field is (the reference's Writes, Ranges), with the same \
+checks as `flags.set`: in play only (outside play nothing is written and the call returns false), and a value outside \
+its range is refused, not clamped. Every field given is checked first, and all are written or none. The writes are \
+made after this frame's `update` listeners: `state()` keeps this frame's values, and the next frame's has the new \
+ones. Whether a life of 0 makes him fall at once or at the next hit is the game's."""
+params = [{ name = "changes", type = "PlayerChanges", doc = "The fields to change; a field left out is not changed." }]
+returns = { type = "bool", doc = "True when the writes are taken (made after this frame's update); false when the game is not in play now." }
+throws = ["WriteRefusedError"]
+
+[[function]]
+name = "setPosition"
+since = "0.1"
+permission = "state.write"
+contexts = ["mod"]
+doc = """Moves Hero to a point in the map he is in, as the game's own events move him (and the Debug tab's Mark and \
+Return): his character controller is asked to go there at his next update, on the game's own thread for him, and takes \
+him there at its next step. Where he stands then is the game's: a point inside a wall or over a drop is the game's to \
+resolve. `state()` shows it from a frame or two after. In play only: outside play, with no Hero, or when his controller \
+is not the game's, nothing is written and the call returns false. A point more than 1,000 km from the origin, or not \
+finite, is refused. A later call in the frame wins, and a move he does not take within three frames is dropped. Not a \
+change of map: that is the game's own event's."""
+params = [{ name = "position", type = "Vec3", doc = "Where he goes, in metres." }]
+returns = { type = "bool", doc = "True when the move is taken (made at his next update); false when it cannot be now." }
+
+[[function]]
+name = "setAge"
+since = "0.1"
+permission = "state.write"
+contexts = ["mod"]
+doc = """Makes Hero the child or the adult, as the Debug tab's Switch age does: the game's own age flag \
+(`Sequence_IsChildhood`) set, then the map loaded again for that age (the same place's map of the other age, else the \
+Market's) through the game's map change, as `world.travel` is (the same queue, the same waits). For a randomizer's \
+starting age. Already that age: nothing is done, and it settles `{ done: true, map: null }`."""
+params = [{ name = "age", type = "string", doc = "`\"child\"` or `\"adult\"`." }]
+returns = { type = "value", async = true, doc = """`{ done, map, why }`, as `world.travel` settles.""" }
+ts = "setAge(age: \"child\" | \"adult\"): Promise<{ done: boolean; map: string | null; why: string | null }>"
+throws = ["ArgumentError"]
+
+[[function]]
+name = "provideStat"
+since = "0.1"
+permission = "state.write"
+contexts = ["mod"]
+doc = """Gives Claysong one of the numbers it cannot read from the game by itself, as this mod counts it: Claysong's \
+own reads use it from then on (`state()`'s fields made from it, and what the other mods read there). The value \
+holds until the mod gives another, null (not known) or stops; while several mods give one, the last given wins, and \
+the one before it comes back when that mod stops. A count Claysong reads every 2 s (the pieces of heart) takes the \
+value given before its read: give it again when it changes, not every frame. ArgumentError outside the stat's range."""
+params = [
+  { name = "stat", type = "PlayerStat", doc = "Which number." },
+  { name = "value", type = "value", doc = "The number now, a whole number within the stat's range; null: not known." },
+]
+ts = "provideStat(stat: PlayerStat, value: number | null): void"

@@ -1,0 +1,23 @@
+[package]
+name = "code-mods"
+description = "Which of a profile's mods bring code of their own and which files that code is: one rule for the builder (what it builds and stamps) and the game (what it holds for a build and stamps)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+content.workspace = true
+mod-manifest.workspace = true
+mod-store.workspace = true
+profile-mods.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+# (a dependency reaches the host's functions, which a test has not: the stand-in, as the game's own crates' tests take)
+host-sys = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

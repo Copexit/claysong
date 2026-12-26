@@ -1,0 +1,52 @@
+# The module "claysong/memory": the running game's memory by address, the unsafe tier (spec 8.3, 12.4). Host:
+# api::services::memory over the host's map (longshot-game::hosts::Memory: host/hos_mem.c's hos_mem_region, and the main
+# module's image, its code and what follows);
+# the fake game: game/crates/modtool/src/testing_game/. docs/modding/unsafe.md is the guide.
+
+[namespace]
+name = "memory"
+since = "0.1"
+doc = """The running game's memory, by guest address: the image (its modules' code and data), the heap and the address \
+regions the game mapped. Every range is checked against that map at the call: a read or a write outside it is refused \
+(MemoryError), never a crash. Reads are copies made at the call; writes are queued and made at the frame's serial point, \
+after `update`, and never into the game's code (compiled ahead of time) or its read-only data."""
+
+[[function]]
+name = "read"
+since = "0.1"
+permission = "memory.read"
+contexts = ["mod"]
+doc = """A copy of `length` bytes of the game's memory from `address`, as it is now: a frozen ArrayBuffer of the mod's \
+own (a view of it reads it; changing the copy changes nothing in the game). The whole range must be in one mapped part \
+of the game's memory (`regions()`), and not Claysong's own."""
+params = [
+  { name = "address", type = "int", doc = "The first guest address." },
+  { name = "length", type = "int", doc = "How many bytes: 1 to 65,536." },
+]
+returns = { type = "bytes", doc = "The bytes, a fresh frozen ArrayBuffer." }
+throws = ["MemoryError"]
+
+[[function]]
+name = "write"
+since = "0.1"
+permission = "memory.write"
+contexts = ["mod"]
+doc = """Writes `data` into the game's memory at `address`, at this frame's serial point after the `update` listeners \
+(with the other writes, in the order of the calls), so every read within the frame sees the frame's state. Checked at \
+the call and again when it is made: a range in the game's code or read-only data, in Claysong's own objects or not \
+mapped is refused (MemoryError); one unmapped by the time it is made is dropped and logged. At most 64 writes and \
+256 KiB a frame for a mod."""
+params = [
+  { name = "address", type = "int", doc = "The first guest address." },
+  { name = "data", type = "bytes", doc = "The bytes: a Uint8Array or an ArrayBuffer of 1 to 65,536 bytes, copied at the call." },
+]
+throws = ["MemoryError", "LimitError"]
+
+[[function]]
+name = "regions"
+since = "0.1"
+permission = "memory.read"
+contexts = ["mod"]
+doc = """The parts of the game's memory a mod may read, in address order: each module's code, read-only data and data, \
+the heap and the address regions. A snapshot: the game maps and unmaps regions as it runs."""
+returns = { type = "list<MemoryRegion>", doc = "The ranges, frozen; at most 4,096." }

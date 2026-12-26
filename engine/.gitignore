@@ -1,0 +1,93 @@
+# ---- never commit the game or anything made from it ----
+# (decompressed modules, the loaded image, lifted C, test builds, romfs/exefs copies, dumps, keys)
+work/
+gen/
+image/
+# (the lifter's crate that reads an image is source, not an image)
+!/builder/crates/image/
+exefs/
+romfs/
+*.bin
+*.keys
+*.nso
+*.nca
+*.nsp
+*.xci
+gamefile/
+*.nup
+*.nsz
+*.xcz
+# (saves: only the scrubbed ones in assets/saves, CONTRIBUTING.md)
+*.sav
+!/assets/saves/**/*.sav
+
+# ---- build output and caches ----
+build/
+/third_party_objects/
+__pycache__/
+*.pyc
+*.o
+*.obj
+*.exe
+*.dll
+*.lib
+*.exp
+*.pdb
+*.ilk
+*.sha1
+*.log
+
+# ---- Linux builds ----
+build-linux/
+
+# ---- tools.lock's build tools in a checkout (mise run tools: longshot-builder --root . takes them) ----
+/tools
+/toolchain
+/.tools
+/build-tools-cache/
+*.so
+
+# ---- the lifter's cargo builds (docs/dev/reference/builder.md) ----
+/target/
+# (the builder's crates' own target folder from before the root workspace: a stale one, or a test that still writes there)
+/builder/target/
+
+# ---- a checkout's own development builds on Windows (scripts/dev.py) ----
+build-windows/
+
+# ---- NVIDIA's DLSS SDK (scripts/fetch.py dlss): NVIDIA's files, never committed ----
+ngx-sdk/
+_deps/
+
+# ---- a linking to <build>/compile_commands.json (build-compile's linking.rs), for clangd and clang-tidy ----
+/compile_commands.json
+
+# ---- Visual Studio IDE files ----
+.vs/
+.vscode/
+CppProperties.json
+
+# .NET build output
+**/obj/
+
+# (the workspace at the root: game/DESIGN.md)
+/target/
+
+# (Claysong's compiled shaders, builder/crates/gen-shaders': nothing compiled is checked in)
+game/mods/**/*.glsl.spv
+gpu/vk/shaders/*_spv.h
+gpu/vk/host_shaders/*_spv.h
+
+# PGO profiles, symbol ordering files, and simpleperf captures (game-derived: never commit)
+pgo/
+*.profraw
+*.profdata
+*.profdata.xz
+order*.txt
+*.order
+simpleperf*.data
+perf.data*
+
+# local merge leftovers
+*.orig
+*.rej

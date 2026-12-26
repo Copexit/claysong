@@ -1,0 +1,14 @@
+# The module "claysong/storage": the mod's own data (Modding API spec 9.5, 9.6), three scopes that are each a Store
+# (types.toml's [[interface]]). Game side: api::storage; the fake game: game/crates/modtool/src/testing_game/;
+# for authors: docs/modding/storage.md.
+
+[namespace]
+name = "storage"
+since = "0.1"
+doc = """The mod's own data: a key-value store with string keys and [structured values](reference.md#values), in three \
+scopes that are each a `Store` (the same functions). `global` lives with the mod, `profile` with the mod list it was \
+started with, and `save` with the game's save slot: it is committed when the game writes its save, and goes back with \
+the game's when the game loads it again. There are no paths: a mod reaches only its own data. Writes go to the disk in \
+the background; nothing here waits for the disk but the reads of the mod's data when it starts and of a slot's data \
+when the game loads that slot. A key is 1 to 256 bytes of UTF-8 text; a scope holds at most 8192 keys and its quota of \
+bytes (each key's bytes and its value's JSON text, added up). See the [storage guide](storage.md)."""

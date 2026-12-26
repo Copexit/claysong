@@ -1,0 +1,28 @@
+# The hook sites the camera-centering built-in mod (system/camera-centering) owns, in the core's format
+# (game/sites/sites.toml, docs/dev/reference/hooks.md): each site's definition and where it is in each supported game
+# build (its builds.<build id> entry). Read with the core's by the one reader (game/crates/site-table); each site's flag
+# and slot is made from its row (game-sites' build.rs). A build with no place for one of these sites leaves the whole
+# mod out, and the game holds it back with why.
+#
+# camera.followYaw is an outcome site (a jump site on a worker thread): no handler may be set there at run time. Its
+# engine callback is this mod's (src/hooks.rs), installed by longshot-game at start beside the core's (NATIVE_ENGINE),
+# and it reads the mod's setting, published while the mod runs.
+format = 1
+
+# The Controls row Disable camera centering (mods/camera-centering).
+[[site]]
+name = "camera.followYaw"
+engine = "hos_site_camera_follow_yaw"
+doc = "The follow camera is about to ease its yaw toward Hero's movement: an answer of non-zero skips that (x25 the base in x26)"
+at = "jump"
+shape = "data"
+thread = "worker"
+args = ["x25:ptr:params", "x26:ptr:base"]
+# e0f3ccfa: The Controls row Disable camera centering (mods/camera-centering). The player camera's update, f_80644c80,
+# in its state 3: after the authored heading override (b.ne at +0x258c), the block at +0x2590 derives a heading from
+# Hero's movement and eases the yaw (+0x1a4) toward it. With the row on, only that movement path is skipped: x25
+# restored to its parameter base (x26) as that path does, and the other yaw paths joined at +0xe58. State 4's stick,
+# state 2's explicit recenter and the authored overrides stay; pitch and collision follow.
+signature_offset = 0x258c
+signature = "54000001/ff00001f aa1703e0 94000000/fc000000 39400008 aa1a03f9"   # (b.ne *; mov x0, x23; bl *; ldrb w8, [x0]; mov x25, x26)
+builds.e0f3ccfa = { fn = "f_80644c80", offset = 0x2590, to = 0xe58 }

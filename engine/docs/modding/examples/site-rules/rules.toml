@@ -1,0 +1,14 @@
+# Site Rules' rules (docs/modding/rules.md#rules-at-hook-sites-rulestoml): run natively at every hit of the game's
+# site camera.lens, on whichever game thread reaches it, reading the value the script publishes.
+format = 1
+
+# The camera's vertical angle times the published factor (hooks.change: a core site's argument changed).
+[[rule]]
+site  = "camera.lens"
+scale = "angle"
+by    = "snapshot.fov"
+
+# The angle after it, the newest one kept for the script (hooks.observe: an argument captured).
+[[rule]]
+site    = "camera.lens"
+capture = { name = "lens", values = ["angle"] }

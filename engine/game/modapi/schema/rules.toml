@@ -1,0 +1,22 @@
+# The module "claysong/rules": data rules (spec 8.2). A rule is a value, never a function: the host builds one table of
+# every running mod's rules at the frame's serial point and publishes it to the game, which applies it at its own
+# sites (game_core::rules). Damage is the first: rules.damageTaken and rules.damageDealt, the two bindings of
+# DamageRules (types.toml); then rules.rewards, what a placement gives (rules.rewards.toml, under the claim items.rewards;
+# docs/dev/reference/items.md).
+
+[namespace]
+name = "rules"
+since = "0.1"
+doc = """Data rules: values the game applies on its own threads, with no script running then. A rule is set ahead of \
+time and stays until it is removed or the mod stops. How rules of several mods combine: docs/modding/rules.md."""
+
+[[function]]
+name = "remove"
+since = "0.1"
+permission = "state.write"
+contexts = ["mod"]
+method = true
+doc = """Removes a rule this mod added: it no longer applies from the next frame. Removing it again, or a rule of a \
+mod that stopped, does nothing."""
+params = [{ name = "rule", type = "Rule", doc = "The rule, as `add` returned it." }]
+returns = { type = "bool", doc = "True when it was active and is removed now; false when it was removed before." }

@@ -1,0 +1,628 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Claysong",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your game dump for Console Switch 2, version 131072 (build e0f3ccfa): one .nup file, or the folder that holds its romfs and exefs. The game reads it where it is: keep it there.",
+      "role": "game",
+      "formats": [
+        {
+          "type": "file"
+        },
+        {
+          "type": "folder"
+        }
+      ],
+      "check": {
+        "nup_build_id": "e0f3ccfa"
+      }
+    }
+  ],
+  "start": {
+    "program": [
+      "Longshot.exe",
+      "Claysong"
+    ],
+    "args": [
+      "--profile",
+      "{config}/Claysong"
+    ]
+  },
+  "prepare": {
+    "program": [
+      "Longshot.exe",
+      "Claysong"
+    ],
+    "args": [
+      "build",
+      "--game",
+      "{input:game}",
+      "--profile",
+      "{config}/Claysong",
+      "--output",
+      "recomplauncher",
+      "--compile-shaders",
+      "most"
+    ],
+    "done": [
+      "{install}/builds/default/claysong_build.json"
+    ],
+    "label": "Building the game (10 to 20 minutes the first time)",
+    "options": [
+      {
+        "id": "all_shaders",
+        "label": "Compile all shaders",
+        "note": "Also builds the predicted pipelines, about 40% longer, for pipelines play almost never uses.",
+        "default": false,
+        "args": [
+          "--compile-shaders",
+          "all"
+        ]
+      },
+      {
+        "id": "dlss",
+        "label": "NVIDIA DLSS and frame generation",
+        "note": "Downloads NVIDIA's DLSS files during the build so the in-game menu offers DLSS. Never share the game folder.",
+        "gpu": "nvidia",
+        "os": [
+          "windows",
+          "linux"
+        ],
+        "args": [
+          "--upscaler",
+          "dlss",
+          "--accept-licenses",
+          "nvidia"
+        ],
+        "license": {
+          "name": "NVIDIA RTX SDKs license",
+          "url": "https://github.com/NVIDIA/DLSS/blob/main/LICENSE.txt"
+        }
+      },
+      {
+        "id": "xess",
+        "label": "Intel XeSS",
+        "note": "Downloads Intel's XeSS library during the build so the in-game menu offers XeSS, made for Intel Arc graphics. Never share the game folder.",
+        "os": [
+          "windows"
+        ],
+        "args": [
+          "--upscaler",
+          "xess",
+          "--accept-licenses",
+          "intel"
+        ],
+        "license": {
+          "name": "Intel Simplified Software License",
+          "url": "https://github.com/intel/xess/blob/de0fb9c1c510661c571164e1418ceca8101dab69/LICENSE.txt"
+        }
+      }
+    ]
+  },
+  "exit_codes": {
+    "120": "Claysong isn't built yet. Set it up with Easy Setup on the game's page, which builds it from your copy of the game.",
+    "121": "Claysong couldn't build or update the game, or start it. The reason is in builds/default/logs/claysong_update.log in the game's folder.",
+    "123": "Claysong is already running for this profile. Close the game, or wait for its build to end, then start it again."
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{config}/Claysong/settings/launcher.ini"
+        }
+      ]
+    }
+  ],
+  "saves": [
+    "{config}/Claysong/saves/save",
+    "{local}/claysong/save",
+    "{local}/claysong/mouse_sens.txt",
+    "{config}/Claysong/save",
+    "{config}/Claysong/mouse_sens.txt"
+  ],
+  "folders": {
+    "saves": [
+      {
+        "path": "{config}/Claysong/saves/save",
+        "if": "{config}/Claysong/saves/save"
+      },
+      {
+        "path": "{local}/claysong/save",
+        "if": "{local}/claysong/save"
+      },
+      {
+        "path": "{config}/Claysong/save",
+        "if": "{config}/Claysong/save"
+      },
+      {
+        "path": "{config}/Claysong/saves"
+      }
+    ],
+    "game": [
+      {
+        "path": "{install}/builds/default"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{install}/builds/default/logs"
+      }
+    ]
+  },
+  "settings": [
+    {
+      "id": "preset",
+      "label": "Quality preset",
+      "help": "Sets resolution, upscaling, frame generation and the video memory limits for a card with that much memory. Changing most other rows yourself sets it back to Custom.",
+      "choices": [
+        {
+          "label": "Custom",
+          "set": {
+            "quality_preset": "0"
+          }
+        },
+        {
+          "label": "Minimum (4 GB)",
+          "set": {
+            "quality_preset": "1"
+          }
+        },
+        {
+          "label": "Low (6 GB)",
+          "set": {
+            "quality_preset": "2"
+          }
+        },
+        {
+          "label": "Balanced (8 GB)",
+          "set": {
+            "quality_preset": "3"
+          }
+        },
+        {
+          "label": "High (12 GB)",
+          "set": {
+            "quality_preset": "4"
+          }
+        },
+        {
+          "label": "Ultra (16 GB+)",
+          "set": {
+            "quality_preset": "5"
+          }
+        },
+        {
+          "label": "Auto (this PC)",
+          "set": {
+            "quality_preset": "6"
+          }
+        }
+      ],
+      "defaults": {
+        "quality_preset": "0"
+      }
+    },
+    {
+      "id": "fullscreen",
+      "label": "Fullscreen",
+      "help": "Fills the screen with the game, without the window's border.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "fullscreen": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "fullscreen": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "fullscreen": "0"
+      }
+    },
+    {
+      "id": "framegen",
+      "label": "Frame generation",
+      "help": "Makes extra frames between the game's own for smoother motion. It adds a little input delay, and fast motion can show artifacts.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "frame_generation": "0"
+          }
+        },
+        {
+          "label": "Auto",
+          "set": {
+            "frame_generation": "1"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "frame_generation": "2",
+            "frame_generation_multiplier": "2"
+          }
+        },
+        {
+          "label": "3x",
+          "set": {
+            "frame_generation": "2",
+            "frame_generation_multiplier": "3"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "frame_generation": "2",
+            "frame_generation_multiplier": "4"
+          }
+        },
+        {
+          "label": "6x",
+          "set": {
+            "frame_generation": "2",
+            "frame_generation_multiplier": "6"
+          }
+        },
+        {
+          "label": "8x",
+          "set": {
+            "frame_generation": "2",
+            "frame_generation_multiplier": "8"
+          }
+        }
+      ],
+      "defaults": {
+        "frame_generation": "0",
+        "frame_generation_multiplier": "2"
+      }
+    },
+    {
+      "id": "pacing",
+      "label": "Frame pacing",
+      "help": "Shows each frame at an even interval. Less stutter, at up to one frame of delay.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "frame_pacing": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "frame_pacing": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "frame_pacing": "0"
+      }
+    },
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "help": "How sharp the 3D is drawn. Auto lets the game lower it when the graphics card is busy.",
+      "choices": [
+        {
+          "label": "Auto",
+          "set": {
+            "resolution": "0"
+          }
+        },
+        {
+          "label": "100%",
+          "set": {
+            "resolution": "1"
+          }
+        },
+        {
+          "label": "75%",
+          "set": {
+            "resolution": "2"
+          }
+        },
+        {
+          "label": "67%",
+          "set": {
+            "resolution": "3"
+          }
+        },
+        {
+          "label": "50%",
+          "set": {
+            "resolution": "4"
+          }
+        }
+      ],
+      "defaults": {
+        "resolution": "0"
+      }
+    },
+    {
+      "id": "output",
+      "label": "Output resolution",
+      "help": "The size of the game's whole frame before it is scaled to your window. Applies after a restart.",
+      "choices": [
+        {
+          "label": "2048x1152",
+          "set": {
+            "output_res": "2048x1152"
+          }
+        },
+        {
+          "label": "2560x1440",
+          "set": {
+            "output_res": "2560x1440"
+          }
+        },
+        {
+          "label": "3840x2160",
+          "set": {
+            "output_res": "3840x2160"
+          }
+        }
+      ],
+      "defaults": {
+        "output_res": "2560x1440"
+      }
+    },
+    {
+      "id": "upscaling",
+      "label": "Upscaling",
+      "help": "The filter that scales the picture to your window. Lanczos is the sharpest.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "upscaling": "0"
+          }
+        },
+        {
+          "label": "Catmull-Rom",
+          "set": {
+            "upscaling": "1"
+          }
+        },
+        {
+          "label": "Lanczos",
+          "set": {
+            "upscaling": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "upscaling": "0"
+      }
+    },
+    {
+      "id": "sharpness",
+      "label": "Sharpness",
+      "help": "Sharpens the picture on its way to the window. Too much shows halos around edges.",
+      "choices": [
+        {
+          "label": "0%",
+          "set": {
+            "sharpness": "0"
+          }
+        },
+        {
+          "label": "30%",
+          "set": {
+            "sharpness": "30"
+          }
+        },
+        {
+          "label": "60%",
+          "set": {
+            "sharpness": "60"
+          }
+        },
+        {
+          "label": "100%",
+          "set": {
+            "sharpness": "100"
+          }
+        }
+      ],
+      "defaults": {
+        "sharpness": "0"
+      }
+    },
+    {
+      "id": "handheld",
+      "label": "Handheld profile",
+      "help": "Runs the game as if the console were undocked: lower resolution, lighter on the graphics card. Applies after a restart.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "handheld_profile": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "handheld_profile": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "handheld_profile": "0"
+      }
+    },
+    {
+      "id": "ultrawide",
+      "label": "Aspect ratio",
+      "help": "The picture's shape: your monitor's (the default: wider on an ultrawide, narrower on 4:3 or 16:10), or the game's 16:9. Applies after a restart.",
+      "choices": [
+        {
+          "label": "16:9",
+          "set": {
+            "ultrawide": "0"
+          }
+        },
+        {
+          "label": "Monitor's shape",
+          "set": {
+            "ultrawide": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "ultrawide": "1"
+      }
+    },
+    {
+      "id": "fps",
+      "label": "FPS counter",
+      "help": "Shows frames per second in the top right corner.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "fps_counter": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "fps_counter": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "fps_counter": "0"
+      }
+    },
+    {
+      "id": "speed",
+      "label": "Game speed",
+      "help": "Per frame slows the game down whenever it runs below 60 fps. Real time keeps normal speed down to 15 fps.",
+      "choices": [
+        {
+          "label": "Per frame",
+          "set": {
+            "game_speed": "0"
+          }
+        },
+        {
+          "label": "Real time",
+          "set": {
+            "game_speed": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "game_speed": "1"
+      }
+    },
+    {
+      "id": "text",
+      "label": "Text speed",
+      "help": "How fast dialogue appears. Instant shows each page at once.",
+      "choices": [
+        {
+          "label": "Normal",
+          "set": {
+            "text_speed": "0"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "text_speed": "1"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "text_speed": "2"
+          }
+        },
+        {
+          "label": "Instant",
+          "set": {
+            "text_speed": "3"
+          }
+        }
+      ],
+      "defaults": {
+        "text_speed": "0"
+      }
+    },
+    {
+      "id": "background",
+      "label": "Controller in background",
+      "help": "Keeps the controller working while another window has the focus.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "controller_in_background": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "controller_in_background": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "controller_in_background": "0"
+      }
+    },
+    {
+      "id": "mousecam",
+      "label": "Mouse camera",
+      "help": "Native turns the camera with the mouse one to one. As the stick uses the mouse in place of the right stick.",
+      "choices": [
+        {
+          "label": "As the stick",
+          "set": {
+            "mouse_camera": "0"
+          }
+        },
+        {
+          "label": "Native",
+          "set": {
+            "mouse_camera": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "mouse_camera": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "mouse_camera": "1"
+      }
+    }
+  ],
+  "actions": [
+    {
+      "id": "saves",
+      "label": "Saves",
+      "help": "Where your saves are kept.",
+      "open": "saves"
+    },
+    {
+      "id": "game",
+      "label": "Game folder",
+      "help": "The built game, with its log and mods folder.",
+      "open": "game"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+#version 450
+// Frame generation (vk_framegen.cpp hud_ui, #1075): the HUD alone, for NVIDIA DLSS Frame Generation's UI recomposition
+// (RX_VK_DLSS_FG_UIR=1). NGX then makes its frames from the HUD-less picture (shaders/fg_hud.comp's) alone and lays this
+// HUD back over each of them, as backbuffer = ui + (1 - ui.a) * hudless (nvsdk_ngx_defs_dlssg.h, NVSDK_NGX_DLSSG_Parameter_UI:
+// the colour premultiplied by the alpha). How opaque each HUD pixel is: 1 - T where the HUD layer knows how see-through it
+// is (shaders/fg_hud_layer.comp: the game blends its HUD as B + T * scene), so the HUD's glows, shadows and the minimap let
+// each made frame's own scene through; 1 where it does not know yet (the frame as presented, halo and all, as FSR 3.1's
+// composite has it there); 0 where there is no HUD. The colour is then what makes the identity hold for this frame, in the
+// frame's own encoding.
+// (tests/test_dlssg_hud_ui.py compiles hud_ui as C++, and makes fg_hud_ui_comp_spv.h: --write)
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D shown;     // the game's frame as presented (fg_copy's crop, RGBA8)
+layout(binding = 1) uniform sampler2D hudless;   // fg_hud.comp's HUD-less colour, the same crop: shown wherever no HUD is
+layout(binding = 2) uniform sampler2D mask;      // fg_hud.comp's source: alpha 0 where the HUD is, 1 elsewhere
+layout(binding = 3) uniform sampler2D layer;     // fg_hud_layer.comp's B and T (kind 1: RGBA16F; 2: SDR's packed RGBA8)
+layout(binding = 4, rgba8) uniform writeonly image2D ui;   // the HUD alone: its colour premultiplied, how opaque it is
+// (the crop's size; kind: 0 no layer this present (binding 3 is not read), 1 RGBA16F, 2 packed RGBA8)
+layout(push_constant) uniform P { ivec2 size; int kind; } pc;
+
+// The packed SDR layer (fg_hud_layer.comp pack_layer, -DFG_HUD_LAYER_RGBA8): alpha 0 unknown (T < 0), else 1 + 254 T
+vec4 unpack_layer(vec4 p) {
+    if (p.a < 0.5 / 255.0) return vec4(0.0, 0.0, 0.0, -1.0);
+    return vec4(p.rgb * p.rgb, (p.a * 255.0 - 1.0) / 254.0);
+}
+
+// A pixel's UI: shown, the frame's; hudless, the HUD-less copy's; hud, the mask says the HUD is here; t, how see-through it
+// is (T, from the layer), < 0 not known
+vec4 hud_ui(vec3 shown, vec3 hudless, bool hud, float t) {
+    if (!hud) return vec4(0.0);
+    const float see = t < 0.0 ? 0.0 : clamp(t, 0.0, 1.0);
+    return vec4(clamp(shown - see * hudless, 0.0, 1.0), 1.0 - see);
+}
+
+void main() {
+    const ivec2 g = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(g, pc.size))) return;
+    const bool hud = texelFetch(mask, g, 0).a < 0.5;
+    float t = -1.0;
+    if (hud && pc.kind != 0) {
+        vec4 l = texelFetch(layer, g, 0);
+        if (pc.kind == 2) l = unpack_layer(l);
+        t = l.a;
+    }
+    imageStore(ui, g, hud_ui(texelFetch(shown, g, 0).rgb, texelFetch(hudless, g, 0).rgb, hud, t));
+}

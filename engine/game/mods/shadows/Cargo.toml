@@ -1,0 +1,29 @@
+[package]
+name = "sysmod-shadows"
+description = "Shadows, a system mod: the sun's shadow maps at the game's larger sizes, and steady near Hero"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "sysmod_shadows"
+
+[dependencies]
+api.workspace = true
+game-core.workspace = true
+game-sites.workspace = true
+guest.workspace = true
+host-sys.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+game-sites = { workspace = true, features = ["fake"] }
+# (the site runtime, for the parity and timing of tests/sites.ts against the native fit: tests/site_runtime.rs)
+script.workspace = true
+host-sys = { workspace = true, features = ["fake"] }
+guest = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

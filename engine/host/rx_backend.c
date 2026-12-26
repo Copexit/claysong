@@ -1,0 +1,1336 @@
+/* Where the rx_* calls go (gpu/vk/vk_api.h): the Vulkan back end in longshot_vk.dll (longshot_vk.so) beside the
+   executable, the only renderer. Loaded at rx_start, before any other rx_* call; a DLL that is missing or finds no usable
+   Vulkan device leaves the wgr_* stand-ins in place (host/rx_nowgpu.c, host/posix/linux_stubs.c: once the WebGPU
+   renderer's functions, gpu/render, which is built no more), and nothing is drawn (logged). */
+#include "hos.h"
+#include "romfs.h"
+#include "start_timeline.h"
+#ifndef CLAYSONG_ENV_H   /* (env_on: the switches' one rule) */
+#include "../gpu/vk/compat/claysong_env.h"
+#endif
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include "../gpu/vk/vk_api.h"
+#include "../gpu/vk/dlss_math.h"
+#include "control.h"
+#include "../gpu/vk/compat/claysong_env.h"   /* (env_value_off: the switches' one rule) */
+#include "audio_output_devices.h"
+#include "../game/game.h"   /* (the game's hooks this file calls) */
+int hos_monitor_count(void);
+int hos_monitor_info(int index, MkwVkMonitor *out);
+void hos_monitor_select(const char *id);
+
+/* the stand-ins when there is no Vulkan back end (host/rx_nowgpu.c, host/posix/linux_stubs.c) */
+int wgr_start(void *hwnd);
+void wgr_resize(int width, int height);
+const char *wgr_describe(void);
+void wgr_stats(int64_t *draws, int64_t *skipped, int64_t *pipelines);
+void wgr_nvn_submit(const uint64_t *handles, int n);
+uint64_t wgr_nvn_fence(void);
+uint64_t wgr_nvn_pushed(void);
+uint64_t wgr_nvn_replayed(void);
+int wgr_nvn_wait(uint64_t fence, uint64_t timeout_ns);
+void wgr_wait_writebacks_reading(const void *p, uint64_t n);
+void wgr_nvn_finish(void);
+void wgr_nvn_present(const nvn_tex *t, const int crop[4]);
+void wgr_nvn_register_texture(int id, const nvn_tex *t, const nvn_view *v);
+void wgr_nvn_register_sampler(int id, const nvn_samp_par *p);
+void wgr_nvn_set_texture_pool_size(int n);
+void wgr_nvn_texture_released(const nvn_tex *t);
+void wgr_nvn_program_released(const nvn_prog *p);
+void wgr_nvn_read_texels(const nvn_tex *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, uint8_t *dst,
+                         uint64_t row, uint64_t img);
+void wgr_nvn_write_texels(const nvn_tex *t, unsigned level, unsigned layer0, const NVNcopyRegion *r,
+                          const uint8_t *src, uint64_t row, uint64_t img);
+void wgr_nvn_invalidate(uint64_t gpu, uint64_t size);
+
+/* what the Vulkan back end is given */
+uint8_t *hos_guest_base(void);
+uint64_t hos_guest_size(void);
+uint8_t *hos_gpu_ptr(uint64_t va, uint64_t *avail);
+uint64_t nvn_gpu_guest(uint64_t gpu);
+int nvn_gpu_read(uint64_t gpu, void *dst, uint64_t n);
+int nvn_gpu_write(uint64_t gpu, const void *src, uint64_t n);
+uint32_t *rx_collect_written(int64_t *count);   /* gpu/render/rx_core.cpp: the soft write watch's pages */
+uint64_t nvn_tex_level_offset(const nvn_texdesc *d, unsigned level);
+int nvn_fmt_bpb(int format, int *bw, int *bh);
+int nvn_depth_minus_w(void);
+int hos_gpu_pools(uint64_t (*out)[2], int max);
+uint32_t hos_gpu_maps_generation(void);
+uint32_t nvn_vmap_generation(void);
+uint64_t hos_reserved_cpus(void);   /* hos_thread.c */
+extern float hos_aspect_ratio;      /* hos_main.c: the guest camera aspect applied at startup, or 0 */
+uint32_t hos_pad_raw(void);         /* nn_hid.c: the gamepads and the controls, for the Insert menu */
+int hos_binding(int set, int button, int slot);
+int hos_mic_count(void);            /* nn_audio_in.c: the microphones, for the Insert menu */
+const char *hos_mic_name(int index);
+void hos_mic_select(int mode, const char *name, int index);
+int hos_mic_test(int enabled, int gain, int *levels);
+void hos_sdl_rumble_test(void);   /* pad_sdl.c */
+int hos_nfc_count(void);            /* nn_nfp.c: the player's NFC tags, for the Insert menu's NFC tab */
+const char *hos_nfc_name(int index);
+int hos_nfc_tap(int index);
+int hos_nfc_state(void);
+int game_builder_perf_send(const char *path);   /* (game/game.h: the builder's ops, over the game's channel) */
+int game_builder_save_download(const char *name, const void *data, size_t size, int show, char *dir, size_t cap, int *where);
+int game_builder_open(const char *what);
+int game_builder_bug_report(const char *version, const char *gpu, const char *options, const void *picture, size_t size,
+                            char *dir, size_t cap);
+int hos_nfc_scan(int start);
+const char *hos_nfc_scan_name(void);
+void hos_bind(int set, int button, int slot, int code);
+int hos_prompts_face(void);         /* prompts.c */
+int hos_prompts_live_parts(void);   /* prompts.c */
+#if defined(A64_WRITE_TRACK) && !defined(__EMSCRIPTEN__)
+void hos_mark_written(const void *p, size_t n);
+#endif
+
+static void host_log(const char *line) { hos_log("%s", line); }
+#if defined(A64_WRITE_TRACK) && !defined(__EMSCRIPTEN__)
+int hos_gpu_guest_ranges(uint64_t (*out)[2], int max);
+/* The soft write watch's marks (rt/a64.h A64_MARK, hos_mark_written) over the GPU-visible ranges, read and cleared:
+   the Vulkan back end's own collection (gpu/render's rx_collect_written works only with the WebGPU renderer started).
+   One consumer: with Vulkan the WebGPU renderer never runs. */
+/* (256 marks, none set? Read as 32 words in one pass the compiler makes four AVX2 loads of: most of the ranges hold no
+   mark at a submit, and at 32 marks a step the walk itself, not the memory, was what a scan cost) */
+static inline int marks_clear_256(const uint8_t *m) {
+    uint64_t w[32], any = 0;
+    memcpy(w, m, sizeof w);
+    for (int i = 0; i < 32; i++) any |= w[i];
+    return !any;
+}
+/* (the vector walk, on x86-64 and arm64: the marks read 256 to a test while none is set, else 64 to a test, in vector loads
+   from any page (SSE2's 16-byte loads, AVX2's 32-byte ones in a build for AVX2, NEON's 16-byte ones on arm64), then each
+   mark read set taken in turn. The word loads (marks_clear_256, and collect_in's 32- and 8-mark tests) test only from a
+   page aligned to their width: a range's unaligned head and tail, and the pages around each set mark, go 32, 8 and 1 at a
+   time. HOS_COLLECT_VECTOR=0: the word walk, for a same-build A/B.
+   The vector loads are the asm's own, not C accesses, so they race nothing in the C model (a memcpy of the marks is a
+   plain read of bytes the writers store atomically): arm64's ld1 of .16b elements is sixteen single-copy atomic byte
+   reads, and x86's movdqu and vmovdqu read each byte whole; the writers' granule. Like the word loads they order nothing:
+   they only choose the pages the walk reads again and clears with the same relaxed load and acquire exchange, so the
+   pages found, their order, the marks cleared and what a found page's exchange makes visible are the word walk's, and so
+   is what a pass does with a mark a producer publishes while it runs: a page after one just taken is decided by a read
+   made after that take (a window's mask is used on only while its next set mark is the next page, else the marks are read
+   again from the page after the take), so it is taken in this pass if its mark is set by then and left set for the next
+   pass if not. The asm is GCC's and clang's: another compiler, or another CPU, builds the word walk alone) */
+#ifndef HOS_MARKS_VECTOR
+#if (defined(__x86_64__) || defined(__aarch64__)) && (defined(__GNUC__) || defined(__clang__))
+#define HOS_MARKS_VECTOR 1
+#else
+#define HOS_MARKS_VECTOR 0
+#endif
+#endif
+#if HOS_MARKS_VECTOR
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#define MARKS_LOADS "16-byte loads (NEON)"
+typedef uint8x16_t marks16;
+static inline marks16 marks_load16(const uint8_t *m) {
+    marks16 v;
+    __asm__ __volatile__("ld1 {%0.16b}, [%1]" : "=w"(v) : "r"(m), "m"(*(const uint8_t (*)[16])m));
+    return v;
+}
+#elif defined(__AVX2__)
+#include <immintrin.h>
+#define MARKS_LOADS "32-byte loads (AVX2)"
+static inline __m256i marks_load32(const uint8_t *m) {
+    __m256i v;
+    __asm__ __volatile__("vmovdqu %1, %0" : "=x"(v) : "m"(*(const uint8_t (*)[32])m));
+    return v;
+}
+#else
+#include <emmintrin.h>
+#define MARKS_LOADS "16-byte loads (SSE2)"
+typedef __m128i marks16;
+static inline marks16 marks_load16(const uint8_t *m) {
+    marks16 v;
+    __asm__ __volatile__("movdqu %1, %0" : "=x"(v) : "m"(*(const uint8_t (*)[16])m));
+    return v;
+}
+#endif
+/* (bit i: m[i] read set, i < 64) */
+static inline uint64_t marks_set64(const uint8_t *m) {
+#if defined(__aarch64__)
+    const marks16 a = marks_load16(m), b = marks_load16(m + 16), c = marks_load16(m + 32), d = marks_load16(m + 48);
+    if (!vmaxvq_u8(vorrq_u8(vorrq_u8(a, b), vorrq_u8(c, d)))) return 0;   /* (none set: nearly every test) */
+    /* (each set mark's bit of its byte, summed in pairs three times: byte j then holds marks 8j to 8j + 7, each its own
+       bit, so no sum carries) */
+    static const uint8_t bits[16] = {1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128};
+    const uint8x16_t k = vld1q_u8(bits);
+    const uint8x16_t ab = vpaddq_u8(vandq_u8(vtstq_u8(a, a), k), vandq_u8(vtstq_u8(b, b), k));
+    const uint8x16_t cd = vpaddq_u8(vandq_u8(vtstq_u8(c, c), k), vandq_u8(vtstq_u8(d, d), k));
+    const uint8x16_t abcd = vpaddq_u8(ab, cd);
+    return vgetq_lane_u64(vreinterpretq_u64_u8(vpaddq_u8(abcd, abcd)), 0);
+#elif defined(__AVX2__)
+    const __m256i a = marks_load32(m), b = marks_load32(m + 32), o = _mm256_or_si256(a, b);
+    if (_mm256_testz_si256(o, o)) return 0;   /* (none set: nearly every test) */
+    const __m256i z = _mm256_setzero_si256();
+    const uint64_t za = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(a, z)),
+                   zb = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(b, z));
+    return ~(za | zb << 32);   /* (the marks not 0) */
+#else
+    const marks16 a = marks_load16(m), b = marks_load16(m + 16), c = marks_load16(m + 32), d = marks_load16(m + 48);
+    const __m128i z = _mm_setzero_si128();
+    if (_mm_movemask_epi8(_mm_cmpeq_epi8(_mm_or_si128(_mm_or_si128(a, b), _mm_or_si128(c, d)), z)) == 0xFFFF) return 0;
+    const uint64_t za = (uint16_t)_mm_movemask_epi8(_mm_cmpeq_epi8(a, z)), zb = (uint16_t)_mm_movemask_epi8(_mm_cmpeq_epi8(b, z)),
+                   zc = (uint16_t)_mm_movemask_epi8(_mm_cmpeq_epi8(c, z)), zd = (uint16_t)_mm_movemask_epi8(_mm_cmpeq_epi8(d, z));
+    return ~(za | zb << 16 | zc << 32 | zd << 48);   /* (the marks not 0) */
+#endif
+}
+/* (the 256 marks from m all clear? The widest step of the word walk (marks_clear_256) in the vector loads, from any page:
+   with 64 a test the long ranges, where nearly every mark is clear, were no faster than the word walk's 256, or slower
+   (SSE2: 0.9 times its speed game-free). Four accumulators, so the loads do not wait for each other) */
+static inline int marks_vclear_256(const uint8_t *m) {
+#if defined(__aarch64__)
+    marks16 a = marks_load16(m), b = marks_load16(m + 16), c = marks_load16(m + 32), d = marks_load16(m + 48);
+    for (int i = 64; i < 256; i += 64) {
+        a = vorrq_u8(a, marks_load16(m + i)), b = vorrq_u8(b, marks_load16(m + i + 16));
+        c = vorrq_u8(c, marks_load16(m + i + 32)), d = vorrq_u8(d, marks_load16(m + i + 48));
+    }
+    return !vmaxvq_u8(vorrq_u8(vorrq_u8(a, b), vorrq_u8(c, d)));
+#elif defined(__AVX2__)
+    __m256i a = marks_load32(m), b = marks_load32(m + 32);
+    for (int i = 64; i < 256; i += 64) a = _mm256_or_si256(a, marks_load32(m + i)), b = _mm256_or_si256(b, marks_load32(m + i + 32));
+    a = _mm256_or_si256(a, b);
+    return _mm256_testz_si256(a, a);
+#else
+    marks16 a = marks_load16(m), b = marks_load16(m + 16), c = marks_load16(m + 32), d = marks_load16(m + 48);
+    for (int i = 64; i < 256; i += 64) {
+        a = _mm_or_si128(a, marks_load16(m + i)), b = _mm_or_si128(b, marks_load16(m + i + 16));
+        c = _mm_or_si128(c, marks_load16(m + i + 32)), d = _mm_or_si128(d, marks_load16(m + i + 48));
+    }
+    return _mm_movemask_epi8(_mm_cmpeq_epi8(_mm_or_si128(_mm_or_si128(a, b), _mm_or_si128(c, d)), _mm_setzero_si128())) == 0xFFFF;
+#endif
+}
+_Static_assert(A64_DIRTY_PAGES >= 64, "the vector walk reads 64 marks inside the array");
+/* (the marks of pages p, p + 1, ... below p1 read set: bit i for page p + i. With fewer than 64 left, the 64 marks that
+   end at p1, or that begin at page 0, are read and those outside [p, p1) dropped: all inside the array, as
+   p1 <= A64_DIRTY_PAGES) */
+static inline uint64_t marks_from(uint64_t p, uint64_t p1) {
+    if (p + 64 <= p1) return marks_set64(&A64_DIRTY[p]);
+    const uint64_t w = p1 >= 64 ? p1 - 64 : 0;
+    return (marks_set64(&A64_DIRTY[w]) >> (p - w)) & ((1ull << (p1 - p)) - 1);
+}
+#endif
+static int64_t collect_in(const uint64_t (*ranges)[2], int nranges, uint32_t **pages) {
+    /* (HOS_COLLECT_WIDE=0: 32 marks a step at most, as before; the pages found are the same either way, so HOS_AB may flip it
+       between two walks: host/hos_ab.c) */
+    static int wide_set = -1;
+    if (wide_set < 0) {
+        const char *e = getenv("HOS_COLLECT_WIDE");
+        wide_set = !(e && e[0] == '0');
+    }
+    const int wide = hos_ab_value("HOS_COLLECT_WIDE", wide_set);
+#if HOS_MARKS_VECTOR
+    /* (HOS_COLLECT_VECTOR=0: the word walk, as before; read at the first collection, and logged once) */
+    static int vector_on = -1;
+    int vector = __atomic_load_n(&vector_on, __ATOMIC_RELAXED);
+    if (vector < 0) {
+        const char *e = getenv("HOS_COLLECT_VECTOR");
+        int unread = -1;
+        vector = !(e && env_value_off(e));   /* (the switches' one rule: =0, false, off, no or empty turn it off) */
+        if (__atomic_compare_exchange_n(&vector_on, &unread, vector, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+            hos_log("mem: the write marks' walk: %s", vector ? "256 marks a test, else 64, in " MARKS_LOADS " (HOS_COLLECT_VECTOR=0: word loads)"
+                                                             : "word loads (HOS_COLLECT_VECTOR=0)");
+    }
+#endif
+    size_t n = 0, cap = 4096;
+    uint32_t *out = malloc(cap * sizeof *out);
+    for (int r = 0; r < nranges; r++) {
+        const uint64_t lo = ranges[r][0], hi = ranges[r][1] < hos_guest_size() ? ranges[r][1] : hos_guest_size();
+        uint64_t p1 = (hi + 4095) >> 12;
+        if (p1 > A64_DIRTY_PAGES) p1 = A64_DIRTY_PAGES;
+#if HOS_MARKS_VECTOR
+        uint64_t at = 0, set = 0;   /* (the vector walk: the marks of pages at, at + 1, ... read set and not yet taken) */
+#endif
+        for (uint64_t p = lo >> 12; p < p1;) {
+#if HOS_MARKS_VECTOR
+            if (vector) {   /* (256, else 64 marks a test, from any page; then each mark read set, in order) */
+                if (!set) {
+                    if (p + 256 <= p1 && __builtin_expect(marks_vclear_256(&A64_DIRTY[p]), 1)) {   /* (256 clear marks) */
+                        p += 256;
+                        continue;
+                    }
+                    set = marks_from(p, p1);
+                    at = p;
+                    if (!set) {
+                        p += 64;
+                        continue;
+                    }
+                }
+                p = at + (uint64_t)__builtin_ctzll(set);
+                set &= set - 1;
+            } else
+#endif
+            {
+                if (wide && !(p & 255) && p + 256 <= p1 && marks_clear_256(&A64_DIRTY[p])) {   /* (256 pages at a time while none is marked) */
+                    p += 256;
+                    continue;
+                }
+                if (!(p & 31) && p + 32 <= p1) {   /* (32 pages at a time while none is marked) */
+                    uint64_t w[4];
+                    memcpy(w, &A64_DIRTY[p], 32);
+                    if (!(w[0] | w[1] | w[2] | w[3])) {
+                        p += 32;
+                        continue;
+                    }
+                }
+                if (!(p & 7) && p + 8 <= p1) {   /* (eight pages a load while none is marked) */
+                    uint64_t w;
+                    memcpy(&w, &A64_DIRTY[p], 8);
+                    if (!w) {
+                        p += 8;
+                        continue;
+                    }
+                }
+            }
+            if (__atomic_load_n(&A64_DIRTY[p], __ATOMIC_RELAXED) && __atomic_exchange_n(&A64_DIRTY[p], 0, __ATOMIC_ACQUIRE)) {
+                if (n == cap) out = realloc(out, (cap *= 2) * sizeof *out);
+                out[n++] = (uint32_t)p;
+            }
+            p++;
+#if HOS_MARKS_VECTOR
+            /* (the reads that decide the pages after one taken come after it, as the word walk's do: the window's mask is
+               kept only while the next mark it read set is the next page; before a gap the marks are read again from here, so
+               a mark published while this page was taken, in the gap, is taken in this pass) */
+            if (vector && set && at + (uint64_t)__builtin_ctzll(set) != p) set = marks_from(p, p1), at = p;
+#endif
+        }
+    }
+    *pages = out;
+    return (int64_t)n;
+}
+static int64_t host_collect(uint32_t **pages) {
+    static uint64_t (*ranges)[2];
+    if (!ranges) ranges = malloc(sizeof *ranges * 4096);
+    return collect_in(ranges, hos_gpu_guest_ranges(ranges, 4096), pages);
+}
+/* (only within the given guest ranges: the submit-time capture of the mirrored pools, a small part of the 20 ms the
+   whole collection takes) */
+static int64_t host_collect_in(const uint64_t (*ranges)[2], int n, uint32_t **pages) { return collect_in(ranges, n, pages); }
+#else
+static int64_t host_collect(uint32_t **pages) {
+    int64_t n = -1;
+    *pages = rx_collect_written(&n);
+    return n;
+}
+static int64_t host_collect_in(const uint64_t (*ranges)[2], int n, uint32_t **pages) { (void)ranges, (void)n; *pages = 0; return 0; }
+#endif
+static void host_free_pages(uint32_t *pages) { free(pages); }
+static void host_mark_written(const void *p, uint64_t n) {
+#if defined(A64_WRITE_TRACK) && !defined(__EMSCRIPTEN__)
+    hos_mark_written(p, (size_t)n);
+#else
+    (void)p, (void)n;
+#endif
+}
+
+void hos_watch_guest_writes(const uint8_t *data, uint64_t size);   /* nvn_native.c */
+static void host_watch_guest_writes(uint64_t guest, uint64_t size) { hos_watch_guest_writes(hos_guest_base() + guest, size); }
+static float host_aspect_ratio(void) { return hos_aspect_ratio; }
+#ifndef _WIN32
+int hos_sdl_desktop_size(int *width, int *height);   /* hos_sdl.c */
+#endif
+/* (claysong) the main screen's size, as host/hos_main.c takes its shape (MkwVkHost.screen_size) */
+static int host_screen_size(int *width, int *height) {
+    int hos_monitor_screen_size(int *, int *);
+    if (hos_monitor_screen_size(width, height)) return 1;
+#ifdef _WIN32
+    const int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN);
+    if (w <= 0 || h <= 0) return 0;
+    *width = w, *height = h;
+    return 1;
+#else
+    return hos_sdl_desktop_size(width, height);
+#endif
+}
+static void host_wide_sides(MkwVkWideSides *out) {   /* (MkwVkHost.wide_sides: the widescreen system mod's) */
+    GameWideSides g = {0.0f, 0, 0, 1};
+    hos_wide_ui_tick(&g);
+    out->x0 = g.x0, out->side = g.side, out->possible = g.possible, out->world = g.world;
+}
+int hos_mouse_pointer(MkwVkPointer *out);   /* display.c, posix/display_sdl.c */
+int hos_keyboard_counts(int key);   /* nn_hid.c: shared menu/gameplay keyboard policy */
+static uint8_t *host_romfs_read(const char *rel, size_t *n, size_t limit) { return hos_romfs_read(rel, n, limit); }
+static void host_romfs_free(void *p) { free(p); }
+const char *hos_options_file(void);   /* options_path.c */
+
+/* (claysong) single key presses, by Windows' virtual key, for the renderer (MkwVkHost.take_key_press: the Insert menu's
+   keys): the window notes each press, not a held key's repeats (host/display.c WM_KEYDOWN,
+   host/posix/display_sdl.c's key-down events). A press the control bridge sent is kept as such
+   (MKW_VK_KEY_PRESS_BRIDGE): the menu takes it whatever has the desktop's focus; the window's own need the focus. */
+static unsigned char menu_key_press[256];
+static unsigned char game_key_press[256];   /* (the game's own latch, the mods' actions': hos_key_take_presses) */
+void hos_vk_note_key_press(unsigned key) {
+    if (key < sizeof menu_key_press) __atomic_fetch_or(&menu_key_press[key], MKW_VK_KEY_PRESS_OWN, __ATOMIC_RELAXED);
+    if (key < sizeof game_key_press) __atomic_store_n(&game_key_press[key], 1, __ATOMIC_RELAXED);
+}
+void hos_vk_note_bridge_key_press(unsigned key) {
+    if (key < sizeof menu_key_press) __atomic_fetch_or(&menu_key_press[key], MKW_VK_KEY_PRESS_BRIDGE, __ATOMIC_RELAXED);
+    if (key < sizeof game_key_press) __atomic_store_n(&game_key_press[key], 1, __ATOMIC_RELAXED);
+}
+void hos_key_take_presses(uint8_t out[32]) {
+    memset(out, 0, 32);
+    for (unsigned vk = 1; vk < sizeof game_key_press; vk++)
+        if (__atomic_exchange_n(&game_key_press[vk], 0, __ATOMIC_RELAXED)) out[vk >> 3] |= (uint8_t)(1u << (vk & 7));
+}
+int hos_vk_take_key_press(int key) {
+    if ((unsigned)key >= sizeof menu_key_press) return 0;
+    const int got = __atomic_exchange_n(&menu_key_press[key], 0, __ATOMIC_RELAXED);
+    return got & MKW_VK_KEY_PRESS_BRIDGE ? MKW_VK_KEY_PRESS_BRIDGE : got;   /* (both: the bridge's, so it counts) */
+}
+#define host_take_key_press hos_vk_take_key_press
+
+/* (claysong) the FPS counter's Breakdown: this thread's sleeps so far (host/hos_thread.c) */
+extern _Thread_local int64_t hos_slept_ns[2];
+extern volatile int64_t hos_poll_slept_ns, hos_acquire_slept_ns;
+extern volatile int hos_fps_timing;
+static void host_fps_timing(int on) { __atomic_store_n(&hos_fps_timing, on != 0, __ATOMIC_RELAXED); }
+int hos_thread_times_of(const char *name, int64_t out[3]);   /* (hos_thread.c) */
+extern volatile int64_t hos_acquire_cpu_ns;   /* (nn_vi.c: the acquire phase's CPU time) */
+static int host_main_thread_times(int64_t out[4]) {
+    out[3] = __atomic_load_n(&hos_acquire_cpu_ns, __ATOMIC_RELAXED);
+    return hos_thread_times_of("sead::MainThread", out);
+}
+/* (version 28) the renderer's C++ allocations that its new_handler gave up on: the size is not known there */
+static void host_out_of_memory(const char *what) { hos_alloc_gave_up(0, what); }
+static void host_slept_ns(int64_t out[2]) {
+    out[0] = __atomic_load_n(&hos_poll_slept_ns, __ATOMIC_RELAXED);
+    out[1] = hos_slept_ns[1] + __atomic_load_n(&hos_acquire_slept_ns, __ATOMIC_RELAXED);
+}
+
+/* (claysong) MkwVkHost.ab_value (version 36): host/hos.h's hos_ab_value, an inline function, as one the renderer can call. Its
+   cost outside an A/B is one load, as for the host's own readers */
+static int host_ab_value(const char *name, int normal) { return hos_ab_value(name, normal); }
+
+/* (claysong) typed text for the Insert menu's text fields (MkwVkHost.take_text): the window's thread puts each character and
+   editing key in (host/display.c WM_CHAR and WM_KEYDOWN, host/posix/display_sdl.c SDL's text input and key events), the menu
+   takes them out at its frames, in order. Nothing is kept while no field has the keyboard, and the window then takes no text
+   (SDL's text input stopped: no input method's window over the game) */
+void hos_display_paste(void);   /* display.c, posix/display_sdl.c: the clipboard's first line put in, on the window's thread */
+void hos_display_text_area(void);   /* (version 66, the same files: the input method's windows placed again, hos_text_area) */
+void hos_display_clipboard(void);   /* (version 66: the clipboard written, hos_clipboard_take) */
+void hos_display_cursor(uint32_t shape);   /* (version 88, the same files: the cursor's shape, MKW_UI_CURSOR_*) */
+enum { TEXT_QUEUE = 256 };
+/* Private queue tag, stripped before take_text returns. Clipboard delivery is
+   asynchronous: a controller's explicit paste must survive Keyboard Auto/Off. */
+#define TEXT_PASTED 0x80000000u
+static SRWLOCK text_lock = SRWLOCK_INIT;
+static uint32_t text_queue[TEXT_QUEUE];
+static unsigned text_first, text_n;
+static volatile LONG text_focus;
+/* whether a field has the keyboard (the window's thread: whether to take text and editing keys) */
+int hos_text_focus(void) { return InterlockedCompareExchange(&text_focus, 0, 0); }
+/* a character typed (a Unicode code point) or HOS_TEXT_KEY | an editing key; dropped while no field has the keyboard, or when
+   the menu has not taken the last TEXT_QUEUE (it takes them at every frame), or when the keyboard policy refused it AT THIS
+   EVENT. The refusal belongs at the event, not at the drain: the policy flips when a controller hot-plugs or unplugs, and
+   judging at the drain lost input the player was allowed (text typed before a pad connected, dropped mid-frame) while a
+   later unplug replayed presses that had been dropped (an old Enter or Escape). Pasted characters keep their source and
+   survive the row whatever it says: the controller's Paste asked for them, not the keyboard. */
+void hos_text_put(uint32_t c) {
+    if (!hos_text_focus()) return;
+    if (!(c & TEXT_PASTED) && !hos_keyboard_counts(0)) return;
+    AcquireSRWLockExclusive(&text_lock);
+    if (text_n < TEXT_QUEUE) text_queue[(text_first + text_n++) % TEXT_QUEUE] = c;
+    ReleaseSRWLockExclusive(&text_lock);
+}
+/* Clipboard characters keep their source until dequeue; keyboard paste shortcuts
+   check the policy before asking for the clipboard, controller paste does not. */
+void hos_text_paste(uint32_t c) { hos_text_put(c | TEXT_PASTED); }
+/* UTF-8 typed (SDL's text input) or pasted (first_line: up to its first line break), a character at a time; a broken
+   sequence is left out */
+void hos_text_put_utf8(const char *s, int first_line) {
+    while (s && *s) {
+        const unsigned char b = (unsigned char)*s++;
+        const int more = b < 0x80 ? 0 : (b & 0xe0) == 0xc0 ? 1 : (b & 0xf0) == 0xe0 ? 2 : (b & 0xf8) == 0xf0 ? 3 : -1;
+        uint32_t c = more == 0 ? b : more == 1 ? b & 0x1fu : more == 2 ? b & 0x0fu : b & 0x07u;
+        int got = 0;   /* (continuation bytes taken; the byte that broke a sequence is read again as a character's first) */
+        while (more > 0 && got < more && ((unsigned char)*s & 0xc0) == 0x80) c = c << 6 | ((unsigned char)*s++ & 0x3fu), got++;
+        if (more < 0 || got < more) continue;
+        if (first_line && (c == '\n' || c == '\r')) break;
+        if (first_line) hos_text_paste(c); else hos_text_put(c);
+    }
+}
+/* (version 66) the input method's composition, as the window's thread last had it (UTF-8; its caret in bytes, -1 its end) */
+static char text_compose[256];
+static int text_compose_n, text_compose_caret = -1;
+static int host_take_text(int focus, uint32_t *out, int max) {
+    InterlockedExchange(&text_focus, focus != HOS_TEXT_OFF);
+    if (focus == HOS_TEXT_PASTE) hos_display_paste();
+    int n = 0;
+    AcquireSRWLockExclusive(&text_lock);
+    if (focus == HOS_TEXT_OFF) text_n = 0, text_compose_n = 0, text_compose_caret = -1;
+    /* (no policy filter here: what reached the queue was allowed at its own event, and a later flip of the row or a
+       controller hot-plug must neither lose it nor replay one that was refused at its event. Pasted characters carry
+       TEXT_PASTED through to the menu, which tells keyboard typing from the controller's Paste) */
+    for (; n < max && text_n; n++, text_n--, text_first = (text_first + 1) % TEXT_QUEUE)
+        out[n] = text_queue[text_first] & ~TEXT_PASTED;
+    ReleaseSRWLockExclusive(&text_lock);
+    return n;
+}
+/* the window's thread: the input method's composition now (UTF-8, "" or NULL none), its caret caret_chars characters in (-1
+   its end); cut at a character to fit */
+void hos_text_compose(const char *utf8, int caret_chars) {
+    size_t n = utf8 ? strlen(utf8) : 0;
+    if (n >= sizeof text_compose) {
+        n = sizeof text_compose - 1;
+        while (n && ((unsigned char)utf8[n] & 0xc0) == 0x80) n--;
+    }
+    int caret = -1;
+    if (caret_chars >= 0) {   /* (characters to bytes) */
+        size_t at = 0;
+        for (int k = 0; k < caret_chars && at < n; k++)
+            do at++; while (at < n && ((unsigned char)utf8[at] & 0xc0) == 0x80);
+        caret = (int)at;
+    }
+    AcquireSRWLockExclusive(&text_lock);
+    if (hos_text_focus()) {
+        if (n) memcpy(text_compose, utf8, n);
+        text_compose_n = (int)n, text_compose_caret = caret;
+    }
+    ReleaseSRWLockExclusive(&text_lock);
+}
+static int host_text_compose(char *out, int max, int *caret) {
+    AcquireSRWLockExclusive(&text_lock);
+    int n = text_compose_n < max ? text_compose_n : 0;   /* (out of room: none, rather than a piece) */
+    if (n && out) memcpy(out, text_compose, (size_t)n);
+    if (caret) *caret = n ? text_compose_caret : -1;
+    ReleaseSRWLockExclusive(&text_lock);
+    return n;
+}
+/* (version 66) where a field's caret is, as fractions of the window's picture: the window's thread places the input method's
+   windows there (hos_text_area) */
+static float text_area_at[4];
+static LONG text_area_serial, text_area_read;
+static void host_text_area(const float r[4], uint32_t width, uint32_t height) {
+    if (!r || !width || !height) return;
+    const float f[4] = {r[0] / (float)width, r[1] / (float)height, r[2] / (float)width, r[3] / (float)height};
+    AcquireSRWLockExclusive(&text_lock);
+    const int same = !memcmp(f, text_area_at, sizeof f);
+    if (!same) memcpy(text_area_at, f, sizeof f), text_area_serial++;
+    ReleaseSRWLockExclusive(&text_lock);
+    if (!same) hos_display_text_area();
+}
+/* the window's thread: 1 and the caret's place (fractions of the client area) when it moved since the last call */
+int hos_text_area(float out[4]) {
+    AcquireSRWLockExclusive(&text_lock);
+    const int moved = text_area_read != text_area_serial;
+    if (moved) memcpy(out, text_area_at, sizeof text_area_at), text_area_read = text_area_serial;
+    ReleaseSRWLockExclusive(&text_lock);
+    return moved;
+}
+/* (version 66) text for the system's clipboard, copied: the window's thread writes it (hos_clipboard_take) */
+static char *clipboard_next;
+/* (version 73) the scene buffer as the host picks it (host/nn_vi.c realtime_step) */
+extern volatile int hos_scene_rgba16f;   /* (host/nn_vi.c) */
+static int host_scene_rgba16f(void) { return hos_scene_rgba16f; }
+static void host_clipboard_put(const char *utf8, size_t len) {
+    if (!utf8 || !len || len > (1u << 20)) return;
+    char *c = (char *)malloc(len + 1);
+    if (!c) return;
+    memcpy(c, utf8, len), c[len] = 0;
+    AcquireSRWLockExclusive(&text_lock);
+    char *old = clipboard_next;
+    clipboard_next = c;
+    ReleaseSRWLockExclusive(&text_lock);
+    free(old);
+    hos_display_clipboard();
+}
+/* the window's thread: the text to put on the clipboard (NUL-terminated UTF-8, the caller's to free), NULL none */
+char *hos_clipboard_take(void) {
+    AcquireSRWLockExclusive(&text_lock);
+    char *c = clipboard_next;
+    clipboard_next = NULL;
+    ReleaseSRWLockExclusive(&text_lock);
+    return c;
+}
+
+int nvn_output_preview_request(uint32_t width, uint32_t height);
+/* (claysong, issue 1113) MkwVkHost's input recordings (version 42): host/input_movie.c's start, stop and status, for the
+   Insert menu's Debug tab */
+#include "input_movie.h"
+int hos_input_record_start(const char *path, int route);
+void hos_input_record_stop(void);
+int hos_input_play_start(const char *path, int sync, float sync_max);
+void hos_input_play_stop(void);
+void hos_input_movie_status(HosInputMovieStatus *out);
+static int host_input_record(int start) {
+    if (start) return hos_input_record_start(NULL, 0);
+    hos_input_record_stop();
+    return 1;
+}
+int hos_input_recording_at(int i, char *out, size_t cap);
+static int host_input_play(int start, int sync, const char *path) {
+    if (start) return hos_input_play_start(path, sync, 1.0f);
+    hos_input_play_stop();
+    return 1;
+}
+static void host_input_status(MkwVkInputStatus *out) {
+    HosInputMovieStatus s;
+    hos_input_movie_status(&s);
+    memset(out, 0, sizeof *out);
+    out->mode = s.mode, out->started = s.started, out->held = s.held, out->diverged = s.diverged;
+    out->frame = s.frame, out->end = s.end, out->hero_apart = s.hero_apart, out->syncs = s.syncs, out->largest = s.largest;
+    snprintf(out->path, sizeof out->path, "%s", s.path);
+    snprintf(out->why, sizeof out->why, "%s", s.why);
+}
+#ifdef _WIN32
+static uintptr_t host_vulkan_loader_proc(void) {
+    HMODULE loader = LoadLibraryExA("vulkan-1.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!loader) return 0;
+    FARPROC resolver = GetProcAddress(loader, "vkGetInstanceProcAddr");
+    if (!resolver) FreeLibrary(loader);
+    return (uintptr_t)resolver;
+}
+#endif
+
+const char *hos_game_language_chosen(void);   /* (host/nn_applet.c, host/game_host.h) */
+#ifndef _WIN32
+static void *host_symbol(const char *name);   /* (below: MkwVkHost.host_symbol) */
+#endif
+static const MkwVkHost vk_host = {
+    .version = MKWVK_API_VERSION,
+    .log = host_log,
+    .guest_base = hos_guest_base,
+    .guest_size = hos_guest_size,
+    .gpu_ptr = hos_gpu_ptr,
+    .gpu_guest = nvn_gpu_guest,
+    .gpu_read = nvn_gpu_read,
+    .gpu_write = nvn_gpu_write,
+    .collect_written = host_collect,
+    .free_pages = host_free_pages,
+    .mark_written = host_mark_written,
+    .ticks = hos_ticks,
+    .now_ns = hos_now_ns,
+    .tex_level_offset = nvn_tex_level_offset,
+    .fmt_bpb = nvn_fmt_bpb,
+    .tex_level_tiles = nvn_tex_level_tiles,
+    .tex_linear_stride = nvn_tex_linear_stride,
+    .depth_minus_w = nvn_depth_minus_w,
+    .gpu_pools = hos_gpu_pools,
+    .maps_generation = hos_gpu_maps_generation,
+    .vmap_generation = nvn_vmap_generation,
+    .reserved_cpus = hos_reserved_cpus,
+    .collect_written_in = host_collect_in,
+    .watch_guest_writes = host_watch_guest_writes,
+    .pad_raw = hos_pad_raw,
+    .binding = hos_binding,
+    .bind = hos_bind,
+    .aspect_ratio = host_aspect_ratio,
+    .take_key_press = host_take_key_press,
+    .pointer = hos_mouse_pointer,
+    .mic_count = hos_mic_count,
+    .mic_name = hos_mic_name,
+    .mic_select = hos_mic_select,
+    .log_flush = hos_log_flush,
+    .prompt_face = hos_prompts_face,
+    .wide_sides = host_wide_sides,
+    .slept_ns = host_slept_ns,
+    .fps_timing = host_fps_timing,
+    .prompts_live = hos_prompts_live_parts,
+    .screen_size = host_screen_size,
+    .take_text = host_take_text,
+    .options_path = hos_options_file,
+    .audio_output_count = hos_audio_output_count,
+    .audio_output_info = hos_audio_output_info,
+    .audio_output_select = hos_audio_output_select,
+    .audio_output_state = hos_audio_output_state,
+    .mic_test = hos_mic_test,
+    .perf_info = hos_perf_info,
+    .main_thread_times = host_main_thread_times,
+    .out_of_memory = host_out_of_memory,
+    .monitor_count = hos_monitor_count,
+    .monitor_info = hos_monitor_info,
+    .monitor_select = hos_monitor_select,
+    .perf_tracking = hos_perf_tracking,
+    .rumble_test = hos_sdl_rumble_test,
+    .nfc_count = hos_nfc_count,
+    .nfc_name = hos_nfc_name,
+    .nfc_tap = hos_nfc_tap,
+    .nfc_state = hos_nfc_state,
+    .nfc_scan = hos_nfc_scan,
+    .nfc_scan_name = hos_nfc_scan_name,
+    .ab_frame = hos_ab_frame,   /* (version 34, claysong: the frame trace's ab_side, host/hos_ab.c) */
+    .mod_keys = game_mod_keys,
+    .mods_state = game_mods_state,   /* (version 63: the mods' keys and the permission prompt, game/game.h) */
+    .ab_value = host_ab_value,   /* (version 36, claysong: a renderer switch's A/B value, host/hos_ab.c) */
+    .output_preview_request = nvn_output_preview_request,
+    .input_record = host_input_record,
+    .input_play = host_input_play,
+    .input_status = host_input_status,   /* (version 42, claysong: input recordings, host/input_movie.c) */
+    .input_recording = hos_input_recording_at,
+#ifdef _WIN32
+    .vulkan_loader_proc = host_vulkan_loader_proc,
+#else
+    .vulkan_loader_proc = NULL,
+#endif
+    .romfs_read = host_romfs_read,
+    .romfs_free = host_romfs_free,   /* (version 46, claysong: the RomFS through host/romfs.h; 47: its only way) */
+    /* (version 49, claysong: the game side, game/game.h: its settings and the post-process passes (83: no options-file lines);
+       version 48's game_menu_rows is gone with game/menu/rows.c) */
+    .game_setting_count = game_setting_count,
+    .game_setting_row = game_setting_row,
+    .game_setting_get = game_setting_get,
+    .game_setting_set = game_setting_set,
+    .game_post_passes = game_post_passes,
+    .builder_perf_send = game_builder_perf_send,
+    .builder_save_download = game_builder_save_download,
+    .builder_open = game_builder_open,   /* (version 51, claysong: the builder's ops, game/game.h) */
+    .game_texture_replacement = game_texture_replacement,
+    .game_texture_replacement_image = game_texture_replacement_image,
+    .game_texture_replacement_free = game_texture_replacement_free,   /* (version 54, claysong: texture packs, game/game.h) */
+    .game_post_report = game_post_report,
+    .game_world_draws = game_world_draws,   /* (version 55, claysong: the mods' screen effects' reports and world layer) */
+    .game_world_models = game_world_models,   /* (version 56, claysong: the world layer's models) */
+    .ui_present = game_ui_present,
+    .ui_theme = game_ui_theme,
+    .ui_font = game_ui_font,   /* (version 64, claysong: UI, game/game.h over game/crates/ui) */
+    .engine_text = game_engine_text,   /* (version 65, claysong: the engine's own texts, game/game.h) */
+    .text_compose = host_text_compose,
+    .text_area = host_text_area,
+    .clipboard_put = host_clipboard_put,   /* (version 66, claysong: UI's input method and clipboard) */
+    .game_program_hooks = game_program_hooks,
+    .game_programs_seen = game_programs_seen,   /* (version 72, claysong: the mods' program hooks, game/game.h) */
+    .scene_rgba16f = host_scene_rgba16f,   /* (version 73, claysong: the scene buffer RGBA16F, host/nn_vi.c) */
+    .game_settings_changed = game_settings_changed,   /* (version 77, #2434: the bug report's changed settings, game/game.h) */
+    .keyboard_counts = hos_keyboard_counts,   /* (version 81, claysong: the Keyboard Auto/On/Off policy, host/nn_hid.c, issue #1563) */
+    .turf_actor_position = game_turf_actor_position,   /* (version 81, claysong: Hero's place for the simulated turf, game/game.h, #2772) */
+    .game_language = hos_game_language_chosen,   /* (version 83, #2434: the language the game plays in, host/nn_applet.c) */
+    .builder_bug_report = game_builder_bug_report,   /* (version 85, claysong: the Bug report, the builder's, game/game.h) */
+    .cursor = hos_display_cursor,   /* (version 88, claysong: UI's cursor shape, host/display.c, host/posix/display_sdl.c) */
+    .game_settings = game_settings,   /* (version 89: the settings, read before mkwvk_init reads any of them) */
+    .game_settings_at_start = game_settings_at_start,
+#ifndef _WIN32
+    .host_symbol = host_symbol,   /* (version 91: the host's functions by name) */
+#endif
+};
+
+static const MkwVkRenderer *vk;   /* the Vulkan back end, when it was chosen and started */
+static HMODULE vk_module;   /* (the last back end loaded: rx_close_asked) */
+/* (claysong) its mkwvk_texture_decode (hos_texture_decode), set once the module is loaded: before its start, which can take
+   minutes (the shaders prepared) */
+static void *texture_decoder;
+/* (#2434) the renderer from just before its start, for rx_startup_view: the start-up screen is presented from inside the
+   start, while vk is still NULL */
+static void *startup_renderer;
+
+/* The game registers its first textures and samplers before the window's thread starts the renderer (NVN is up
+   first): those calls are kept here and given to the renderer rx_start chose, in order. Without that the Vulkan back
+   end never knew the first ~0x60 texture slots, and lit geometry sampled them as its black dummy.
+   The texels the game writes then (WriteTexels) are kept too, with a copy of their data: without a renderer they went
+   nowhere (no WebGPU renderer to take them), and a texture filled so at boot kept zeros in its storage. The game's
+   4x4 white placeholder is one: bound in place of the ground fog's depth, it read 0 and hid the ground fog at some camera
+   angles. That happened when the window's thread started the renderer after the game had begun (windowed, not headless). */
+typedef struct {
+    int kind;   /* 0 texture registration, 1 sampler registration, 2 texture pool size, 3 texture finalized, 4 texture
+                   made, 5 texels written */
+    int id;
+    nvn_tex t;
+    nvn_view v;
+    int has_view;
+    nvn_samp_par p;
+    /* (5: WriteTexels) */
+    unsigned level, layer0;
+    NVNcopyRegion r;
+    uint64_t row, img;
+    uint8_t *data;
+} early_call;
+static early_call *early;
+static size_t n_early, cap_early;
+static volatile LONG started;   /* rx_start chose (the calls go straight to the renderer from then on) */
+static SRWLOCK early_lock = SRWLOCK_INIT;
+
+static void forward(const early_call *c);
+/* Keeps a call made before rx_start; 0 when the renderer is chosen already (the caller forwards it) */
+static int keep_early(const early_call *c) {
+    if (started) return 0;
+    AcquireSRWLockExclusive(&early_lock);
+    if (started) {
+        ReleaseSRWLockExclusive(&early_lock);
+        return 0;
+    }
+    if (n_early == cap_early) {
+        cap_early = cap_early ? cap_early * 2 : 1024;
+        early = (early_call *)realloc(early, cap_early * sizeof *early);
+    }
+    early[n_early++] = *c;
+    ReleaseSRWLockExclusive(&early_lock);
+    return 1;
+}
+/* rx_start: the kept calls given to the renderer chosen, then the gate opened */
+static void flush_early(void) {
+    AcquireSRWLockExclusive(&early_lock);
+    size_t texels = 0;
+    for (size_t i = 0; i < n_early; i++) {
+        forward(&early[i]);
+        if (early[i].kind == 5) texels++, free(early[i].data);
+    }
+    if (n_early)
+        hos_log("rx: %zu texture and sampler calls made before the renderer started (%zu texel writes), given to it", n_early,
+                texels);
+    free(early);
+    early = NULL, n_early = cap_early = 0;
+    InterlockedExchange(&started, 1);
+    ReleaseSRWLockExclusive(&early_lock);
+}
+
+#ifndef _WIN32
+#include "cs_sym.h"
+/* the host functions the renderer asks for by name (MkwVkHost.host_symbol, version 91): their addresses, no lookup */
+extern int hos_posix_guest_memfd(void) __attribute__((weak));
+extern void hos_posix_guest_spilled(int fd) __attribute__((weak));
+extern int hos_posix_app_swap(uint64_t *lo, uint64_t *hi) __attribute__((weak));
+extern int hos_posix_guest_discard(void *p, size_t n) __attribute__((weak));
+extern int hos_android_is_precompile_paused(void) __attribute__((weak));
+extern int hos_android_get_battery_power(void) __attribute__((weak));
+static void *host_symbol(const char *name) {
+    static const struct { const char *name; void *fn; } table[] = {
+        {"hos_posix_guest_memfd", (void *)hos_posix_guest_memfd},
+        {"hos_posix_guest_spilled", (void *)hos_posix_guest_spilled},
+        {"hos_posix_app_swap", (void *)hos_posix_app_swap},
+        {"hos_posix_guest_discard", (void *)hos_posix_guest_discard},
+        {"hos_android_is_precompile_paused", (void *)hos_android_is_precompile_paused},
+        {"hos_android_get_battery_power", (void *)hos_android_get_battery_power},
+    };
+    for (size_t i = 0; i < sizeof table / sizeof table[0]; i++)
+        if (!strcmp(table[i].name, name)) return table[i].fn;
+    return NULL;
+}
+#endif
+/* the host's own cs_sym hook: its table, then the renderer's exports through the module handle LoadLibraryA gave */
+static void *host_or_renderer_symbol(const char *name) {
+#ifndef _WIN32
+    void *p = host_symbol(name);
+    if (p) return p;
+#endif
+    return vk_module ? (void *)GetProcAddress(vk_module, name) : NULL;
+}
+
+/* dll: longshot_vk.dll (longshot_vk.so on Linux), the Vulkan back end: one export */
+static const MkwVkRenderer *load_vulkan(const char *dll) {
+    char path[MAX_PATH];
+    const DWORD n = GetModuleFileNameA(NULL, path, MAX_PATH);
+    char *slash = n ? (strrchr(path, '\\') ? strrchr(path, '\\') : strrchr(path, '/')) : NULL;   /* (linux: '/') */
+    if (!slash || (size_t)(slash + 1 - path) + strlen(dll) >= sizeof path) return NULL;   /* (a path near MAX_PATH) */
+    memcpy(slash + 1, dll, strlen(dll) + 1);
+    HMODULE m = LoadLibraryA(path);
+    if (!m) {
+#ifdef _WIN32
+        hos_log("rx: %s did not load (%lu): nothing is drawn", path, GetLastError());
+#else   /* (why, as dlerror() said: a missing file, a glibc too old, a wrong ELF class. The line names the file
+           LoadLibraryA opened, longshot_vk.so, and drops dlerror()'s leading "<that file>: ", so the path, home folder
+           included, is in it once. wgr_start draws nothing) */
+        char *ext = strrchr(path, '.');
+        if (ext && !strcmp(ext, ".dll")) strcpy(ext, ".so");
+        const char *why = hos_load_error();
+        const size_t n_path = strlen(path);
+        if (!strncmp(why, path, n_path) && !strncmp(why + n_path, ": ", 2)) why += n_path + 2;
+        hos_log("rx: %s did not load (%s): nothing is drawn", path, why);
+#endif
+        return NULL;
+    }
+    vk_module = m;
+#ifndef _WIN32
+    cs_sym_hook = host_or_renderer_symbol;
+#endif
+    hos_start_mark("renderer");   /* (its library loaded) */
+    (void)InterlockedExchangePointer((PVOID *)&texture_decoder, (void *)GetProcAddress(m, "mkwvk_texture_decode"));   /* (claysong) */
+    mkwvk_init_fn init = (mkwvk_init_fn)(void *)GetProcAddress(m, "mkwvk_init");
+    if (!init) {
+        hos_log("rx: %s has no mkwvk_init: nothing is drawn", path);
+        return NULL;
+    }
+    const MkwVkRenderer *r = init(&vk_host);
+    if (!r) {
+        hos_log("rx: mkwvk_init returned NULL: nothing is drawn");
+        return NULL;
+    }
+    if (r->version != MKWVK_API_VERSION) {
+        hos_log("rx: mkwvk_init version mismatch (%u vs %u): nothing is drawn", r->version, MKWVK_API_VERSION);
+        return NULL;
+    }
+    return r;
+}
+
+int rx_start(void *hwnd) {
+    /* (claysong: Vulkan, the only renderer; RX_BACKEND, which once picked the WebGPU one, is not read) */
+    const char *dll = "claysong_vk.dll";
+    const MkwVkRenderer *r = load_vulkan(dll);
+    /* (the crash report's renderer: builder/crates/crash/src/facts.rs reads it. Before start(), which prepares the shaders: a crash in there
+       is a crash of this renderer too) */
+    if (r) hos_log("report: renderer Vulkan");
+    (void)InterlockedExchangePointer((PVOID *)&startup_renderer, (void *)r);
+    if (r && r->start(hwnd)) {
+        vk = r;
+        hos_log("rx: renderer: Vulkan (%s)", dll);
+        flush_early();
+        return 1;
+    }
+    if (r) hos_log("rx: the Vulkan back end could not start on the window: nothing is drawn");
+    const int ok = wgr_start(hwnd);
+    if (ok) hos_log("report: renderer WebGPU (no usable Vulkan device)");
+    flush_early();
+    return ok;
+}
+/* (claysong) claysong --prepare-shaders: the Vulkan back end started with no window and no game, which prepares
+   every shader in its start (gpu/vk/vk_main.cpp started_up) and is then let go. Returns 0 (done), 2 (cancelled), or error (3). */
+int rx_prepare_shaders_rc(void) {
+    const MkwVkRenderer *r = load_vulkan("claysong_vk.dll");
+    if (!r || !r->start(NULL)) return 3;
+    if (vk_module) {
+        int (*exit_code_fn)(void) = (int (*)(void))(void *)GetProcAddress(vk_module, "rx_vk_prepare_exit_code");
+        if (exit_code_fn) return exit_code_fn();
+    }
+    return 0;
+}
+
+int rx_prepare_shaders(void) {
+    return rx_prepare_shaders_rc() == 0;
+}
+
+/* E2: Query canonical 16-hex cache_key, driver_build_id, and engine_build_id from the Vulkan backend. */
+int rx_query_cache_key_info(char key_out[17], char *driver_out, size_t driver_cap,
+                            char *engine_out, size_t engine_cap) {
+    if (key_out) key_out[0] = '\0';
+    if (driver_out && driver_cap > 0) driver_out[0] = '\0';
+    if (engine_out && engine_cap > 0) engine_out[0] = '\0';
+    if (!vk_module) {
+        if (!load_vulkan("claysong_vk.dll")) return 0;
+    }
+    if (!vk_module) return 0;
+    void (*fmt_key)(char[17]) = (void (*)(char[17]))(void *)GetProcAddress(vk_module, "rx_vk_format_cache_key");
+    void (*get_drv)(char *, size_t) = (void (*)(char *, size_t))(void *)GetProcAddress(vk_module, "rx_vk_get_driver_build_id");
+    void (*get_eng)(char *, size_t) = (void (*)(char *, size_t))(void *)GetProcAddress(vk_module, "rx_vk_get_engine_build_id");
+    if (!fmt_key) return 0;
+    if (key_out) fmt_key(key_out);
+    if (get_drv && driver_out && driver_cap > 0) get_drv(driver_out, driver_cap);
+    if (get_eng && engine_out && engine_cap > 0) get_eng(engine_out, engine_cap);
+    return 1;
+}
+/* (claysong) the window is being closed: a back end still preparing its shaders stops and keeps what it made first (a few
+   seconds at most). One without the export (an older one) has nothing to keep */
+#ifndef _WIN32
+/* Startup failure and all close callers share one claim, before either can end the process or clean up. */
+static int rx_end_claim;   /* 0 neither, 1 close, 2 startup failure */
+int rx_start_failure_claim(void) {
+    int expected = 0;
+    return __atomic_compare_exchange_n(&rx_end_claim, &expected, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+}
+#endif
+void rx_close_asked(void) {
+#ifndef _WIN32
+    int expected = 0;
+    if (!__atomic_compare_exchange_n(&rx_end_claim, &expected, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE) && expected == 2) {
+        /* The renderer has already claimed the failure and will exit; do not race it with close cleanup. */
+        for (;;) Sleep(1000);
+    }
+#endif
+    /* (first, before anything that takes time: the player asked to quit, so however the process ends from here (a second
+       close of a window that stopped answering) the crash window says nothing; a crash still counts: builder/crates/crash/src/facts.rs) */
+    void hos_crash_quit_asked(void);
+    hos_crash_quit_asked();
+    /* (then a game held by Pause in background goes on, before the renderer's close waits for frames presented) */
+    void hos_background_close_asked(void);
+    hos_background_close_asked();
+    if (!vk_module) return;
+    void (*close_asked)(void) = (void (*)(void))(void *)GetProcAddress(vk_module, "mkwvk_close_asked");
+    if (close_asked) close_asked();
+}
+/* (claysong) the back end's CPU texture decoder (gpu/vk/texture_decode.cpp mkwvk_texture_decode, looked up by name as
+   mkwvk_close_asked is), for the game side's upscale recipes (game/crates/longshot-game textures.rs), any thread: its answer
+   (1, 0, -1: vk_api.h's mkwvk_texture_decode_fn), -2 while rx_start has not loaded the back end yet (ask again later), -3
+   when there will be none (the back end did not load, or has no such export) */
+int hos_texture_decode(uint32_t format, uint32_t width, uint32_t height, uint32_t block_height_log2, const void *data,
+                       uint64_t size, uint8_t *rgba) {
+    void *const d = InterlockedCompareExchangePointer((PVOID *)&texture_decoder, NULL, NULL);
+    if (!d) return InterlockedOr(&started, 0) ? -3 : -2;
+    return ((mkwvk_texture_decode_fn)d)(format, width, height, block_height_log2, data, size, rgba);
+}
+void rx_resize(int width, int height) { vk ? vk->resize(width, height) : wgr_resize(width, height); }
+const char *rx_describe(void) { return vk ? vk->describe() : wgr_describe(); }
+void rx_stats(int64_t *draws, int64_t *skipped, int64_t *pipelines) {
+    vk ? vk->stats(draws, skipped, pipelines) : wgr_stats(draws, skipped, pipelines);
+}
+void rx_nvn_submit(const uint64_t *handles, int n) { vk ? vk->nvn_submit(handles, n) : wgr_nvn_submit(handles, n); }
+void rx_nvn_submit_q(const uint64_t *handles, int n, uint64_t queue) {
+    if (vk && vk->nvn_submit_q) vk->nvn_submit_q(handles, n, queue);
+    else rx_nvn_submit(handles, n);
+}
+uint64_t rx_nvn_fence(void) { return vk ? vk->nvn_fence() : wgr_nvn_fence(); }
+uint64_t rx_nvn_fence_q(uint64_t queue) { return vk && vk->nvn_fence_q ? vk->nvn_fence_q(queue) : rx_nvn_fence(); }
+uint64_t rx_nvn_pushed(void) { return vk ? vk->nvn_pushed() : wgr_nvn_pushed(); }
+uint64_t rx_nvn_replayed(void) { return vk ? vk->nvn_replayed() : wgr_nvn_replayed(); }
+int rx_nvn_wait(uint64_t fence, uint64_t timeout_ns) {
+    return vk ? vk->nvn_wait(fence, timeout_ns) : wgr_nvn_wait(fence, timeout_ns);
+}
+void rx_wait_writebacks_reading(const void *p, uint64_t n) {
+    vk ? vk->wait_writebacks_reading(p, n) : wgr_wait_writebacks_reading(p, n);
+}
+void rx_nvn_finish(void) { vk ? vk->nvn_finish() : wgr_nvn_finish(); }
+static volatile LONG presents;   /* (the frames shown, for the camera jitter below) */
+static uint64_t control_picture;
+
+static void control_picture_note(const nvn_tex *t, const int crop[4]) {
+    const unsigned tw = t ? t->d.width : 0, th = t ? t->d.height : 0;
+    const int cropped = crop && crop[2] > 0 && crop[3] > 0;
+    const unsigned w = cropped ? (unsigned)crop[2] : tw, h = cropped ? (unsigned)crop[3] : th;
+    /* Keep both pairs in one snapshot. 16 bits per side covers the supported output sizes. */
+    const uint64_t value = tw && th && tw <= UINT16_MAX && th <= UINT16_MAX && w <= UINT16_MAX && h <= UINT16_MAX
+        ? (uint64_t)tw << 48 | (uint64_t)th << 32 | (uint64_t)w << 16 | h : 0;
+    __atomic_store_n(&control_picture, value, __ATOMIC_RELAXED);
+}
+
+/* (version 71, #2434) the game's settings as a typed snapshot; what only the renderer knows. A renderer before 71 has none
+   of the three (vk->version, and the members read as null past its table) */
+int rx_settings_apply(const LsSettings *now, const LsSettings *at_start) {
+    return vk && vk->version >= 71 && vk->settings_apply ? vk->settings_apply(now, at_start) : 0;
+}
+int rx_capabilities(LsCapabilities *out) {
+    return vk && vk->version >= 71 && vk->capabilities ? vk->capabilities(out) : 0;
+}
+int rx_renderer_status(LsRendererStatus *out) {
+    return vk && vk->version >= 71 && vk->renderer_status ? vk->renderer_status(out) : 0;
+}
+int rx_renderer_action(const LsRendererAction *action) {
+    return vk && vk->version >= 74 && vk->renderer_action ? vk->renderer_action(action) : 0;
+}
+int rx_renderer_effects(const char *mod_id, LsEffectStatus *out, int cap) {
+    return vk && vk->version >= 74 && vk->renderer_effects ? vk->renderer_effects(mod_id, out, cap) : 0;
+}
+int rx_output_preview(int op, uint32_t width, uint32_t height) {
+    return vk && vk->version >= 76 && vk->output_preview ? vk->output_preview(op, width, height) : 0;
+}
+int rx_startup_view(LsStartupView *out) {
+    const MkwVkRenderer *const r = (const MkwVkRenderer *)InterlockedCompareExchangePointer(&startup_renderer, NULL, NULL);
+    return r && r->version >= 78 && r->startup_view ? r->startup_view(out) : 0;
+}
+int rx_frame_stats(LsFrameStats *out, int detail) {
+    return vk && vk->version >= 79 && vk->frame_stats ? vk->frame_stats(out, detail) : 0;
+}
+int rx_frame_samples(LsStatsColumn *out, int cap, int64_t since_ns) {
+    return vk && vk->version >= 87 && vk->frame_samples ? vk->frame_samples(out, cap, since_ns) : 0;
+}
+
+/* The renderer's status as the host's reads take it per use (the menu holding input, HDR, dynamic resolution,
+   the zstd answer, the render thread): asked at most once a millisecond on each thread, NULL with no renderer status */
+const LsRendererStatus *rx_status(void) {
+    static _Thread_local LsRendererStatus kept;
+    static _Thread_local int64_t at;
+    static _Thread_local int have;
+    const int64_t now = hos_now_ns();
+    if (at && now - at >= 0 && now - at < 1000000) return have ? &kept : NULL;
+    at = now;
+    have = rx_renderer_status(&kept) == 1 && kept.layout == LS_CAPS_LAYOUT;
+    return have ? &kept : NULL;
+}
+
+/* (version 69) what is up in the renderer, a JSON object for the control bridge's status; 0 none */
+int rx_control_state(char *out, size_t cap) {
+    if (cap) out[0] = 0;
+    return vk && vk->control_state ? vk->control_state(out, cap) : 0;
+}
+
+int rx_control_picture(HosControlPicture *out) {
+    const uint64_t value = __atomic_load_n(&control_picture, __ATOMIC_RELAXED);
+    if (!value) return 0;
+    *out = (HosControlPicture){(unsigned)(value >> 48), (uint16_t)(value >> 32),
+                              (uint16_t)(value >> 16), (uint16_t)value};
+    return 1;
+}
+
+static void nvn_present_with_generation(const nvn_tex *t, const int crop[4], uint64_t generation) {
+    InterlockedIncrement(&presents);
+    hos_slow_frame_present();   /* (HOS_SLOW_FRAMES: a late frame's samples written out, host/slow_frames.c) */
+    hos_ab_present();   /* (claysong) HOS_AB: the frame counted for its side (host/hos_ab.c) */
+    if (hos_control_on) control_picture_note(t, crop);
+    if (t) {
+        void hos_display_first_frame(void);
+        hos_display_first_frame();
+        static int framed;   /* (the first frame the game presents: host/start_timeline.h) */
+        if (!framed) framed = 1, hos_start_mark("frame");
+    }
+    if (vk && generation && vk->nvn_present_trial) vk->nvn_present_trial(t, crop, generation);
+    else if (vk) vk->nvn_present(t, crop);
+    else wgr_nvn_present(t, crop);
+}
+
+void rx_nvn_present(const nvn_tex *t, const int crop[4]) { nvn_present_with_generation(t, crop, 0); }
+void rx_nvn_present_trial(const nvn_tex *t, const int crop[4], uint64_t generation) {
+    nvn_present_with_generation(t, crop, generation);
+}
+/* (claysong, the hook sites jitter.view*) the temporal upscaler's camera jitter (NVIDIA DLSS, AMD FSR 4: gpu/vk/vk_temporal.cpp): this frame's sub-pixel offset of the scene's projection, in clip
+   space (what P[0][2] and P[1][2] get), into out, for the projection matrix at guest address projection (row major, as the
+   game fills its views' uniform buffers from it); 0 when there is none: DLSS and FSR off (or a renderer without them: its status's
+   jitter, the scene's size in pixels, is 0), or a projection that is not one of the picture's
+   (gpu/vk/dlss_math.h dlss_jitter_clip: a shadow map's, the HUD's). The renderer reads the offset back from
+   the camera's uniform buffer (gpu/vk/vk_temporal.cpp), so this only has to pick sub-pixel offsets that cover a pixel evenly:
+   the Halton (2, 3) sequence, over as many frames as the upscaler's scale wants (HOS_OPT_DLSS_JITTER_PHASES: gpu/vk/dlss_math.h
+   dlss_jitter_phases, 8 for DLAA up to 64). */
+int hos_dlss_jitter_clip(uint64_t projection, float out[2]) {
+    static SRWLOCK lock = SRWLOCK_INIT;
+    static LONG at = -1;
+    static MkwVkJitter jitter;
+    MkwVkJitter sample;
+    AcquireSRWLockExclusive(&lock);
+    const LONG frame = presents;
+    if (frame != at) {   /* (asked once a frame: the renderer's lock is not taken for every view) */
+        at = frame;
+        jitter = (MkwVkJitter){0};
+        if (vk && vk->jitter_sample) vk->jitter_sample(&jitter);
+    }
+    sample = jitter;
+    ReleaseSRWLockExclusive(&lock);
+    float p[16];
+    memcpy(p, GP(projection), sizeof p);
+    extern volatile float hos_wide_ratio;
+    return dlss_jitter_clip(p, hos_wide_ratio, (unsigned)frame, (int)sample.phases, (float)sample.width, (float)sample.height, out);
+}
+static void forward(const early_call *c) {
+    switch (c->kind) {
+    case 0: {
+        const nvn_view *v = c->has_view ? &c->v : NULL;
+        vk ? vk->nvn_register_texture(c->id, &c->t, v) : wgr_nvn_register_texture(c->id, &c->t, v);
+        break;
+    }
+    case 1: vk ? vk->nvn_register_sampler(c->id, &c->p) : wgr_nvn_register_sampler(c->id, &c->p); break;
+    case 2: vk ? vk->nvn_set_texture_pool_size(c->id) : wgr_nvn_set_texture_pool_size(c->id); break;
+    case 3: vk ? vk->nvn_texture_released(&c->t) : wgr_nvn_texture_released(&c->t); break;
+    case 4: if (vk && vk->nvn_texture_created) vk->nvn_texture_created(&c->t); break;
+    case 5:
+        vk ? vk->nvn_write_texels(&c->t, c->level, c->layer0, &c->r, c->data, c->row, c->img)
+           : wgr_nvn_write_texels(&c->t, c->level, c->layer0, &c->r, c->data, c->row, c->img);
+        break;
+    }
+}
+void rx_nvn_register_texture(int id, const nvn_tex *t, const nvn_view *v) {
+    if (!started && t) {
+        early_call c = {0, id};
+        c.t = *t;
+        if (v) c.v = *v, c.has_view = 1;
+        if (keep_early(&c)) return;
+    }
+    vk ? vk->nvn_register_texture(id, t, v) : wgr_nvn_register_texture(id, t, v);
+}
+void rx_nvn_register_sampler(int id, const nvn_samp_par *p) {
+    if (!started && p) {
+        early_call c = {1, id};
+        c.p = *p;
+        if (keep_early(&c)) return;
+    }
+    vk ? vk->nvn_register_sampler(id, p) : wgr_nvn_register_sampler(id, p);
+}
+void rx_nvn_set_texture_pool_size(int n) {
+    if (!started) {
+        early_call c = {2, n};
+        if (keep_early(&c)) return;
+    }
+    vk ? vk->nvn_set_texture_pool_size(n) : wgr_nvn_set_texture_pool_size(n);
+}
+void rx_nvn_texture_released(const nvn_tex *t) {
+    if (!started && t) {
+        early_call c = {3, 0};
+        c.t = *t;
+        if (keep_early(&c)) return;
+    }
+    vk ? vk->nvn_texture_released(t) : wgr_nvn_texture_released(t);
+}
+int rx_output_preview_stage(const nvn_tex *targets) {
+    return started && vk && vk->output_preview_stage && vk->output_preview_stage(targets);
+}
+
+int rx_output_preview_retired(uint64_t last_serial) {
+    return started && vk && vk->output_preview_retired && vk->output_preview_retired(last_serial);
+}
+
+int rx_output_trial_phase(uint64_t serial, int cancel) {
+    return started && vk && vk->output_trial_phase ? vk->output_trial_phase(serial, cancel) : OUTPUT_TRIAL_EXPIRED;
+}
+
+int rx_output_trial_publish(uint64_t serial, void (*apply)(void *, uint64_t), void *state) {
+    return started && vk && vk->output_trial_publish && vk->output_trial_publish(serial, apply, state);
+}
+
+void rx_nvn_texture_created(const nvn_tex *t) {
+    if (!started && t) {
+        early_call c = {4, 0};
+        c.t = *t;
+        if (keep_early(&c)) return;
+    }
+    if (vk && vk->nvn_texture_created) vk->nvn_texture_created(t);
+}
+void rx_nvn_program_released(const nvn_prog *p) { vk ? vk->nvn_program_released(p) : wgr_nvn_program_released(p); }
+void rx_nvn_program_created(const nvn_prog *p) {
+    if (vk && vk->nvn_program_created) vk->nvn_program_created(p);
+}
+/* (claysong) A texture's texels read or written by the CPU (nvnTextureReadTexels / WriteTexels) wait in the Vulkan back end
+   for the GPU to finish everything submitted before (vk_replay.cpp finish), and that work can itself wait for a signal the
+   game's main thread makes later (seen with the next frame's work held at the game's frame limiter). The calling thread held its
+   virtual core through that wait, and the main thread's frame needed a worker allowed on that core only: SceneLowPriority's
+   WriteTexels at an area change (and BootupBackgroundWorkThread's at the boot) held core 2 for ~1 s (until the present gave
+   up waiting for the signal, RX_VK_FRAME_GATE_MS), ModuleSystemWorker2 waited for it and the game stood still for that
+   second. The core is given up for the call, as for an invalidate or a remap (below). HOS_TEXELS_KEEP_CORE=1: kept, as
+   before (the switches' one rule: 1, true, yes or on) */
+static int texels_keep_core(void) {
+    static int keep = -1;
+    if (keep < 0) keep = env_on("HOS_TEXELS_KEEP_CORE");
+    return keep;
+}
+void rx_nvn_read_texels(const nvn_tex *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, uint8_t *dst,
+                        size_t row, size_t img) {
+    const int away = texels_keep_core() ? 0 : hos_vcore_away();
+    vk ? vk->nvn_read_texels(t, level, layer0, r, dst, row, img) : wgr_nvn_read_texels(t, level, layer0, r, dst, row, img);
+    if (away) hos_vcore_back();
+}
+void rx_nvn_write_texels(const nvn_tex *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, const uint8_t *src,
+                         size_t row, size_t img) {
+    if (!started && t && r && src) {   /* (kept with a copy of the data: the caller's buffer is its own again on return) */
+        int bw = 1, bh = 1;
+        const int bpb = nvn_fmt_bpb(t->d.format, &bw, &bh);
+        if (bpb > 0 && bw > 0 && bh > 0 && r->width > 0 && r->height > 0) {
+            const uint64_t wb = (uint64_t)((r->width + bw - 1) / bw) * (uint64_t)bpb, hb = (uint64_t)((r->height + bh - 1) / bh);
+            const uint64_t depth = r->depth > 0 ? (uint64_t)r->depth : 1;
+            /* (the bytes the copy reads: the last row of the last slice ends the data, whatever the strides) */
+            const uint64_t n = (depth - 1) * img + (hb - 1) * row + wb;
+            early_call c = {5, 0};
+            c.t = *t, c.level = level, c.layer0 = layer0, c.r = *r, c.row = row, c.img = img;
+            c.data = (uint8_t *)malloc(n);
+            if (c.data) {
+                memcpy(c.data, src, n);
+                if (keep_early(&c)) return;
+                free(c.data);
+            }
+        }
+    }
+    const int away = texels_keep_core() ? 0 : hos_vcore_away();   /* (the wait for the GPU: texels_keep_core above) */
+    vk ? vk->nvn_write_texels(t, level, layer0, r, src, row, img)
+       : wgr_nvn_write_texels(t, level, layer0, r, src, row, img);
+    if (away) hos_vcore_back();
+}
+void rx_nvn_invalidate(uint64_t gpu, uint64_t size) {
+    /* (claysong) nothing there it can wait for (the back end's lock-free look: nothing ever written back, no texture the GPU
+       wrote): done with the core kept, as on the console, where the call is a cache operation. The game makes it per shape per
+       view in its model work, each a release of the core and a wait for one again */
+    if (vk && vk->nvn_invalidate_quick && vk->nvn_invalidate_quick(gpu, size)) return;
+    /* The callback can wait for replay or GPU write-back: let another guest thread use this core meanwhile. */
+    const int away = hos_vcore_away();
+    vk ? vk->nvn_invalidate(gpu, size) : wgr_nvn_invalidate(gpu, size);
+    if (away) hos_vcore_back();
+}
+int rx_guest_imported(uint64_t lo, uint64_t hi) {
+    /* (mkw-recomp 16bc3bc: it takes the back end's pool lock, which the replay holds at times: no virtual core held) */
+    const int away = hos_vcore_away();
+    const int r = vk && vk->guest_imported ? vk->guest_imported(lo, hi) : 0;
+    if (away) hos_vcore_back();
+    return r;
+}
+/* (nvn_native.c: the CPU set an event's value) in order with the submits, for the GPU's waits on it */
+/* (an input recording's playback sets the game's settings it holds through the game side: host/input_movie.c) */
+void rx_option_set(int id, int value) { if (vk && vk->option_set) vk->option_set(id, value); }
+/* (version 57) the Insert menu's settings as declarations, for the menu system mod (game/mods/menu, through claysong/settings-host) */
+/* (claysong) the control bridge (host/control.c): the Vulkan back end's, none without it (0) */
+int rx_control_frame_info(int64_t *presents, int64_t *draws, int *width, int *height) {
+    if (!vk || !vk->frame_info) return 0;
+    vk->frame_info(presents, draws, width, height);
+    return 1;
+}
+int rx_control_shot(const char *path, int64_t after, void (*done)(void *ctx, int64_t present, int ok), void *ctx) {
+    return vk && vk->shot ? vk->shot(path, after, done, ctx) : 0;
+}
+/* The mods' screenshots (gfx.screenshot): each asked for is a ticket, its state in a ring of MOD_SHOTS words, the ticket
+   times 4 plus its state (0 waiting, 1 written, 2 not written), which the renderer's writing thread sets when it is done.
+   A ticket whose word holds another ticket is a lost one: more than MOD_SHOTS asked for since. */
+#define MOD_SHOTS 256   /* (more than every mod's waiting shots together: the renderer takes 16 at once) */
+static volatile int64_t mod_shots[MOD_SHOTS];
+static volatile int64_t mod_shot_next;
+static void mod_shot_done(void *ctx, int64_t present, int ok) {
+    (void)present;
+    const int64_t ticket = (int64_t)(intptr_t)ctx;
+    int64_t want = ticket * 4;
+    __atomic_compare_exchange_n(&mod_shots[ticket % MOD_SHOTS], &want, ticket * 4 + (ok ? 1 : 2), 0, __ATOMIC_ACQ_REL,
+                                __ATOMIC_ACQUIRE);
+}
+int64_t hos_mod_screenshot(const char *path) {
+    if (!path || !*path || !vk || vk->version < 86 || !vk->shot_full) return 0;
+    const int64_t ticket = __atomic_add_fetch(&mod_shot_next, 1, __ATOMIC_ACQ_REL);
+    __atomic_store_n(&mod_shots[ticket % MOD_SHOTS], ticket * 4, __ATOMIC_RELEASE);
+    if (!vk->shot_full(path, mod_shot_done, (void *)(intptr_t)ticket)) {
+        __atomic_store_n(&mod_shots[ticket % MOD_SHOTS], ticket * 4 + 2, __ATOMIC_RELEASE);
+        return 0;
+    }
+    return ticket;
+}
+int hos_mod_screenshot_state(int64_t ticket) {
+    if (ticket <= 0) return 2;
+    const int64_t w = __atomic_load_n(&mod_shots[ticket % MOD_SHOTS], __ATOMIC_ACQUIRE);
+    return w / 4 == ticket ? (int)(w % 4) : 2;
+}
+/* The game side's settings for the control bridge (control.h's game_setting): each with a value (a toggle, a slider, a
+   choice) its settings service lists, every mod's (a script mod's too, from its start on), the renderer's menu or not */
+static int control_game_value_row(const GameSettingRow *r) {
+    return r && r->key && (r->kind == GAME_SETTING_TOGGLE || r->kind == GAME_SETTING_SLIDER || r->kind == GAME_SETTING_CHOICE);
+}
+static void control_game_fill(HosControlSetting *out, const GameSettingRow *r, int value) {
+    memset(out, 0, sizeof *out);
+    snprintf(out->key, sizeof out->key, "%s", r->key);
+    snprintf(out->name, sizeof out->name, "%s", r->label ? r->label : r->key);
+    snprintf(out->tab, sizeof out->tab, "%s", r->tab ? r->tab : "");
+    out->lo = r->kind == GAME_SETTING_SLIDER ? r->lo : 0;
+    out->hi = r->kind == GAME_SETTING_TOGGLE ? 1 : r->kind == GAME_SETTING_CHOICE ? (r->nchoices > 0 ? r->nchoices - 1 : 0) : r->hi;
+    out->step = r->kind == GAME_SETTING_SLIDER && r->step > 0 ? r->step : 1;
+    out->value = value, out->restart = r->restart, out->fixed = 0;
+    game_setting_text(r->key, value, out->text, sizeof out->text);
+}
+int rx_control_game_setting(int index, HosControlSetting *out) {
+    const int n = game_control_setting_count();
+    for (int i = 0, k = 0; i < n; i++) {
+        const GameSettingRow *r = game_control_setting_row(i);
+        if (!control_game_value_row(r) || k++ != index) continue;
+        control_game_fill(out, r, game_setting_get(r->key));
+        return 1;
+    }
+    return 0;
+}
+int rx_control_game_setting_set(const char *key, int value, HosControlSetting *out) {
+    const int n = game_control_setting_count();
+    for (int i = 0; i < n && key; i++) {
+        const GameSettingRow *r = game_control_setting_row(i);
+        if (!control_game_value_row(r) || strcmp(r->key, key)) continue;
+        HosControlSetting range;
+        control_game_fill(&range, r, 0);
+        const int v = value < range.lo ? range.lo : value > range.hi ? range.hi : value;
+        game_setting_set(r->key, v);   /* (made at the game's next frame, as the menu's change) */
+        control_game_fill(out, r, v);
+        return 1;
+    }
+    return 0;
+}
+int rx_control_turf_stats(MkwVkTurfStats *out) {
+    return vk && vk->version >= 81 && vk->turf_stats && vk->turf_stats(out);
+}
+void rx_nvn_event_signal(uint64_t gpu, uint32_t value) {
+    if (vk && vk->nvn_event_signal) vk->nvn_event_signal(gpu, value);
+}
+/* (nvn_native.c: virtual pages about to be unmapped or remapped) the Vulkan back end writes what the GPU drew there into
+   their memory first */
+void rx_nvn_vmap_changing(uint64_t gpu, uint64_t size) {
+    /* (mkw-recomp 16bc3bc: it may wait for the replay and the GPU's texels: no virtual core held meanwhile) */
+    const int away = hos_vcore_away();
+    if (vk && vk->nvn_vmap_changing) vk->nvn_vmap_changing(gpu, size);
+    if (away) hos_vcore_back();
+}
+void rx_nvn_pool_created(uint64_t gpu, uint64_t size) {
+    /* (W143-P0: pool placement may take placed_mu / sparse bind / queue wait: release guest vcore meanwhile) */
+    const int away = hos_vcore_away();
+    if (vk && vk->nvn_pool_created) vk->nvn_pool_created(gpu, size);
+    if (away) hos_vcore_back();
+}
+void rx_nvn_pool_destroyed(uint64_t gpu, uint64_t size, uint32_t flags) {
+    const int away = hos_vcore_away();
+    if (vk && vk->nvn_pool_destroyed) vk->nvn_pool_destroyed(gpu, size, flags);
+    if (away) hos_vcore_back();
+}

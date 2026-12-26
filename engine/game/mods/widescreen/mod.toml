@@ -1,0 +1,216 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/widescreen"
+name = "Widescreen UI"
+version = "1.0.0"
+description = "The game on a wide or ultrawide screen: its picture, menus, HUD, movies and their sides, and a custom HUD layout."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = ["hooks.unsafe", "gfx.seen"]
+sites = [
+  "wide.outSize",
+  "wide.outSizeOther",
+  "wide.sceneSize",
+  "wide.cameraRatio",
+  "wide.projectionRatio",
+  "wide.projectionRatioCopy",
+  "wide.projectionRatioCopy2",
+  "wide.projectionRatioCopy3",
+  "wide.clearance",
+  "wide.clearanceFollow",
+  "wide.hud",
+  "wide.bubble",
+  "wide.movie",
+  "wide.savePicture",
+  "ui.calcDirty",
+  "ui.paneDirty",
+  "ui.paneNoParent",
+  "ui.paneParent",
+  "ui.panePlaced",
+  "ui.paneSize",
+  "ui.pictureConstants",
+  "ui.pictureDraw",
+  "ui.layoutBuilt",
+  "ui.listSetup",
+]
+system = { enabled = "always" }
+
+[[settings]]
+id = "ultrawide_menus"
+type = "choice"
+label = "Ultrawide menus"
+help = "With the Aspect ratio at the monitor's shape: the pause, item and map menus, and what shows beside them. Loading screens and pre-rendered movies, which draw no world either, get the same sides. Changes at once."
+options = ["Full width", "Centred, blurred sides", "Centred, black bars", "Extended"]
+default = 1
+place = { tab = "graphics", section = "screen", after = "fullscreen_monitor", order = 50 }
+store = "options"
+legacyId = 102
+presetExempt = true
+hints = [
+  "The menus stretched over the whole screen, as before.",
+  "The menus in the middle 16:9; beside them, what the game draws there, out of focus.",
+  "The menus in the middle 16:9; black beside them.",
+  "The menus at their 16:9 size, what sits at their sides moved out to the screen's edges.",
+]
+
+[[settings]]
+id = "hud_layout"
+type = "choice"
+label = "HUD layout"
+help = "Where the gameplay HUD sits. Custom starts at the screen's edges and lets you place and resize its groups. Changes at once."
+options = ["Screen's edges", "Middle 16:9", "Custom"]
+default = 0
+place = { tab = "graphics", section = "screen", after = "fullscreen_monitor", order = 60 }
+store = "options"
+legacyId = 71
+presetExempt = true
+hints = [
+  "The hearts, the buttons and the minimap at the screen's own edges and corners.",
+  "The HUD where it is at 16:9, in the middle (fitted to the width on a narrower screen).",
+  "Move and resize the hearts, buttons and minimap from their usual places.",
+]
+
+[[settings]]
+id = "hud_health_x"
+type = "slider"
+label = "Hearts and magic horizontal"
+help = "Move left or right as a share of the picture's width."
+min = -15
+max = 15
+step = 1
+default = 0
+unit = "%"
+place = { tab = "graphics", section = "screen", after = "fullscreen_monitor", order = 61 }
+store = "options"
+presetExempt = true
+shownIf = "hud_layout"
+
+[[settings]]
+id = "hud_health_y"
+type = "slider"
+label = "Hearts and magic vertical"
+help = "Move down or up as a share of the picture's height."
+min = -15
+max = 15
+step = 1
+default = 0
+unit = "%"
+place = { tab = "graphics", section = "screen", after = "fullscreen_monitor", order = 62 }
+store = "options"
+presetExempt = true
+shownIf = "hud_layout"
+
+[[settings]]
+id = "hud_health_scale"
+type = "slider"
+label = "Hearts and magic size"
+help = "Resize the hearts and magic together."
+min = 75
+max = 125
+step = 1
+default = 100
+unit = "%"
+place = { tab = "graphics", section = "screen", after = "fullscreen_monitor", order = 63 }
+store = "options"
+presetExempt = true
+shownIf = "hud_layout"
+
+[[settings]]
+id = "hud_buttons_x"
+type = "slider"
+label = "Action and item buttons horizontal"
+help = "Move left or right as a share of the picture's width."
+min = -15
+max = 15
+step = 1
+default = 0
+unit = "%"
+place = { tab = "graphics", section = "screen", after = "fullscreen_monitor", order = 64 }
+store = "options"
+presetExempt = true
+shownIf = "hud_layout"
+
+[[settings]]
+id = "hud_buttons_y"
+type = "slider"
+label = "Action and item buttons vertical"
+help = "Move down or up as a share of the picture's height."
+min = -15
+max = 15
+step = 1
+default = 0
+unit = "%"
+place = { tab = "graphics", section = "screen", after = "fullscreen_monitor", order = 65 }
+store = "options"
+presetExempt = true
+shownIf = "hud_layout"
+
+[[settings]]
+id = "hud_buttons_scale"
+type = "slider"
+label = "Action and item buttons size"
+help = "Resize the action prompts and equipped item buttons."
+min = 75
+max = 125
+step = 1
+default = 100
+unit = "%"
+place = { tab = "graphics", section = "screen", after = "fullscreen_monitor", order = 66 }
+store = "options"
+presetExempt = true
+shownIf = "hud_layout"
+
+[[settings]]
+id = "hud_minimap_x"
+type = "slider"
+label = "Minimap horizontal"
+help = "Move left or right as a share of the picture's width."
+min = -15
+max = 15
+step = 1
+default = 0
+unit = "%"
+place = { tab = "graphics", section = "screen", after = "fullscreen_monitor", order = 67 }
+store = "options"
+presetExempt = true
+shownIf = "hud_layout"
+
+[[settings]]
+id = "hud_minimap_y"
+type = "slider"
+label = "Minimap vertical"
+help = "Move down or up as a share of the picture's height."
+min = -15
+max = 15
+step = 1
+default = 0
+unit = "%"
+place = { tab = "graphics", section = "screen", after = "fullscreen_monitor", order = 68 }
+store = "options"
+presetExempt = true
+shownIf = "hud_layout"
+
+[[settings]]
+id = "hud_minimap_scale"
+type = "slider"
+label = "Minimap size"
+help = "Resize the minimap during gameplay."
+min = 75
+max = 125
+step = 1
+default = 100
+unit = "%"
+place = { tab = "graphics", section = "screen", after = "fullscreen_monitor", order = 69 }
+store = "options"
+presetExempt = true
+shownIf = "hud_layout"
+
+[[settings]]
+id = "reset_hud_placement"
+type = "button"
+label = "Reset HUD placement"
+help = "Restore the three HUD groups to their default positions and sizes."
+place = { tab = "graphics", section = "screen", after = "fullscreen_monitor", order = 70 }
+store = "options"
+presetExempt = true
+shownIf = "hud_layout"

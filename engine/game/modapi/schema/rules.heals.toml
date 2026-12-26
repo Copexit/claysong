@@ -1,0 +1,21 @@
+# rules.heals: how much a heart or a magic pickup restores (ScaleRule, types.toml; api::services::rules over
+# game_core::rules). Applied where the game works out a pickup's heal (the inline site rules.heal).
+
+[namespace]
+name = "rules.heals"
+since = "0.1"
+doc = """How much a pickup restores: a recovery heart's health and a magic jar's magic, as the game works it out when \
+Hero takes one. Preview: read from the game's code, not confirmed by a run yet."""
+
+[[function]]
+name = "add"
+since = "0.1"
+permission = "state.write"
+contexts = ["mod"]
+doc = """Adds a rule: from the next frame (rules are handed to the game at the frame's serial point, after `update`) \
+until it is removed or the mod stops, every pickup's heal is multiplied by `scale` (every running rule's, in the mods' \
+load order), rounded to the nearest whole unit. A mod has at most 64 rules of these kinds (heals, falls, rupees) at \
+once."""
+params = [{ name = "rule", type = "ScaleRule", doc = "The rule: how much more, or less." }]
+returns = { type = "Rule", doc = "The rule, to remove later (`remove()` of `claysong/rules`, or `using`)." }
+throws = ["ArgumentError", "LimitError"]

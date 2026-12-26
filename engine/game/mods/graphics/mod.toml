@@ -1,0 +1,1249 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/graphics"
+name = "Graphics"
+version = "1.0.0"
+description = "The renderer's picture settings: the Quality preset, output and upscaling, the screen, detail, post-processing, frame generation and latency, and the GPU."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = []
+system = { enabled = "always", required = true }
+
+[[settings]]
+id = "anisotropic_filtering"
+switch = "RX_VK_ANISO"
+switchValues = ["0", "2", "4", "8", "16"]
+type = "choice"
+options = ["Game's", "2x", "4x", "8x", "16x"]
+default = 4
+label = "Anisotropic filtering"
+help = "Keeps textures sharp on surfaces seen at a slant, such as the ground ahead: higher is sharper in the distance, for a little GPU time. Game's is the console's own (1x or 2x)."
+store = "options"
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "graphics", section = "detail" }
+
+[[settings]]
+id = "fullscreen"
+switch = "HOS_FULLSCREEN"
+type = "toggle"
+label = "Fullscreen"
+help = "Fills the whole screen with the game, without the window's border. The same as F11."
+store = "options"
+presetExempt = true
+abi = ["renderer", "host"]
+place = { tab = "graphics", before = "fullscreen_monitor" }
+
+[[settings]]
+id = "fullscreen_monitor"
+type = "choice"
+options = ["Auto"]
+choicesFrom = "monitors"
+codec = "monitor"
+label = "Fullscreen monitor"
+help = "Choose the screen used by Fullscreen, F11 and Alt+Enter. Auto uses the window's current monitor."
+store = "options"
+presetExempt = true
+abi = ["renderer", "host"]
+place = { tab = "graphics", section = "screen" }
+
+[[settings]]
+id = "vsync"
+type = "choice"
+options = ["Auto", "On", "Off"]
+hints = [
+  "No tearing and no wait where the driver allows it (mailbox); otherwise as On, or on Windows as Off.",
+  "Each frame waits for the display's refresh: no tearing, at most the display's rate.",
+  "Each frame is shown at once: the least delay, and it can tear. Where the driver cannot, as Auto.",
+]
+label = "V-Sync"
+help = "Whether a frame waits for the display's refresh before it is shown. Changes at once."
+store = "options"
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "graphics", after = "fullscreen_monitor", order = 80 }
+
+[[settings]]
+id = "upscaling"
+textWhen = [
+  { when = "bit(status.rowBits, 16)", text = "Not needed (window = output)" },
+]
+type = "choice"
+options = ["Off", "Catmull-Rom", "Lanczos"]
+hints = ["The plain copy.", "Sharper.", "Sharper still; can ring on edges."]
+label = "Window scaling filter"
+help = "How the finished picture is scaled to the window, when its size differs from the Output resolution."
+store = "options"
+abi = ["renderer"]
+place = { tab = "graphics", after = "fullscreen_monitor", order = 90 }
+
+[[settings]]
+id = "frame_generation"
+hintWhen = [
+  { when = "value == 1 && fg.running == 1 && bit(status.fgBits, 32)", text = "NVIDIA DLSS Frame Generation at the highest fixed multiplier the display shows at the game's frame rate cap, each frame at its own time." },
+  { when = "value > 0", from = "framegen.uxHint" },
+]
+textWhen = [
+  { when = "value == 1 && fg.running == 1 && status.fgMaker == 2", text = "Auto (DLSS FG)" },
+  { when = "value == 1 && fg.running == 1 && status.fgMaker == 3", text = "Auto (FSR 3.1 FG)" },
+  { when = "value == 1 && fg.running == 1 && status.fgMaker == 1", text = "Auto (Built-in FG)" },
+]
+restartWhen = "bit(status.fgBits, 8)"
+type = "choice"
+options = ["Off", "Auto", "Fixed"]
+hints = [
+  "Only the game's own frames: no added delay.",
+  "A frame for each of the display's refreshes: none made when the game keeps up. Frame pacing does not apply.",
+  "A fixed multiplier of made frames between each two of the game's: choose 2x to 8x below.",
+]
+label = "Frame generation"
+help = "Makes frames between the game's own, for smoother motion, at a little input delay. Fast motion or camera cuts can show artifacts. With NVIDIA DLSS Frame Generation it goes up to what NVIDIA's runtime makes on this GPU: 6x on an RTX 50, 2x on an RTX 40."
+store = "options"
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "graphics", section = "framegen" }
+
+[[settings]]
+id = "frame_generation_multiplier"
+hintWhen = [
+  { from = "framegen.multiplierHint" },
+]
+type = "slider"
+min = 2
+max = 8
+step = 1
+default = 2
+unit = "x"
+label = "Frame generation multiplier"
+help = "How many total frames are shown for each of the game's when Frame generation is Fixed. With NVIDIA DLSS Frame Generation it stops at what NVIDIA's runtime makes on this GPU: 6x on an RTX 50, 2x on an RTX 40."
+store = "options"
+presetExempt = true
+choiceTop = "dlssFgMost"
+shownIf = "frame_generation"
+shownIn = [2]
+commitOnRelease = true
+abi = ["renderer"]
+place = { tab = "graphics", section = "framegen" }
+
+[[settings]]
+id = "frame_generation_target"
+textWhen = [
+  { when = "value == 0", from = "framegen.displayHzChoice" },
+]
+hintWhen = [
+  { from = "framegen.uxHint" },
+]
+type = "choice"
+options = ["Display Hz", "60", "72", "90", "120"]
+hints = [
+  "Targets the display's refresh rate, stepping down automatically if the GPU is overloaded.",
+  "Caps Auto frame generation to this rate (never above the display's refresh).",
+  "Caps Auto frame generation to this rate (never above the display's refresh).",
+  "Caps Auto frame generation to this rate (never above the display's refresh).",
+  "Caps Auto frame generation to this rate (never above the display's refresh).",
+]
+default = 0
+label = "Visual FPS target"
+help = "Caps the frame rate Auto frame generation aims for. Display Hz targets the display's refresh rate; a lower target keeps GPU load and input delay down on high-refresh displays. Changes at once."
+store = "options"
+presetExempt = true
+choiceTop = "displayHzTarget"
+shownIf = "frame_generation"
+shownIn = [1]
+abi = ["renderer"]
+place = { tab = "graphics", section = "framegen" }
+
+[[settings]]
+id = "frame_generation_by"
+textWhen = [
+  { when = "status.fgUnavailable % 128 == 0 && (value == 0 || bit(status.fgUnavailable, 128)) && bit(status.fgBits, 1)", text = "DLSS FG (Streamline)" },
+]
+hintWhen = [
+  { when = "bit(status.fgBits, 2) && bit(status.fgBits, 1)", text = "NVIDIA Streamline runs until the game restarts, and no other maker can run beside it: until then no frames are made. This choice applies after a restart." },
+  { when = "bit(status.fgBits, 2)", text = "After a restart, NVIDIA Streamline makes DLSS FG's frames and shows them at even times. Until then, NVIDIA's NGX makes them." },
+  { when = "value == 1 && !bit(status.fgUnavailable, 128)" },
+  { when = "status.fgUnavailable % 128 == 2 && status.dlssWhy == 1", text = "DLSS FG cannot run: %s", vars = [{ text = "DLSS and DLAA: not in this build (built without NVIDIA's DLSS SDK, see the readme)." }] },
+  { when = "status.fgUnavailable % 128 == 2 && status.dlssWhy == 2", text = "DLSS FG cannot run: %s", vars = [{ text = "DLSS and DLAA: off for this run (RX_VK_DLSS=0)." }] },
+  { when = "status.fgUnavailable % 128 == 2 && status.dlssWhy == 3", text = "DLSS FG cannot run: %s", vars = [{ text = "DLSS and DLAA: need an NVIDIA RTX GPU." }] },
+  { when = "status.fgUnavailable % 128 == 2 && status.dlssWhy == 4", text = "DLSS FG cannot run: %s", vars = [{ text = "DLSS and DLAA: need a newer NVIDIA driver." }] },
+  { when = "status.fgUnavailable % 128 == 2 && status.dlssWhy == 5", text = "DLSS FG cannot run: %s", vars = [{ text = "DLSS and DLAA: DLSS's runtime was not found (the game folder's ngx folder, see the readme)." }] },
+  { when = "status.fgUnavailable % 128 == 2 && status.dlssWhy == 6", text = "DLSS FG cannot run: %s", vars = [{ text = "DLSS and DLAA: NVIDIA's NGX on Linux loads DLSS's runtime only from a folder named in ASCII (see the readme)." }] },
+  { when = "status.fgUnavailable % 128 == 2 && status.dlssWhy == 7", text = "DLSS FG cannot run: %s", vars = [{ text = "DLSS and DLAA: NVIDIA's NGX could not start DLSS (the log says why)." }] },
+  { when = "status.fgUnavailable % 128 == 1", text = "DLSS FG cannot run: %s", vars = [{ text = "DLSS Frame Generation is turned off for this run (RX_VK_DLSS_FG=0)." }] },
+  { when = "status.fgUnavailable % 128 == 2", text = "DLSS FG cannot run: %s", vars = [{ text = "NVIDIA DLSS does not run on this GPU." }] },
+  { when = "status.fgUnavailable % 128 == 3", text = "DLSS FG cannot run: %s", vars = [{ text = "NVIDIA's runtime did not start DLSS Frame Generation: it needs an RTX 40 or newer, and nvngx_dlssg.dll in the game's ngx folder (the builder's NVIDIA DLSS tick)." }] },
+  { when = "status.fgUnavailable % 128 == 4", text = "DLSS FG cannot run: %s", vars = [{ text = "Its runtime makes %u made frames at most: a lower Frame generation, or a newer nvngx_dlssg.dll.", vars = ["max(status.fgMost, 1)"] }] },
+  { when = "status.fgUnavailable % 128 == 5", text = "DLSS FG cannot run: %s", vars = [{ text = "No picture from a temporal Upscaler to make them from: NVIDIA DLSS or DLAA, or AMD FSR, on the Upscaler row. The game's own menus have none." }] },
+  { when = "status.fgUnavailable % 128 == 6", text = "DLSS FG cannot run: %s", vars = [{ text = "NGX refused its frames." }] },
+  { when = "status.fgUnavailable % 128 == 7", text = "DLSS FG cannot run: %s", vars = [{ text = "This build has no NVIDIA DLSS (the builder's NVIDIA DLSS tick)." }] },
+  { when = "status.fgUnavailable % 128 != 0" },
+  { when = "bit(status.fgUnavailable, 128)", text = "%s is set: it chooses for this run.", vars = ["'RX_VK_DLSS_FG=1'"] },
+  { when = "value != 0" },
+  { when = "fg.running >= 1 && status.fgMaker == 4", text = "DLSS FG paused: the game's own menus, movies and loading screens draw no 3D to make frames from, so only the game's own frames show." },
+  { when = "fg.running >= 1 && status.fgMaker == 2 && bit(status.fgBits, 1)", text = "NVIDIA DLSS Frame Generation through NVIDIA Streamline: made from the Upscaler's depth and motion, and shown at even times." },
+  { when = "fg.running >= 1 && status.fgMaker == 2 && bit(status.fgBits, 4)", text = "With this Upscaler NVIDIA's NGX makes these frames, without NVIDIA Streamline's even pacing: choose NVIDIA DLSS or DLAA for it." },
+  { when = "!(fg.running >= 1 && status.fgMaker == 1 || fg.running >= 1 && status.fgMaker == 3)" },
+  { when = "fg.running == 1 && bit(status.fgBits, 64)", text = "Not DLSS FG now: %s", vars = [{ text = "Its 2x is more frames than this display shows at the game's frame rate cap, so Auto makes them without it." }] },
+  { when = "fg.running == 1 && bit(status.fgBits, 128)", text = "Not DLSS FG now: %s", vars = [{ text = "Frame generation's Auto makes its frames without it for this run (RX_VK_FG_AUTO_DLSS=0)." }] },
+  { when = "status.fgSkip == 1", text = "Not DLSS FG now: %s", vars = [{ text = "DLSS Frame Generation is turned off for this run (RX_VK_DLSS_FG=0)." }] },
+  { when = "status.fgSkip == 2", text = "Not DLSS FG now: %s", vars = [{ text = "NVIDIA DLSS does not run on this GPU." }] },
+  { when = "status.fgSkip == 3", text = "Not DLSS FG now: %s", vars = [{ text = "NVIDIA's runtime did not start DLSS Frame Generation: it needs an RTX 40 or newer, and nvngx_dlssg.dll in the game's ngx folder (the builder's NVIDIA DLSS tick)." }] },
+  { when = "status.fgSkip == 4", text = "Not DLSS FG now: %s", vars = [{ text = "Its runtime makes %u made frames at most: a lower Frame generation, or a newer nvngx_dlssg.dll.", vars = ["max(status.fgMost, 1)"] }] },
+  { when = "status.fgSkip == 5", text = "Not DLSS FG now: %s", vars = [{ text = "No picture from a temporal Upscaler to make them from: NVIDIA DLSS or DLAA, or AMD FSR, on the Upscaler row. The game's own menus have none." }] },
+  { when = "status.fgSkip == 6", text = "Not DLSS FG now: %s", vars = [{ text = "NGX refused its frames." }] },
+  { when = "status.fgSkip == 7", text = "Not DLSS FG now: %s", vars = [{ text = "This build has no NVIDIA DLSS (the builder's NVIDIA DLSS tick)." }] },
+]
+restartWhen = "bit(status.fgBits, 2)"
+restartLabel = "Frame generation (Streamline)"
+type = "choice"
+options = ["DLSS FG", "Built-in FG", "FSR 3.1 FG"]
+hints = [
+  "NVIDIA DLSS Frame Generation (RTX 40 and newer), made from the Upscaler's depth and motion.",
+  "The renderer's own: made from the finished picture alone.",
+  "AMD FSR 3.1 frame interpolation, made from the scene's depth and motion: any GPU.",
+]
+choiceNeeds = ["dlssFg", "builtinFg", "fsr3Fg"]
+shownIf = "frame_generation"
+label = "Frame generation by"
+help = "Who makes the frames at 2x and up. NVIDIA DLSS Frame Generation needs a temporal Upscaler (DLSS, DLAA or FSR) for the scene's depth and motion. Changes at once, or after a restart where NVIDIA Streamline makes the frames. Where Streamline could make them, a restart brings it in."
+store = "options"
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "graphics", section = "framegen" }
+
+# (who runs DLSS FG's frames where both can: NVIDIA Streamline starts before Vulkan from this setting as the run started
+# (vk_dlssg.cpp saved_rows), so a change takes a restart, said by this row alone (LS_FG_THROUGH_RESTART, which the Frame
+# generation by row's LS_FG_STREAMLINE_RESTART then leaves out). status.fgThrough is dlssg_rules.h's ThroughRow: 0 hidden,
+# 1 RX_VK_DLSSG=0 chooses NGX for the run, 2 Frame generation's Auto, 3 an Upscaler Streamline is not started with, 4 the
+# player's choice)
+[[settings]]
+id = "dlss_fg_through"
+hideWhen = "status.fgThrough == 0"
+textWhen = [
+  { when = "status.fgThrough == 1", text = "NGX" },
+]
+hintWhen = [
+  { when = "(status.fgThrough == 3 || status.fgThrough == 4) && status.fgUnavailable % 128 != 0", text = "DLSS FG is unavailable through NGX in this run. Try Streamline with Fixed and NVIDIA DLSS or DLAA after a restart." },
+  { when = "status.fgThrough == 1", text = "%s is set: it chooses for this run.", vars = ["'RX_VK_DLSSG=0'"] },
+  { when = "status.fgThrough == 2", text = "NVIDIA Streamline makes a Fixed multiplier's frames only: choose Fixed on the Frame generation row for it." },
+  { when = "status.fgThrough == 3", text = "With this Upscaler NVIDIA's NGX makes these frames, without NVIDIA Streamline's even pacing: choose NVIDIA DLSS or DLAA for it." },
+  { when = "(bit(status.fgBits, 16) || bit(status.fgBits, 2)) && value == 1", text = "After a restart, NVIDIA's NGX makes DLSS FG's frames. Until then, NVIDIA Streamline makes them." },
+  { when = "bit(status.fgBits, 16) || bit(status.fgBits, 2)", text = "After a restart, NVIDIA Streamline makes DLSS FG's frames and shows them at even times. Until then, NVIDIA's NGX makes them." },
+]
+lockedWhen = [
+  { when = "status.fgThrough == 3 && status.fgUnavailable % 128 != 0", text = "DLSS FG is unavailable through NGX in this run. Try Streamline with Fixed and NVIDIA DLSS or DLAA after a restart." },
+  { when = "status.fgThrough == 1", text = "%s is set: it chooses for this run.", vars = ["'RX_VK_DLSSG=0'"] },
+  { when = "status.fgThrough == 2", text = "NVIDIA Streamline makes a Fixed multiplier's frames only: choose Fixed on the Frame generation row for it." },
+  { when = "status.fgThrough == 3", text = "With this Upscaler NVIDIA's NGX makes these frames, without NVIDIA Streamline's even pacing: choose NVIDIA DLSS or DLAA for it." },
+]
+restartWhen = "bit(status.fgBits, 16)"
+type = "choice"
+options = ["Streamline", "NGX"]
+hints = [
+  "NVIDIA DLSS Frame Generation through NVIDIA Streamline: made from the Upscaler's depth and motion, and shown at even times.",
+  "NVIDIA's NGX makes DLSS FG's frames, as in a game without NVIDIA Streamline.",
+]
+default = 0
+label = "DLSS FG through"
+help = "Who runs NVIDIA DLSS Frame Generation: NVIDIA Streamline, which shows its frames at even times with its own Reflex, or NVIDIA's NGX, as in a game without Streamline. Streamline runs at a Fixed multiplier with NVIDIA DLSS or DLAA. Shown where both can run. Applies after a restart."
+store = "options"
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "graphics", section = "framegen" }
+
+[[settings]]
+id = "frame_rate_cap"
+hintWhen = [
+  { from = "framegen.capHint" },
+]
+type = "choice"
+options = ["45", "30", "60 (the console's)", "90", "120", "144", "165", "240", "Uncapped", "Custom", "40", "48", "50", "72", "80", "100", "180"]
+# (the list: strict ascending FPS, then Uncapped and Custom; the values keep their INI numbers -2..14)
+shownOrder = [1, 10, 0, 11, 12, 2, 13, 14, 3, 15, 4, 5, 6, 16, 7, 8, 9]
+default = 2
+first = -2
+label = "Game frame rate cap"
+help = "Limits frames rendered by the game. Generated frames are additional. Changes at once. Past 60 is experimental: the game keeps real time, but some cutscenes and bosses can misbehave (Arachnid, the intro's narration). 60 is the safe choice. Uncapped: as fast as the PC can, still at real time; with V-Sync on, the display's refresh rate is the limit. Sub-60 caps (30-59 FPS) use real-time game speed, even when Game speed is Per frame."
+store = "options"
+presetExempt = true
+abi = ["renderer", "host"]
+place = { tab = "graphics", section = "framegen" }
+
+[[settings]]
+id = "frame_rate_cap_custom"
+hintWhen = [
+  { from = "framegen.capHint" },
+]
+type = "slider"
+min = 30
+max = 240
+step = 1
+default = 45
+unit = " FPS"
+label = "Custom frame rate cap"
+help = "Custom base FPS cap (30-240). Match display or frame-generation divisors (e.g. 40 x 3 = 120 Hz, 45 x 2 = 90 Hz, 48 x 3 = 144 Hz, 72 x 2 = 144 Hz). Changes at once."
+store = "options"
+presetExempt = true
+shownIf = "frame_rate_cap"
+shownIn = [9]
+commitOnRelease = true
+abi = ["renderer", "host"]
+place = { tab = "graphics", section = "framegen" }
+
+[[settings]]
+id = "nvidia_reflex"
+hintWhen = [
+  { when = "bit(status.fgBits, 1) && max(min(value, 2), 0) == 0 && status.fgMaker == 2", text = "NVIDIA Streamline keeps Reflex on: Off is On here. With this menu closed and V-Sync On or Auto, the frames shown stay just under the display's refresh (116 FPS at 120 Hz)." },
+  { when = "bit(status.fgBits, 1) && max(min(value, 2), 0) == 0", text = "NVIDIA Streamline keeps Reflex on: Off is On here." },
+  { when = "bit(status.fgBits, 1) && max(min(value, 2), 0) == 1 && status.fgMaker == 2", text = "Through NVIDIA Streamline. With this menu closed and V-Sync On or Auto, the frames shown stay just under the display's refresh (116 FPS at 120 Hz)." },
+  { when = "bit(status.fgBits, 1) && max(min(value, 2), 0) == 1", text = "Through NVIDIA Streamline: the driver paces the frames for less latency." },
+  { when = "bit(status.fgBits, 1) && max(min(value, 2), 0) == 2 && status.fgMaker == 2", text = "Through NVIDIA Streamline, the GPU's clocks kept up. With this menu closed and V-Sync On or Auto, the frames shown stay just under the display's refresh (116 FPS at 120 Hz)." },
+  { when = "bit(status.fgBits, 1) && max(min(value, 2), 0) == 2", text = "Through NVIDIA Streamline: the driver paces the frames for less latency, and the GPU's clocks are kept up." },
+]
+type = "choice"
+options = ["Off", "On", "On + Boost"]
+hints = [
+  "The game as without it.",
+  "The driver paces the frames for less latency.",
+  "As On, and the GPU's clocks are kept up as well.",
+]
+needs = "reflex"
+label = "NVIDIA Reflex"
+help = "NVIDIA GPUs: each frame starts as late as it can, for less input delay. With frame generation too: it paces the game's frames."
+store = "options"
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "graphics", section = "framegen" }
+
+[[settings]]
+id = "amd_anti-lag_2"
+type = "choice"
+options = ["Off", "On"]
+hints = ["The game as without it.", "The driver delays each frame's start for less latency."]
+needs = "antiLag"
+label = "AMD Anti-Lag 2"
+help = "AMD GPUs: each frame starts as late as it can, for less input delay. With frame generation too: it paces the game's frames."
+store = "options"
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "graphics", section = "framegen" }
+
+[[settings]]
+id = "gpu_device"
+type = "choice"
+options = ["Auto"]
+hints = ["The best dedicated GPU."]
+choicesFrom = "gpus"
+codec = "gpu"
+label = "GPU device"
+help = "Which graphics card the game runs on. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "graphics", section = "gpu" }
+
+[[settings]]
+id = "headset"
+type = "toggle"
+label = "Headset"
+help = "The game in an OpenXR headset. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "graphics", section = "gpu", after = "gpu_device" }
+
+[[settings]]
+id = "ultrawide"
+hintWhen = [
+  { when = "value >= 2 && aspect.compare == 1", text = "Your monitor's own shape: the picture fills it. The HUD keeps its 16:9 shape in the middle." },
+  { when = "value >= 2 && aspect.compare == 2", text = "Wider than 16:9: the camera sees more at the sides. The HUD and menus keep the middle 16:9." },
+  { when = "value >= 2 && aspect.compare == 3", text = "Narrower than 16:9: the picture keeps its height, and the HUD fills its width." },
+  { when = "value >= 2 && aspect.compare == 4", text = "The game's own shape." },
+]
+type = "choice"
+options = ["Game's 16:9", "Monitor's shape"]
+hints = [
+  "The game's own shape.",
+  "Your monitor's own shape: the picture fills it. The HUD keeps its 16:9 shape in the middle.",
+]
+default = 1
+choicesFrom = "aspects"
+codec = "aspect"
+label = "Aspect ratio"
+help = "The picture's shape: your monitor's own (the default: wider on an ultrawide, narrower on 4:3 or 16:10), the game's 16:9, or another your screen has. The Output resolution lists that shape's sizes. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+stopsAtEnds = true
+abi = ["renderer", "host"]
+place = { tab = "graphics", section = "resolution", order = 10 }
+
+[[settings]]
+id = "output_res"
+hintWhen = [
+  { when = "value >= 1 && output.compare == 1", text = "Your own size, from Custom output size below." },
+  { when = "value >= 1 && output.compare == 2", text = "Your screen's own size: the HUD and text pixel for pixel, nothing to scale to the window." },
+  { when = "value >= 1 && output.compare == 3", text = "The game's own reduced size, 80% of its 2560x1440: lighter on the GPU." },
+  { when = "value >= 1 && output.compare == 4", text = "Larger than your screen: drawn bigger, then scaled down to the window. Sharper, and slower. The game's render targets get a bigger GPU pool, so a full-size 3D fits." },
+  { when = "value >= 1 && output.compare == 5", text = "Smaller than your screen: faster, and scaled up to the window." },
+]
+type = "choice"
+options = ["Game's (2048x1152)"]
+hints = ["The game's own reduced size, 80% of its 2560x1440: lighter on the GPU."]
+choicesFrom = "outputSizes"
+codec = "size"
+label = "Output resolution"
+help = "The game's whole frame, HUD included, before it is scaled to the window. Docked only. On supported Windows setups, 1024x576 can be previewed from 1280x720. Other changes apply after a restart."
+store = "options"
+restart = true
+presetExempt = true
+abi = ["renderer", "host"]
+place = { tab = "graphics", section = "resolution", order = 20 }
+
+[[settings]]
+id = "handheld_profile"
+switch = "HOS_HANDHELD"
+type = "choice"
+options = ["Docked", "Handheld"]
+hints = [
+  "As on a TV: the game at the Output resolution's size.",
+  "As in the hands: the game at the console's handheld size (1536x864), lighter on the GPU.",
+]
+label = "Profile"
+help = "Runs the game as the console docked or handheld. Applies after a restart."
+store = "options"
+restart = true
+abi = ["renderer", "host"]
+place = { tab = "graphics", after = "custom_output_size" }
+
+[[settings]]
+id = "quality_preset"
+type = "choice"
+options = ["Custom", "Minimum (4GB)", "Low (6GB)", "Balanced (8GB)", "High (12GB)", "Ultra (16GB+)", "Auto (this PC)"]
+hints = [
+  "Each row as you set it. Changing most rows yourself comes back to Custom.",
+  "Resolution 50% (with DLSS its nearest mode), Lanczos, Sharpness 30%, the Handheld Profile.",
+  "Resolution 75% (with DLSS its nearest mode), Lanczos, Sharpness 30%, the Handheld Profile.",
+  "Resolution 100% (with DLSS its nearest mode), Catmull-Rom, Sharpness 30%.",
+  "Resolution 100% (with DLSS its nearest mode), Lanczos, Sharpness 40%.",
+  "Resolution 100% (with DLSS its nearest mode), Lanczos, Sharpness 50%.",
+  "Chosen for this PC from its graphics card, video memory and screen, and chosen again when they change. The log's \"Auto (this PC)\" line says why.",
+]
+label = "Quality preset"
+help = "Sets the scaling rows and Shadow resolution for a GPU with that much memory. The Upscaler and Frame generation stay yours."
+store = "options"
+abi = ["renderer"]
+place = { tab = "graphics" }
+
+[[settings]]
+id = "memory_budget"
+type = "choice"
+options = ["Auto", "Minimum", "Low", "Balanced", "High", "Ultra"]
+label = "Memory budget"
+help = "The Quality preset whose mip trimming the renderer keeps (the preset Custom came from, Auto (this PC)'s tier): set by the Quality preset, Auto (this PC) and Set up for a weak laptop."
+store = "options"
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "auto_for"
+type = "text"
+maxLength = 16
+default = ""
+label = "Auto (this PC) chose for"
+help = "The fingerprint (hex) of the hardware Auto (this PC) chose its settings for: chosen again when this PC's is another."
+store = "options"
+presetExempt = true
+hidden = true
+
+[[settings]]
+id = "auto_tuned"
+type = "text"
+maxLength = 16
+default = ""
+label = "Auto (this PC) tuned for"
+help = "The fingerprint (hex) of the hardware Auto (this PC)'s measuring in play settled on: measured again when it is not auto_for."
+store = "options"
+presetExempt = true
+hidden = true
+
+[[settings]]
+id = "auto_steps"
+type = "text"
+maxLength = 16
+default = ""
+label = "Auto (this PC) steps"
+help = "Auto (this PC)'s steps in play so far and whether one was down (\"2,1\"): at most two, never up after down."
+store = "options"
+presetExempt = true
+hidden = true
+
+[[settings]]
+id = "reshade_preset"
+type = "choice"
+# (the renderer's presets by their numbers, gpu/vk/menu/reshade.cpp preset_choices; tests/test_reshade_preset_list.py)
+options = [
+    "Off",
+    "Warm",
+    "Cool",
+    "User",
+    "HDR Vibrance",
+    "Depth View",
+    "Depth Haze",
+    "Serfrost (Recommended)",
+    "Serfrost (Dim Display)",
+    "Serfrost (Bright Display)",
+    "Bruz",
+    "t3nka Neutral+",
+    "Jamie",
+    "Contrasty",
+    "The Complaining Gamer",
+    "Filmic",
+    "CellHunter",
+    "ViskClarity",
+    "Survival of the Wild (Warmer)",
+    "Survival of the Wild (Colder)",
+    "Godot's Mexican",
+    "Hexaae's Clear",
+    "MaranBr (Little More Intense)",
+    "YeMaoWuXin (Bright Colors)",
+    "YeMaoWuXin (Vivid and Clear)",
+    "Cobalt (Saturated & Bright)",
+    "Clarity Base",
+]
+label = "ReShade preset"
+help = "Native HDR supports built-in and LinearHDR presets. Use Expanded HDR for imported SDR presets."
+store = "options"
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "graphics", section = "post_processing" }
+
+[[settings]]
+id = "reshade_compare"
+type = "button"
+label = "Compare ReShade Preset"
+help = "Preview presets. Back restores your saved selection."
+place = { tab = "graphics", section = "post_processing" }
+
+[[settings]]
+id = "reshade_user_pick"
+type = "choice"
+options = ["Choose a preset"]
+choicesFrom = "reshadePresets"
+label = "User preset file"
+help = "Copy INI files to reshade/presets and FX and FXH files to reshade/shaders, then rescan."
+store = "options"
+presetExempt = true
+shownIf = "reshade_preset"
+shownIn = [3]
+abi = ["renderer"]
+place = { tab = "graphics", section = "post_processing" }
+
+[[settings]]
+id = "reshade_rescan"
+type = "button"
+label = "Rescan ReShade presets"
+help = "Refreshes the user preset list and reloads the selected file."
+shownIf = "reshade_preset"
+shownIn = [3]
+place = { tab = "graphics", section = "post_processing" }
+
+[[settings]]
+id = "dlss"
+hintWhen = [
+  { when = "value == 0", from = "upscalers.whyLine" },
+]
+type = "choice"
+options = [
+  "Game's own",
+  "NVIDIA DLSS",
+  "NVIDIA DLAA",
+  "AMD FSR 3.1",
+  "AMD FSR 4",
+  "AMD FSR 4 Native AA",
+  "Off (no upscaling)",
+  "Intel XeSS",
+  "Intel XeSS Native AA",
+]
+hints = [
+  "The game's own network.",
+  "NVIDIA's, from a smaller 3D. Softer than the game's own: set Sharpness to around 80%. Things that move by themselves can trail for now.",
+  "NVIDIA's, the 3D at full size with its edges smoothed; the slowest. Softer than the game's own: set Sharpness to around 80%. Things that move by themselves can trail for now.",
+  "AMD's, from a smaller 3D, on any GPU: built from AMD's own shaders. Things that move by themselves can trail for now.",
+  "AMD's machine-learned upscaler, from a smaller 3D, with AMD's files beside the game. Things that move by themselves can trail for now.",
+  "AMD's machine-learned upscaler, the 3D at full size with its edges smoothed; the slowest.",
+  "No upscaler, not even the game's network: the 3D is stretched to the output with a plain linear filter. The fastest choice and the roughest picture: no edge smoothing, and softer below 100%.",
+  "Intel's machine-learned upscaler, from a smaller 3D, with Intel's libxess.dll beside the game. Things that move by themselves can trail for now.",
+  "Intel's machine-learned upscaler, the 3D at full size with its edges smoothed; the slowest.",
+]
+choiceNeeds = ["", "dlss", "dlaa", "fsr3", "fsr4", "fsr4Aa", "", "xess", "xessAa"]
+label = "Upscaler"
+help = "What scales the 3D up to the Output resolution."
+store = "options"
+abi = ["renderer"]
+place = { tab = "graphics", after = "handheld_profile", order = 10 }
+
+[[settings]]
+id = "dlss_model"
+textWhen = [
+  { when = "status.dlssEnvPreset == 0 && value == 0 && bit(status.rowBits, 32)", text = "CNN (E)" },
+  { when = "status.dlssEnvPreset == 48", text = "NVIDIA default (RX_VK_DLSS_PRESET)" },
+  { when = "status.dlssEnvPreset != 0", text = "Preset %c (RX_VK_DLSS_PRESET)", vars = ["dlss.envPresetLetter"] },
+]
+hintWhen = [
+  { when = "status.dlssEnvPreset == 0 && bit(status.rowBits, 32) && value == 0", text = "NVIDIA's CNN model, chosen for graphics cards with less than 7 GB of memory: less video memory and GPU time than the transformer." },
+]
+type = "choice"
+options = ["Transformer (K)", "Transformer 2 (M)", "Transformer 2 (L)", "NVIDIA default", "CNN (E)", "CNN (F)"]
+hints = [
+  "NVIDIA's transformer model: the one tested most here.",
+  "NVIDIA's second-generation transformer, its pick for Performance: sharper, at a little more GPU time.",
+  "The second-generation transformer as NVIDIA tuned it for Ultra Performance, the smallest Render resolutions.",
+  "Lets DLSS's runtime pick for each mode: what it picks can change with a runtime update.",
+  "NVIDIA's lightweight CNN model: uses ~59 MB VRAM and runs faster on constrained RTX GPUs.",
+  "NVIDIA's lightweight CNN model tuned for DLAA and Ultra Performance (~59 MB VRAM).",
+]
+needs = "dlss"
+shownIf = "dlss"
+shownIn = [1, 2]
+label = "DLSS model"
+help = "Which of NVIDIA's DLSS networks draws the picture."
+store = "options"
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "graphics", after = "handheld_profile", order = 20 }
+
+[[settings]]
+id = "fsr4_model"
+type = "choice"
+options = ["Auto (AMD's)", "Lite (INT8)"]
+hints = [
+  "AMD's own choice for this GPU: FP8 on RDNA 4, full INT8 on RDNA 3 and Strix Halo, the Navi 2 INT8 model on RX 6000, Lite on Strix Point and Van Gogh.",
+  "AMD's smaller FSR 4 network. On a GPU AMD already runs Lite on, this setting does nothing.",
+]
+needs = "fsr4Lite"
+label = "FSR 4 model"
+help = "The FSR 4 network: Auto lets AMD pick for this GPU, Lite is the faster INT8 network."
+store = "options"
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "graphics", after = "dlss_model", order = 25 }
+
+[[settings]]
+id = "dlss_pre_bloom"
+hintWhen = [
+  { when = "value != 0", text = "On: DLAA smooths the 3D before the game's bloom and tone map, so the glow is made from a smooth picture." },
+  { when = "value == 0", text = "Off: DLAA smooths the finished picture, after the game's bloom and tone map." },
+]
+type = "toggle"
+shownIf = "dlss"
+shownIn = [1, 2]
+label = "DLAA before the bloom"
+help = "Where NVIDIA DLAA smooths the picture: after the game's bloom and tone map, or before them. Changes at once."
+store = "options"
+presetExempt = true
+needs = "dlaa"
+abi = ["renderer"]
+place = { tab = "graphics", after = "handheld_profile", order = 30 }
+
+[[settings]]
+id = "dynamic_resolution"
+hintWhen = [
+  { when = "!start.known" },
+  { when = "value != 0", text = "Automatic: the game adjusts the 3D resolution dynamically to maintain frame rate." },
+  { when = "value == 0", text = "Fixed render resolution: choose a steady scale on the Render resolution slider below." },
+]
+valueFrom = "start.dynamicResolution"
+textWhen = [
+  { when = "!start.known" },
+  { when = "value != 0", text = "On" },
+  { text = "Off" },
+]
+type = "toggle"
+default = true
+label = "Dynamic resolution"
+help = "Lets the renderer adjust the 3D resolution automatically between the configured minimum (50% by default) and 100% when the GPU is busy, including with frame generation."
+store = "run"
+codec = "view"
+place = { tab = "graphics", after = "handheld_profile", order = 35 }
+
+[[settings]]
+id = "drs_min_scale"
+hideWhen = "dlss == 0"
+hintWhen = [
+  { when = "dlss == 1 && value == 1", text = "NVIDIA DLSS does not support 42%, so Dynamic resolution stops at 50% here. Choose 33% for a lower floor on DLSS." },
+]
+type = "choice"
+options = ["33%", "42%", "50% (default)"]
+hints = [
+  "Looks blurry in heavy scenes. Use only when 42% still cannot hold your target FPS.",
+  "Can look noticeably softer in heavy scenes. Best for low-power GPUs when 50% drops below your target FPS.",
+  "Recommended floor: keeps the picture sharp while giving the GPU room in heavy scenes.",
+]
+default = 2
+label = "Dynamic resolution minimum"
+help = "Lowest 3D resolution Dynamic resolution can drop to when the GPU is busy."
+store = "options"
+presetExempt = true
+shownIf = "dynamic_resolution"
+shownIn = [1]
+abi = ["renderer"]
+place = { tab = "graphics", after = "handheld_profile", order = 37 }
+
+[[settings]]
+id = "resolution"
+hintWhen = [
+  { when = "value < 0 || value > 9" },
+  { when = "dlss == 1 && (value == 0)", text = "The game lowers it when the GPU is busy, and DLSS follows. Set Sharpness to around 80%." },
+  { when = "dlss == 1 && (value == 1)" },
+  { when = "dlss == 1 && (value == 2 || value == 8 || value == 9)", text = "Between Native and Quality: sharper than Quality, a little slower." },
+  { when = "dlss == 1 && (value == 3)", text = "DLSS's Quality mode: its sharpest from a smaller 3D. Set Sharpness to around 80%." },
+  { when = "dlss == 1 && (value == 4)", text = "Faster, and softer. Set Sharpness to around 80%." },
+  { when = "dlss == 1 && (value == 5)", text = "Between Quality and Performance. Set Sharpness to around 80%." },
+  { when = "dlss == 1 && (value == 6)", text = "DLSS's fastest mode, and its softest. Set Sharpness to around 80%." },
+  { when = "dlss == 1 && (value == 7)", text = "Between Performance and Ultra Performance." },
+  { when = "dlss == 2", text = "DLAA: the 3D at the picture's full size, anti-aliased by DLSS. The sharpest, and the heaviest." },
+  { when = "dlss == 3 && (value == 0)", text = "The game lowers it when the GPU is busy, and FSR follows." },
+  { when = "dlss == 3 && (value == 1)", text = "FSR 3.1's native AA: the 3D at the picture's full size, anti-aliased by FSR. The sharpest, and the heaviest." },
+  { when = "dlss == 3 && (value == 2 || value == 8 || value == 9)", text = "Between native AA and Quality: sharper than Quality, a little slower." },
+  { when = "dlss == 3 && (value == 3)", text = "FSR's Quality mode, 1.5x: the sharpest of AMD's upscaling modes." },
+  { when = "dlss == 3 && (value == 4)", text = "FSR's Performance mode, 2x: faster, and softer." },
+  { when = "dlss == 3 && (value == 5)", text = "FSR's Balanced mode, 1.7x." },
+  { when = "dlss == 3 && (value == 6)", text = "FSR's Ultra Performance mode, 3x: its fastest, and its softest." },
+  { when = "dlss == 3 && (value == 7)" },
+  { when = "dlss == 4 && (value == 0)", text = "The game lowers it when the GPU is busy, and FSR follows." },
+  { when = "dlss == 4 && (value == 1)", text = "FSR 3.1's native AA: the 3D at the picture's full size, anti-aliased by FSR. The sharpest, and the heaviest." },
+  { when = "dlss == 4 && (value == 2 || value == 8 || value == 9)", text = "Between native AA and Quality: sharper than Quality, a little slower." },
+  { when = "dlss == 4 && (value == 3)", text = "FSR's Quality mode, 1.5x: the sharpest of AMD's upscaling modes." },
+  { when = "dlss == 4 && (value == 4)", text = "FSR's Performance mode, 2x: faster, and softer." },
+  { when = "dlss == 4 && (value == 5)", text = "FSR's Balanced mode, 1.7x." },
+  { when = "dlss == 4 && (value == 6)", text = "FSR's Ultra Performance mode, 3x: its fastest, and its softest." },
+  { when = "dlss == 4 && (value == 7)" },
+  { when = "dlss == 5", text = "FSR 4's native AA: the 3D at the picture's full size. The sharpest, and the heaviest." },
+  { when = "dlss == 6 && (value == 0)", text = "The game lowers it when the GPU is busy; the 3D is stretched from whatever size it draws." },
+  { when = "dlss == 6 && (value == 1)", text = "The 3D at the output's full size, not stretched: the sharpest, but its edges stay jagged." },
+  { when = "dlss == 6 && (value == 2 || value == 3 || value == 4 || value == 5 || value == 6 || value == 7 || value == 8 || value == 9)", text = "A steady size, stretched to the output: lower is faster, and blurrier." },
+  { when = "dlss == 7 && (value == 0)", text = "The game lowers it when the GPU is busy, and XeSS follows." },
+  { when = "dlss == 7 && (value == 1 || value == 7)" },
+  { when = "dlss == 7 && (value == 2)", text = "Between Ultra Quality Plus and Ultra Quality, under XeSS's Ultra Quality mode." },
+  { when = "dlss == 7 && (value == 3)", text = "XeSS's Ultra Quality mode, 1.5x." },
+  { when = "dlss == 7 && (value == 4)", text = "XeSS's Balanced mode, 2x: faster, and softer." },
+  { when = "dlss == 7 && (value == 5)", text = "Between XeSS's Quality and Balanced, under its Balanced mode." },
+  { when = "dlss == 7 && (value == 6)", text = "XeSS's Ultra Performance mode, 3x: its fastest, and its softest." },
+  { when = "dlss == 7 && (value == 8 || value == 9)", text = "XeSS's Ultra Quality Plus mode, 1.3x: sharper than Ultra Quality, a little slower." },
+  { when = "dlss == 8", text = "XeSS's Native AA: the 3D at the picture's full size. The sharpest, and the heaviest." },
+  { when = "value == 0", text = "The game lowers it when the GPU is busy." },
+  { when = "value == 1", text = "The 3D at the output's full size: the sharpest, and the slowest." },
+  { when = "value == 2 || value == 3 || value == 4 || value == 5 || value == 6 || value == 7 || value == 8 || value == 9", text = "A steady size: lower is faster, and softer." },
+]
+type = "choice"
+options = ["Auto (dynamic)", "100%", "75%", "67%", "50%", "58%", "33%", "42%", "83%", "92%"]
+# (the list: Auto, then lowest to highest; the values keep their numbers, which the options file, the hints and the
+# renderer's steps name)
+shownOrder = [0, 6, 7, 4, 5, 3, 2, 8, 9, 1]
+# (each share's 3D size as the renderer draws it at the Output resolution now: 50% at 3840x2160 is 1920x1080; Auto's
+# size moves as it runs, so it has none)
+noteWhen = [
+  { when = "render.w > 0", text = "%dx%d", vars = ["render.w", "render.h"] },
+]
+shownIf = "dynamic_resolution"
+shownIn = [0]
+label = "Render resolution"
+help = "The share of the output the 3D is drawn at; the Upscaler fills in the rest."
+store = "options"
+commitOnRelease = true
+abi = ["renderer"]
+place = { tab = "graphics", after = "handheld_profile", order = 40 }
+
+[[settings]]
+id = "sharpness"
+hintWhen = [
+  { when = "dlss == 1 || dlss == 2", text = "DLSS and DLAA look softer than the game's own upscaler: around 80% suits them." },
+  { when = "value == 0", text = "Off: the picture as it is." },
+]
+type = "slider"
+min = 0
+max = 100
+step = 10
+default = 0
+unit = "%"
+label = "Sharpness"
+help = "Sharpens the picture as it goes to the window, with any filter. Too much shows halos around edges."
+store = "options"
+wraps = true
+abi = ["renderer"]
+place = { tab = "graphics", after = "handheld_profile", order = 50 }
+
+[[settings]]
+id = "custom_output_size"
+type = "text"
+maxLength = 16
+label = "Custom output size"
+help = "An Output resolution of your own, typed as width x height: your monitor's size, such as 3440x1440, 2560x1080 or 2560x1600. Each side is rounded down to a multiple of 8; a size the Output resolution offers is chosen there. Empty: none. Docked only. Applies after a restart."
+store = "options"
+codec = "outputText"
+restart = true
+presetExempt = true
+place = { tab = "graphics", section = "resolution", after = "output_res", order = 25 }
+
+# ---- DLSS 5 (#2503, #2513, #2582): NVIDIA's neural rendering model over the upscaler's picture, before the HUD
+# (gpu/vk/vk_dlss.cpp dlss_nr_chain, gpu/vk/menu/dlss5.cpp). Offered only where it can run ("dlss5": NVIDIA's
+# nvngx_dlssnr.dll in a folder NGX searches, or on Windows its community FP16 conversion, an NVIDIA GPU, a build with
+# DLSS) behind a temporal Upscaler (DLSS, DLAA or FSR: settings_host hides the rows with another). DLSS 5 is on the
+# Graphics tab after Sharpness; the menu's DLSS 5 settings hero (game/mods/menu/src/layout.ts, shown while DLSS 5 is On)
+# opens the page of the rest: the DLSS 5 preset, the Bloodborne PC port's tuning rows, the DLSS 5 model. The defaults
+# are the Default preset's (game/crates/api/src/settings/dlss5.rs, which keeps the preset's rules and the Custom set).
+
+[[settings]]
+id = "dlss5"
+hideWhen = "dlss < 1 || dlss > 5"
+type = "toggle"
+label = "DLSS 5"
+help = "[EXPERIMENTAL] NVIDIA's DLSS 5 model adds detail to faces, skin and surfaces after the upscaler, before the HUD. Costs a lot of GPU time. Needs NVIDIA's nvngx_dlssnr.dll in the game's ngx folder (RTX 50), or the community FP16 one in its fp16 folder (RTX 20, 30, 40 and 50): Claysong does not include or download them. Applies at once."
+store = "options"
+presetExempt = true
+needs = "dlss5"
+abi = ["renderer"]
+place = { tab = "graphics", after = "sharpness", order = 55 }
+
+[[settings]]
+id = "dlss5_preset"
+hideWhen = "dlss < 1 || dlss > 5"
+valueFrom = "dlss5.preset"
+textWhen = [
+  { when = "value == 0", text = "Default" },
+  { text = "Custom" },
+]
+lockedWhen = [
+  { when = "dlss5.noCustom != ''", text = "Change a row below to make your Custom set." },
+]
+type = "choice"
+options = ["Default", "Custom"]
+default = 0
+label = "DLSS 5 preset"
+help = "[EXPERIMENTAL] Default: our settings for the rows below, tuned in the game. Custom: the values you last set below, kept while you try Default. Change a row below to make your Custom set."
+store = "options"
+presetExempt = true
+needs = "dlss5"
+shownIf = "dlss5"
+place = { tab = "dlss5_settings", order = 5 }
+
+[[settings]]
+id = "dlss5_custom"
+hideWhen = "dlss < 1 || dlss > 5"
+type = "text"
+maxLength = 256
+default = ""
+label = "DLSS 5 Custom set"
+help = "The DLSS 5 rows as you last set them, which the DLSS 5 preset's Custom gives back (the game keeps it: no row)."
+store = "options"
+presetExempt = true
+hidden = true
+
+[[settings]]
+id = "dlss5_resolution"
+hideWhen = "dlss < 1 || dlss > 5"
+type = "slider"
+min = 25
+max = 100
+step = 5
+default = 65
+unit = "%"
+label = "Model resolution"
+help = "[EXPERIMENTAL] The size the model works at, as a share of the picture. Lower is much faster: the model sees an averaged copy of the picture and only its edit is scaled back up, so the picture keeps its own sharpness while the model's fine detail softens. 100% is the whole picture. Makes the model again (a moment)."
+store = "options"
+presetExempt = true
+needs = "dlss5"
+shownIf = "dlss5"
+commitOnRelease = true
+abi = ["renderer"]
+place = { tab = "dlss5_settings", order = 10 }
+
+[[settings]]
+id = "dlss5_detail"
+hideWhen = "dlss < 1 || dlss > 5"
+type = "slider"
+min = 0
+max = 200
+step = 2
+default = 164
+displayScale = 0.01
+label = "Detail strength"
+help = "[EXPERIMENTAL] How far the picture moves toward the model's: 0 is the upscaler's alone, 1 the model's picture, above 1 further still. Applies at once."
+store = "options"
+presetExempt = true
+needs = "dlss5"
+shownIf = "dlss5"
+abi = ["renderer"]
+place = { tab = "dlss5_settings", order = 20 }
+
+[[settings]]
+id = "dlss5_colour"
+hideWhen = "dlss < 1 || dlss > 5"
+type = "slider"
+min = 0
+max = 200
+step = 2
+default = 126
+displayScale = 0.01
+label = "Colour strength"
+help = "[EXPERIMENTAL] 0 keeps the game's own colour and takes only the model's light; 1 takes its colour too; above 1 more saturated (it can flicker). Applies at once."
+store = "options"
+presetExempt = true
+needs = "dlss5"
+shownIf = "dlss5"
+abi = ["renderer"]
+place = { tab = "dlss5_settings", order = 30 }
+
+[[settings]]
+id = "dlss5_style"
+hideWhen = "dlss < 1 || dlss > 5"
+type = "choice"
+options = ["Standard", "Natural", "Cinematic"]
+default = 2
+label = "Style"
+help = "[EXPERIMENTAL] Standard: the strongest, it can look stylised. Natural: gentler, closer to the game's skin tones. Cinematic: less shine, a film-like look. Makes the model again (a moment)."
+store = "options"
+presetExempt = true
+needs = "dlss5"
+shownIf = "dlss5"
+abi = ["renderer"]
+place = { tab = "dlss5_settings", order = 40 }
+
+[[settings]]
+id = "dlss5_strengths"
+hideWhen = "dlss < 1 || dlss > 5"
+type = "choice"
+options = ["As in OptiScaler", "Model defaults", "Applied"]
+default = 2
+label = "Model strengths"
+help = "[EXPERIMENTAL] Whether the intensity, local structure, local tone and skin structure below reach the model. As in OptiScaler: as the OptiScaler DLSS-NR fork gave them on Vulkan, which was not at all, so the model's own. Model defaults: NVIDIA's own values. Applied: the values below. Makes the model again."
+store = "options"
+presetExempt = true
+needs = "dlss5"
+shownIf = "dlss5"
+abi = ["renderer"]
+place = { tab = "dlss5_settings", order = 50 }
+
+[[settings]]
+id = "dlss5_intensity"
+hideWhen = "dlss < 1 || dlss > 5"
+lockedWhen = [
+  { when = "dlss5_strengths != 2", text = "Sent to the model only with Model strengths at Applied." },
+]
+type = "slider"
+min = 0
+max = 200
+step = 2
+default = 162
+displayScale = 0.01
+label = "Intensity"
+help = "[EXPERIMENTAL] The model's own strength (NVIDIA's default 1). Makes the model again."
+store = "options"
+presetExempt = true
+needs = "dlss5"
+shownIf = "dlss5"
+commitOnRelease = true
+abi = ["renderer"]
+place = { tab = "dlss5_settings", order = 60 }
+
+[[settings]]
+id = "dlss5_local_structure"
+hideWhen = "dlss < 1 || dlss > 5"
+lockedWhen = [
+  { when = "dlss5_strengths != 2", text = "Sent to the model only with Model strengths at Applied." },
+]
+type = "slider"
+min = 0
+max = 200
+step = 2
+default = 122
+displayScale = 0.01
+label = "Local structure"
+help = "[EXPERIMENTAL] Fine structure the model adds (NVIDIA's default 1). Makes the model again."
+store = "options"
+presetExempt = true
+needs = "dlss5"
+shownIf = "dlss5"
+commitOnRelease = true
+abi = ["renderer"]
+place = { tab = "dlss5_settings", order = 70 }
+
+[[settings]]
+id = "dlss5_local_tone"
+hideWhen = "dlss < 1 || dlss > 5"
+lockedWhen = [
+  { when = "dlss5_strengths != 2", text = "Sent to the model only with Model strengths at Applied." },
+]
+type = "slider"
+min = 0
+max = 200
+step = 2
+default = 114
+displayScale = 0.01
+label = "Local tone"
+help = "[EXPERIMENTAL] Local contrast and shading the model adds (NVIDIA's default 1). Makes the model again."
+store = "options"
+presetExempt = true
+needs = "dlss5"
+shownIf = "dlss5"
+commitOnRelease = true
+abi = ["renderer"]
+place = { tab = "dlss5_settings", order = 80 }
+
+# (Skin structure: its lowest value, -2, is Follows local structure (settings_host dlss5_skin_text; the renderer reads
+# any value below 0 so, as main's -100), then 0 to 2 in hundredths)
+[[settings]]
+id = "dlss5_skin"
+hideWhen = "dlss < 1 || dlss > 5"
+lockedWhen = [
+  { when = "dlss5_strengths != 2", text = "Sent to the model only with Model strengths at Applied." },
+]
+textWhen = [
+  { when = "value < 0", text = "Follows local structure" },
+  { text = "%d.%02d", vars = ["value / 100", "value % 100"] },
+]
+type = "slider"
+min = -2
+max = 200
+step = 2
+default = 74
+label = "Skin structure"
+help = "[EXPERIMENTAL] Structure on skin: Follows local structure, or 0 and above to set skin on its own. Makes the model again."
+store = "options"
+presetExempt = true
+needs = "dlss5"
+shownIf = "dlss5"
+commitOnRelease = true
+abi = ["renderer"]
+place = { tab = "dlss5_settings", order = 90 }
+
+[[settings]]
+id = "dlss5_auto_mask"
+hideWhen = "dlss < 1 || dlss > 5"
+type = "choice"
+options = ["Off", "On"]
+default = 1
+label = "Automatic skin mask"
+help = "[EXPERIMENTAL] The model finds skin by itself to treat it apart. Makes the model again."
+store = "options"
+presetExempt = true
+needs = "dlss5"
+shownIf = "dlss5"
+abi = ["renderer"]
+place = { tab = "dlss5_settings", order = 100 }
+
+[[settings]]
+id = "dlss5_highlight"
+hideWhen = "dlss < 1 || dlss > 5"
+type = "slider"
+min = 10
+max = 80
+step = 1
+default = 17
+unit = "x"
+displayScale = 0.1
+label = "Highlight guard"
+help = "[EXPERIMENTAL] The most the model may brighten or darken a pixel, as a multiple: keeps bright lights from breaking up. Applies at once."
+store = "options"
+presetExempt = true
+needs = "dlss5"
+shownIf = "dlss5"
+abi = ["renderer"]
+place = { tab = "dlss5_settings", order = 110 }
+
+[[settings]]
+id = "dlss5_model"
+hideWhen = "dlss < 1 || dlss > 5"
+type = "choice"
+options = ["Auto", "NVIDIA", "FP16"]
+default = 0
+label = "DLSS 5 model"
+help = "[EXPERIMENTAL] Which DLSS 5 file runs: NVIDIA's own (FP8, made for RTX 50 cards) or the community FP16 conversion of it. Auto is NVIDIA's. Shown on an RTX 50 card with both files. Applies after a restart."
+store = "options"
+presetExempt = true
+needs = "dlss5Model"
+shownIf = "dlss5"
+restart = true
+abi = ["renderer"]
+place = { tab = "dlss5_settings", order = 120 }
+
+# The simulated turf around Hero (#2772): the renderer's own turf, its page sim_turf_settings (the Detail heading's hero,
+# game/mods/menu layout.ts), shown where the renderer can draw it (simTurf: push descriptors and the turf's pools,
+# gpu/vk/menu/sim_turf.cpp). The preset sets Density, Reach and Fade start, and shows the one they match
+# (game/crates/api/src/settings/sim_turf.rs).
+[[settings]]
+id = "sim_turf_actor_renderer"
+type = "choice"
+options = ["Game's", "Claysong"]
+default = 0
+label = "Turf renderer"
+help = "Game's uses the original simulated turf. Claysong adds adjustable density, reach and fade. Changes apply live. The first switch may need to prepare shaders."
+store = "options"
+presetExempt = true
+needs = "simTurf"
+abi = ["renderer"]
+place = { tab = "sim_turf_settings", order = 0 }
+
+[[settings]]
+id = "sim_turf_actor_preset"
+valueFrom = "simTurf.preset"
+textWhen = [
+  { when = "value == 0", text = "Off" },
+  { when = "value == 1", text = "Low" },
+  { when = "value == 2", text = "Default" },
+  { when = "value == 3", text = "High" },
+  { when = "value == 4", text = "Max" },
+  { text = "Custom" },
+]
+type = "choice"
+options = ["Off", "Low", "Default", "High", "Max", "Custom"]
+default = 2
+notPickable = [5]
+label = "Turf preset"
+help = "Sets Density, Reach and Fade start. Off only sets Density to zero."
+store = "options"
+presetExempt = true
+needs = "simTurf"
+shownIf = "sim_turf_actor_renderer"
+place = { tab = "sim_turf_settings", order = 1 }
+
+[[settings]]
+id = "sim_turf_actor_blades"
+type = "slider"
+min = 0
+max = 150
+default = 55
+label = "Density"
+help = "Maximum blades for a full-size patch. Set to 0 to disable simulated turf."
+store = "options"
+presetExempt = true
+needs = "simTurf"
+shownIf = "sim_turf_actor_renderer"
+abi = ["renderer"]
+place = { tab = "sim_turf_settings", order = 2 }
+
+[[settings]]
+id = "sim_turf_actor_reach"
+type = "slider"
+min = 1
+max = 100
+default = 41
+label = "Reach"
+help = "Maximum distance from Hero for simulated turf."
+store = "options"
+presetExempt = true
+needs = "simTurf"
+shownIf = "sim_turf_actor_renderer"
+abi = ["renderer"]
+place = { tab = "sim_turf_settings", order = 3 }
+
+[[settings]]
+id = "sim_turf_actor_fade_start"
+type = "slider"
+min = 0
+max = 43
+default = 0
+unit = "%"
+label = "Fade start"
+help = "Percentage of Reach where grass starts thinning. It fades out completely at Reach."
+store = "options"
+presetExempt = true
+needs = "simTurf"
+shownIf = "sim_turf_actor_renderer"
+abi = ["renderer"]
+place = { tab = "sim_turf_settings", order = 4 }
+
+# (the renderer's texture and memory rules over this PC's defaults, each a switch before: hidden, set for a run with LONGSHOT_SET)
+[[settings]]
+id = "dead_target_sweep_presents"
+switch = "RX_VK_DEAD_EVERY"
+type = "slider"
+min = 0
+max = 600
+step = 1
+default = 0
+label = "Dead target sweep"
+help = "How often, in presents, dead transient render targets are looked for. 0 Auto: 1, every present. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "dead_target_unused_presents"
+switch = "RX_VK_DEAD_MIN_UNUSED"
+type = "slider"
+min = 0
+max = 600
+step = 1
+default = 0
+label = "Dead target age"
+help = "The presents a dead transient render target must go unused before it is let go. 0 Auto: 1. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "compact_pct"
+switch = "RX_VK_COMPACT_PCT"
+type = "slider"
+min = 0
+max = 90
+step = 1
+default = 0
+label = "Compaction share"
+help = "The share of the VRAM allowance, in percent, the compaction holds the texture count at, held to 50-90. 0 Auto: 80. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "capture_min_mb"
+switch = "RX_VK_CAP_MIN_MB"
+type = "slider"
+min = 0
+max = 64
+step = 1
+default = 0
+label = "Smallest capture buffer"
+help = "The smallest capture buffer size class in MB (16: as before). 0 Auto: 2. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+
+[[settings]]
+id = "astc_bc_all"
+switch = "RX_VK_ASTC_BC_ALL"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "All big ASTC as BC3"
+help = "Every large decoded ASTC texture kept as BC3 (On), or only the coarse-block ones (Off). Auto: on when the driver's VRAM allowance is small or the GPU is integrated. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]
+
+[[settings]]
+id = "mirror_heat"
+switch = "RX_VK_MIRROR_HEAT"
+type = "choice"
+options = ["Auto", "Off", "On"]
+label = "Hot pools first"
+help = "The hottest wanted pool takes the room of mirrors bound at least four times less, every 64 submissions (On), or the mirrors go first come, first served (Off). Auto: on for cards of 6.5 GB or less. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+hidden = true
+abi = ["renderer"]

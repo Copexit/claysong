@@ -1,0 +1,107 @@
+# The module "claysong/files": the mod's own files, read-only, by path. Game side: api::services::files (the path rules, the
+# reader thread whose reads settle text, bytes and json, the sync reads of a worker and the content module, list, exists
+# and size) over the disk's read_inside (api::disk: inside the mod's folder, never through a symlink). The
+# fake game: game/crates/modtool/src/testing_game/. docs/modding/data-files.md is the guide.
+
+[namespace]
+name = "files"
+since = "0.1"
+doc = """The mod's own files, read-only: its data (JSON, text, binary tables) beside its scripts, as it is installed \
+(a packaged mod's from its package). A path is relative to the mod's folder, with `/` between folders, as `audio.load` \
+takes it: it may not leave the folder (`..`), go through a symlink, or name a `.` file or `node_modules`. No permission: \
+the files are the mod's own. A file is read whole, at most 4 MB; the mod's reads waiting at once hold at most 16 MB. \
+In the mod's script a read answers with a Promise (it is made on a thread of the host's, never the game's); in a worker \
+and the content module, which are off the game's thread already, `textSync` and `bytesSync` read at the call. Nothing \
+is kept: a file changed on disk is read as it is now."""
+
+[[function]]
+name = "text"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = """A file of the mod's as text. Its bytes must be UTF-8 (a byte order mark is kept as U+FEFF): a file that is not \
+is refused with ArgumentError, as a missing one is NotFoundError and one over 4 MB LimitError. Read on the host's \
+reader thread; the Promise settles at a later frame."""
+params = [{ name = "path", type = "string", doc = "The file, relative to the mod's folder with `/` between folders: `data/names.txt`." }]
+returns = { type = "string", async = true, doc = "The file's text." }
+throws = ["NotFoundError", "LimitError"]
+
+[[function]]
+name = "bytes"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = """A file of the mod's as bytes: a frozen ArrayBuffer of the mod's own (`new Uint8Array(buffer)` reads it). A \
+missing file is NotFoundError, one over 4 MB LimitError. Read on the host's reader thread; the Promise settles at a \
+later frame."""
+params = [{ name = "path", type = "string", doc = "The file, as `text` takes it: `data/heights.dat`." }]
+returns = { type = "bytes", async = true, doc = "The file's bytes." }
+throws = ["NotFoundError", "LimitError"]
+
+[[function]]
+name = "json"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = """A file of the mod's parsed as JSON (RFC 8259: no comments, no trailing commas, no byte order mark, strings \
+without a lone surrogate, at most 255 arrays and objects deep), as a fresh value. A file that is not JSON is refused \
+with ArgumentError, a missing one NotFoundError, one over 4 MB LimitError. Read and checked on the host's reader thread; \
+the value is made at the frame the Promise settles. A JSON file the mod needs from the start is simpler imported: \
+`import table from "./data/table.json" with { type: "json" }`."""
+params = [{ name = "path", type = "string", doc = "The file, as `text` takes it: `data/levels.json`." }]
+returns = { type = "value", async = true, doc = "The file's value." }
+throws = ["NotFoundError", "LimitError"]
+ts = "json(path: string): Promise<Value>"
+
+[[function]]
+name = "textSync"
+since = "0.1"
+permission = "none"
+contexts = ["worker", "content"]
+doc = """`text`, read at the call: for a worker and the content module, which run off the game's thread. Not in the \
+mod's own script, where a read would hold up the game's frame (ContextError: use `text`)."""
+params = [{ name = "path", type = "string", doc = "The file, as `text` takes it." }]
+returns = { type = "string", doc = "The file's text." }
+throws = ["NotFoundError", "LimitError"]
+
+[[function]]
+name = "bytesSync"
+since = "0.1"
+permission = "none"
+contexts = ["worker", "content"]
+doc = """`bytes`, read at the call: for a worker and the content module, which run off the game's thread. Not in the \
+mod's own script (ContextError: use `bytes`)."""
+params = [{ name = "path", type = "string", doc = "The file, as `text` takes it." }]
+returns = { type = "bytes", doc = "The file's bytes, a frozen ArrayBuffer of the mod's own." }
+throws = ["NotFoundError", "LimitError"]
+
+[[function]]
+name = "list"
+since = "0.1"
+permission = "none"
+contexts = ["mod", "worker", "content"]
+doc = """The mod's files under a folder, every folder below it included: their paths relative to the mod's folder (as \
+`text` takes them), `/` between folders, sorted by their bytes. Not the `.` names, `node_modules` or links, which no \
+read takes either. A folder the mod does not have is NotFoundError; more than 4,096 files is LimitError. The folder is \
+walked at the call: list once, at the start, and keep the list."""
+params = [{ name = "folder", type = "string", doc = "The folder, as a path: `data`, `levels/forest`; `\"\"` for the whole mod." }]
+returns = { type = "list<string>", doc = "The files' paths: `data/a.json`, `data/more/b.json`." }
+throws = ["NotFoundError", "LimitError"]
+
+[[function]]
+name = "exists"
+since = "0.1"
+permission = "none"
+contexts = ["mod", "worker", "content"]
+doc = "Whether the mod has a file of that path (a folder is not one), as a read would find it."
+params = [{ name = "path", type = "string", doc = "The file, as `text` takes it." }]
+returns = { type = "bool", doc = "true when the file is there." }
+
+[[function]]
+name = "size"
+since = "0.1"
+permission = "none"
+contexts = ["mod", "worker", "content"]
+doc = "A file's size in bytes, or null when the mod has no file of that path."
+params = [{ name = "path", type = "string", doc = "The file, as `text` takes it." }]
+returns = { type = "int?", doc = "Its size; null when there is no such file." }

@@ -1,0 +1,79 @@
+[package]
+name = "api"
+description = "The mod API: the Mod trait, the value model, the generated bindings, the services, permissions, the undo journal, storage, settings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+build = "build.rs"
+
+[dependencies]
+named-enum.workspace = true
+guest = { workspace = true, optional = true }
+host-sys = { workspace = true, optional = true }
+game-core = { workspace = true, optional = true }
+game-sites = { workspace = true, optional = true }
+content = { workspace = true, optional = true }
+mods-stamp = { workspace = true, optional = true }
+# (which mods bring code and which files: the builder's rule too)
+code-mods = { workspace = true, optional = true }
+# (a profile's mods from sources, read through the store's records: store_disk.rs)
+mod-store = { workspace = true, optional = true }
+profile-mods = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+lewton = { workspace = true, optional = true }
+# (UI's checks, styles and text measure on the main thread: game/DESIGN.md, "The mods' UI in Rust")
+game-ui = { workspace = true, optional = true }
+# (a mod folder's manifest file, mod.toml: manifest::file)
+mod-manifest.workspace = true
+# (the keys' names, one table: a keybind's key)
+key-names.workspace = true
+serde_json.workspace = true
+# (the strict reader of the manifest (as JSON), profile.json, trust.json, the stores and a UI batch)
+strict-json.workspace = true
+# (a mod's snapshot's layout and its rules: the manifest's reader needs it without the runtime)
+site-table.workspace = true
+thiserror.workspace = true
+
+[features]
+default = ["runtime"]
+# (the whole API; without it, the manifest's reader alone (`json`, `manifest`, `settings::decl`, `mods::Manifest`):
+# longshot-game's build checks the built-in mods' mod.toml with it, compiled for the build in seconds)
+runtime = [
+    "dep:guest",
+    "dep:host-sys",
+    "dep:game-core",
+    "dep:game-sites",
+    "dep:content",
+    "dep:mods-stamp",
+    "dep:code-mods",
+    "dep:mod-store",
+    "dep:profile-mods",
+    "dep:serde",
+    "dep:lewton",
+    "dep:game-ui",
+]
+
+[build-dependencies]
+# (Claysong's compiled shaders made current: the system mods' table covers their effects)
+gen-shaders.workspace = true
+schema.workspace = true
+# (the script system mods' TypeScript compiled ahead, as the game compiles a mod's: build.rs, system::precompiled)
+ts-transform.workspace = true
+
+[dev-dependencies]
+host-sys = { workspace = true, features = ["fake"] }
+# (the build's JavaScript of the system mods checked against the game's compile: system.rs's tests)
+ts-transform.workspace = true
+# (the builder's own pick of a system mod's shipped files, for the test that the game's hash of them is the table's)
+schema.workspace = true
+# (the builder's writer of exefs_patches.txt and its read of mods.json, for the tests that the game reads both alike)
+game-files.workspace = true
+guest = { workspace = true, features = ["fake"] }
+game-sites = { workspace = true, features = ["fake"] }
+# (mod.toml's schema checked by a JSON Schema validator: manifest/schema/tests.rs)
+jsonschema.workspace = true
+
+[lints]
+workspace = true

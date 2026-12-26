@@ -1,0 +1,186 @@
+# The namespace gfx.programs: the mod's hooks on the game's own graphics programs, each by the program's
+# key, which the renderer's log and dumps give (16 hex digits). The renderer knows a program only by its key and nothing of
+# what it draws: what a key is (the grass, a shadow map, a tone map) is the mod's. The game side's half is
+# api::services::gfx_programs (published through longshot-game::programs' game_program_hooks), the renderer's
+# gpu/vk/program_hooks.h (game-free, tests/program_hooks_test.cpp) and gpu/vk/vk_program_hooks.cpp;
+# docs/modding/gfx.md#program-hooks is the guide, docs/dev/reference/architecture.md#program-hooks the renderer's rules.
+
+[namespace]
+name = "gfx.programs"
+since = "0.1"
+doc = """Hooks on the game's own graphics programs, each named by its program key (16 hex digits, as the renderer's log \
+and dumps give it: `"1a7482c0ec9991ea"`): whether one was drawn lately (`watch`, `seen`), an effect of the mod's run on \
+a program's colour target after each of its draws (`afterDraw`), that target evened out over frames with its own last \
+result (`blendHistory`), a depth bias on its draws (`overridePipeline`), one word of its uniform buffers scaled as it is \
+uploaded (`scaleConstant`), and a curve of the mod's in place of a tone map fit's, in every program of the fit's shape \
+(`patchCurve`, matched by what the program's code holds, not by key). Each is its own permission. A hook lives until it \
+is released or the mod stops; nothing is applied to a program no draw uses. A mod has at most 64 hooks, the mods 256 \
+together."""
+ts_types = """
+/** A draw's targets, for a pipeline hook by shape: each field left out matches any. */
+export interface TargetShape {
+  /** The colour targets bound (0 for a depth-only pass). */
+  readonly colors?: number;
+  /** Whether a depth target is bound. */
+  readonly depth?: boolean;
+  /** Whether the targets are square. */
+  readonly square?: boolean;
+  /** Their width, at least. */
+  readonly minSide?: number;
+  /** Their width, at most. */
+  readonly maxSide?: number;
+}
+/** What `gfx.programs.overridePipeline` takes: the draws (one of `program` or `target`) and their depth bias. */
+export interface PipelineOverride {
+  /** The program whose draws it changes. */
+  readonly program?: string;
+  /** Or every draw into targets of this shape. */
+  readonly target?: TargetShape;
+  /** The depth bias: Vulkan's constant factor (`constant`), slope factor (`slope`) and clamp (`clamp`), each 0 when left
+   *  out. Added to the game's own, or in its place with `replace`. */
+  readonly depthBias: { readonly constant?: number; readonly slope?: number; readonly clamp?: number };
+  /** The bias in place of the game's (`true`), not added to it (the default). */
+  readonly replace?: boolean;
+}
+/** One operation of a curve: its name, then its operands, each a value (0 to 4 the inputs: the scene's red, green and
+ *  blue before the exposure, the exposure, the peak; operation `i` is value `5 + i`). `["imm", x]` is the constant `x`.
+ *  `gt`, `lt`, `eq` and `and` make bools, which `and` and `select`'s first operand take. */
+export type CurveOp =
+  | readonly ["imm", number]
+  | readonly ["neg" | "abs" | "sqrt" | "log2" | "exp2", number]
+  | readonly ["add" | "sub" | "mul" | "div" | "min" | "max" | "gt" | "lt" | "eq" | "and", number, number]
+  | readonly ["fma" | "select", number, number, number];
+/** What `gfx.programs.patchCurve` takes. */
+export interface CurvePatch {
+  /** The constants each program it takes holds in its code, 2 to 16; the first two are each channel's fit's
+   *  multiply-add, `x * find[0] + find[1]`, of the scene times the exposure. */
+  readonly find: readonly number[];
+  /** The luminance weights each channel's fit meets first after it: red, green, blue (three different numbers). */
+  readonly weights: readonly [number, number, number];
+  /** The curve, at most 4096 operations: its last three are the colour written (red, green, blue). */
+  readonly curve: readonly CurveOp[];
+}
+/** What `gfx.programs.scaleConstant` takes. */
+export interface ConstantScale {
+  /** The uniform buffer, as the shaders name it: 3 for `c3`, up to 18. */
+  readonly buffer: number;
+  /** The 32-bit word in it (its byte offset / 4), read as a float. */
+  readonly word: number;
+  /** What it is multiplied by, 1/1024 to 1024. */
+  readonly factor: number;
+  /** The word holds a reciprocal (a fade's 1/distance): divided by the factor in place. */
+  readonly reciprocal?: boolean;
+}
+/** What `gfx.programs.blendHistory` takes. */
+export interface HistoryBlend {
+  /** How much of the last result is kept, above 0 and at most 0.95. */
+  readonly weight: number;
+  /** Bounds the last result by the target's own (2r+1)^2 neighbourhood this frame, 1 to 4; 0 (the default) not at all. */
+  readonly radius?: number;
+  /** The channels blended, some of `"rgba"` in any order (the default all four); the others are kept as drawn. */
+  readonly channels?: string;
+}
+"""
+
+[[function]]
+name = "watch"
+since = "0.1"
+permission = "gfx.seen"
+contexts = ["mod"]
+doc = """Has the renderer note each present whether the program was drawn (or dispatched), for `seen`. A mod watches at \
+most 64 programs (its hooks' cap). An ArgumentError for a key that is not 16 hex digits."""
+params = [{ name = "program", type = "string", doc = "The program's key, 16 hex digits." }]
+returns = { type = "ProgramHook", doc = "The watch, live until it is released or the mod stops." }
+throws = ["LimitError"]
+
+[[function]]
+name = "seen"
+since = "0.1"
+permission = "gfx.seen"
+contexts = ["mod"]
+doc = """Whether a program the mod watches was drawn in the last `presents` presents (1 to 600; 1: the last one). False \
+before the renderer has reported it, and for one never drawn. An ArgumentError for a program the mod does not watch."""
+params = [
+  { name = "program", type = "string", doc = "The program's key, 16 hex digits." },
+  { name = "presents", type = "int", doc = "How many presents back, 1 to 600." },
+]
+returns = { type = "bool", doc = "Drawn in them." }
+
+[[function]]
+name = "afterDraw"
+since = "0.1"
+permission = "gfx.afterdraw"
+contexts = ["mod"]
+doc = """Runs one of the mod's shaders on the program's first colour target right after each of its draws, from the next \
+frame on: an effect as `gfx.effect` makes it (`options.shader` checked against the same template and `options.params` \
+its params), which sees that target and writes it. Needs `gfx.shader` as well. Not drawn on a target that is not one \
+plain 2D image in B10G11R11 or RGBA16F that can be stored into (`info()` says why). It counts as one of the mod's 8 \
+effects."""
+ts = "afterDraw(program: string, options: { shader: string; params?: EffectParams }): Effect"
+params = [
+  { name = "program", type = "string", doc = "The program's key, 16 hex digits." },
+  { name = "options", type = "value", doc = "`{ shader, params? }`." },
+]
+returns = { type = "Effect", doc = "The effect, live until it is released or the mod stops." }
+throws = ["LimitError"]
+
+[[function]]
+name = "blendHistory"
+since = "0.1"
+permission = "gfx.afterdraw"
+contexts = ["mod"]
+doc = """Evens out the program's first colour target over frames, right after each of its draws, from the next frame on: each pixel blended with its own last result at `options.weight`, in `options.channels` (the others kept as drawn), the last result bounded by the pixel's neighbourhood with `options.radius`. For a target that flickers from frame to frame where the game's own temporal filter would have smoothed it. Only on a target in RGBA8 that can be stored into; the renderer leaves any other as drawn. One blend a program (the first made). Release it to stop."""
+ts = "blendHistory(program: string, options: HistoryBlend): ProgramHook"
+params = [
+  { name = "program", type = "string", doc = "The program's key, 16 hex digits." },
+  { name = "options", type = "value", doc = "`{ weight, radius?, channels? }`." },
+]
+returns = { type = "ProgramHook", doc = "The hook, live until it is released or the mod stops." }
+throws = ["LimitError"]
+
+[[function]]
+name = "overridePipeline"
+since = "0.1"
+permission = "gfx.pipeline"
+contexts = ["mod"]
+doc = """A depth bias on the draws of a program (`options.program`) or on every draw into targets of a shape \
+(`options.target`), from the next frame on: added to the bias the game asks for, or in its place with `replace`. The \
+hooks that match a draw apply in turn, the program's first. Each number finite; an ArgumentError otherwise."""
+ts = "overridePipeline(options: PipelineOverride): ProgramHook"
+params = [{ name = "options", type = "value", doc = "`{ program? | target?, depthBias, replace? }`." }]
+returns = { type = "ProgramHook", doc = "The hook, live until it is released or the mod stops." }
+throws = ["LimitError"]
+
+[[function]]
+name = "patchCurve"
+since = "0.1"
+permission = "gfx.curve"
+contexts = ["mod"]
+doc = """Puts the mod's curve in place of a tone map fit in every fragment program of the fit's shape, from the next \
+frame on: a program whose code holds each of `options.find`, which writes its first colour target as a fit, per \
+channel, of the scene times an exposure (a uniform buffer word), each channel's fit a multiply-add by `find[0]` and \
+`find[1]` told apart by the luminance weight (`options.weights`) it meets first, under a peak of the same buffer. That \
+colour becomes the curve's (`options.curve`) of the scene before the exposure, the exposure and the peak (at least 1). \
+A program not of the shape is left as it is. The renderer knows neither the fit nor the curve: both are the mod's. An \
+ArgumentError for a curve that uses a value before it is made, or of the wrong type."""
+ts = "patchCurve(options: CurvePatch): ProgramHook"
+params = [{ name = "options", type = "value", doc = "`{ find, weights, curve }`." }]
+returns = { type = "ProgramHook", doc = "The hook, live until it is released or the mod stops." }
+throws = ["LimitError"]
+
+[[function]]
+name = "scaleConstant"
+since = "0.1"
+permission = "gfx.constants"
+contexts = ["mod"]
+doc = """Scales one float word of a uniform buffer of the program each time it is uploaded, from the next frame on: \
+the copy the GPU reads, never the game's memory, and only where the word is positive (the same buffer slot holds other \
+numbers in other stages). `options.reciprocal` divides in place, for a word that holds a reciprocal. Two hooks on one \
+word both apply. `ProgramHook.setFactor` changes the factor."""
+ts = "scaleConstant(program: string, options: ConstantScale): ProgramHook"
+params = [
+  { name = "program", type = "string", doc = "The program's key, 16 hex digits." },
+  { name = "options", type = "value", doc = "`{ buffer, word, factor, reciprocal? }`." },
+]
+returns = { type = "ProgramHook", doc = "The hook, live until it is released or the mod stops." }
+throws = ["LimitError"]

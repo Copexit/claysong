@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="setups_title">Configurations préparées</string>
+    <string name="setups_row_detail">Shaders préparés pour chaque configuration graphique</string>
+    <string name="setups_current">Actuelle</string>
+    <string name="setups_ready">Prête</string>
+    <string name="setups_partial">Pas terminée</string>
+    <string name="setups_stale">Plus utilisable</string>
+    <string name="setups_other">Autres réglages</string>
+    <string name="setups_used">%1$s utilisés · %2$s libres</string>
+    <string name="setups_detail">%1$s · %2$s · dernière utilisation %3$s</string>
+    <string name="setups_empty">Aucune configuration préparée pour l\'instant.</string>
+    <string name="setups_cleanup">Nettoyer</string>
+    <string name="setups_cleanup_confirm">Supprimer %1$d configurations inutilisables et libérer %2$s ?</string>
+    <string name="setups_delete">Supprimer</string>
+    <string name="setups_finish">Terminer</string>
+    <string name="setups_delete_confirm">Supprimer cette configuration ? Cela libère %1$s.</string>
+    <string name="setups_delete_current_confirm">Supprimer la configuration avec laquelle vous jouez ? Il faudra la préparer à nouveau avant de jouer (environ 1 h à 1 h 30).</string>
+    <string name="setups_import">Importer depuis un PC</string>
+    <string name="setups_imported">Configuration importée.</string>
+    <string name="setups_import_missing">Aucune configuration préparée n\'a été trouvée dans ce dossier.</string>
+    <string name="setups_import_bad_key">Cette configuration a été créée pour d\'autres réglages ou une autre version de l\'app.</string>
+    <string name="setups_import_bad_driver">Cette configuration a été créée pour un autre pilote graphique.</string>
+    <string name="setups_auto_cleaned">%1$s de configurations inutilisables ont été supprimés.</string>
+    <string name="setups_lru_removed">L\'espace libre était faible, la configuration pour %1$s a donc été supprimée.</string>
+</resources>

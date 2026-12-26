@@ -1,0 +1,162 @@
+min_version = "2026.11.3"
+
+# The front door: `mise tasks` lists these. setup once per clone; build or build-dev to build; dev for the base/runtime A/B loop
+# and the PC's job queue; test and lint before you push.
+
+[tasks.setup]
+description = "Once per clone, safe to repeat: ../Tooling, git hooks, (Linux) the checks' tools and Python packages, Rust; says what is missing"
+shell = "bash -c"
+depends = ["test-deps"]
+run = "python3 -I scripts/setup.py"
+
+[tools]
+python = "3.12.15"
+node = "22.23.5"
+# The Aqua provider has no Windows build; PyPI gives every platform the same pinned pre-commit.
+"pypi:pre-commit" = "4.0.1"
+"pypi:ruff" = "0.12.0"   # (ruff.toml; pre-commit runs it on changed Python)
+"github:rhysd/actionlint" = "1.7.12"
+"github:koalaman/shellcheck" = "0.10.0"
+"npm:@typescript/native-preview" = "7.0.0-dev.20260707.2"   # (tsgo: `claysong mod check --types` on the TypeScript mods)
+# (.pre-commit-config.yaml's gitleaks-system hook runs it: the prebuilt release, not a Go toolchain building it)
+"github:gitleaks/gitleaks" = "8.22.1"
+# (longshot-builder's and the lifter's: docs/dev/reference/builder.md, "Building and checking the builder";
+# tools.lock's rust, a release's and a source build's, is the same version: tests/test_mise_build.py; the Windows target
+# checks the builder for Windows: `cargo clippy --target x86_64-pc-windows-gnullvm`, and is the game's Rust on Windows,
+# build-compile's rust.rs, which a developer's llvm-mingw build compiles. The release's Linux program is this system's own target, x86_64-unknown-linux-gnu, linked
+# against glibc 2.35: scripts/longshot_builder.py)
+rust = { version = "1.99.1", components = "rustfmt,clippy", targets = "x86_64-pc-windows-gnullvm" }
+
+[tasks.test-deps]
+description = "Pinned headers and Python packages the game-free checks use (Linux x86_64; part of setup)"
+hide = true
+shell = "bash -c"
+run = """
+set -euo pipefail
+if [ "$(uname -s)" != Linux ]; then
+  echo 'test-deps: Linux only, skipped'
+  exit 0
+fi
+scripts/fetch_commit.sh https://github.com/KhronosGroup/SPIRV-Headers \
+  04f10f650d514df88b76d25e83db360142c7b174 _deps/spirv-headers
+scripts/fetch_commit.sh https://github.com/KhronosGroup/Vulkan-Headers \
+  74d8a6cb930c68ef617b202c3ff3c59d919e086b _deps/vulkan-headers
+python3 -m pip install --disable-pip-version-check --no-deps \
+  zstandard==0.25.0 pillow==13.0.0 numpy==2.5.4 unicorn==2.1.4
+"""
+
+[tasks.shaders]
+hide = true   # (run by dev.py, the tests and the builder's tasks themselves)
+description = "Claysong's own shaders compiled into gen/shaders/ (builder/crates/gen-shaders, with the pinned glslang): the renderer's SPIR-V headers and the built-in mods' effects; nothing compiled is checked in. dev.py and the builder's tasks run it themselves"
+shell = "bash -c"
+depends = ["tools"]
+run = "cargo run -q --locked -p gen-shaders -- all --pinned"
+
+[tasks.build]
+description = "Build a game folder from your own dump with this checkout's longshot-builder, through the PC's job queue (its arguments: dev build --game <.nup> --out <folder> ...; work folder: this checkout's in the development folder's work/ unless --work)"
+shell = "bash -c"
+# (`dev.py builder` gives longshot-builder this checkout's work folder in the development folder's work/ when no --work
+# is given, and the development folder's builder-cache/ as its cache: not a player's work folder or cache,
+# ~/.cache/longshot-builder or %LOCALAPPDATA%\\Claysong\\Builder. It runs as a job of the PC's queue. mise puts the task's
+# arguments after the line)
+run = "python3 -I scripts/dev.py builder --"
+
+[tasks.build-dev]
+description = "Compile the game again in this checkout's work folder (lifted before by `mise run build`), with this checkout's sources, through the PC's job queue (CLAYSONG_JOBS; RX_HOT_OPT=O1: a quicker build, never measured)"
+shell = "bash -c"
+run = "python3 -I scripts/dev.py builder -- compile"
+
+[tasks.tools]
+description = "tools.lock's tools for this system but Rust (mise's), installed once into the PC's shared tools-store and linked from this checkout's tools/ and toolchain/ (dev.py tools), where longshot-builder and its compile take them"
+shell = "bash -c"
+run = "python3 -I scripts/dev.py tools"
+
+[tasks.rust]
+description = "The Rust workspace's checks (the builder, the game's crates), as CI runs them: rustfmt, clippy with warnings as errors, the generated files compared, cargo test"
+shell = "bash -c"
+depends = ["shaders"]   # (the system mods' trust hash covers their compiled effects, gen/shaders)
+run = """
+set -euo pipefail
+cargo fmt --all --check
+# (two invocations: modtool runs the game's crates on host-sys's fake host and turns on serde_json's preserve_order,
+# which one invocation would unify into the game's crates and compile their real host paths out of the checks)
+cargo clippy --workspace --exclude modtool --all-targets --locked -- -D warnings
+cargo clippy -p modtool --all-targets --locked -- -D warnings
+# (the generated files, as CI compares them: schema-gen's, ffi-gen's game/game.h and host-sys's ffi.rs)
+cargo run -q -p schema-gen --locked -- --check
+cargo run -q -p ffi-gen --locked -- --check
+cargo test --workspace --exclude modtool --locked
+cargo test -p modtool --locked
+"""
+
+[tasks.dev]
+description = "scripts/dev.py: shared bases and runtimes through the PC's job queue (base, rt, game, builder, queue, paths; --help lists all)"
+shell = "bash -c"
+run = 'python3 -I scripts/dev.py "$@"'
+
+[tasks.tracy-tools]
+description = "Build tracy-capture and tracy-csvexport 0.15.0, the game's Tracy version, into the development folder's tools/tracy-0.15.0/bin (Linux)"
+shell = "bash -c"
+run = """
+set -euo pipefail
+# (Tracy's releases have no Linux or macOS programs: built from the pinned source. docs/dev/reference/profiling.md, Tracy)
+tool_dir="$(python3 -I scripts/dev.py paths tools)/tracy-0.15.0"   # (the development folder's, shared by every checkout)
+if [ -x "$tool_dir/bin/tracy-capture" ] && [ -x "$tool_dir/bin/tracy-csvexport" ]; then
+  echo "tracy-tools: $tool_dir/bin (already built)"
+  exit 0
+fi
+for t in cmake ninja c++; do
+  command -v "$t" > /dev/null || { echo "tracy-tools: $t is missing"; exit 2; }
+done
+mkdir -p "$tool_dir/bin"
+if [ ! -d "$tool_dir/src" ]; then
+  curl -fL --retry 3 -o "$tool_dir/tracy.tar.gz" https://github.com/wolfpld/tracy/archive/refs/tags/v0.15.0.tar.gz
+  echo '3d57da54aa67d7875da1e8fecd0bd5957675cef73c27dd52bffb6ab8d290a5e6  '"$tool_dir/tracy.tar.gz" | sha256sum -c --strict
+  mkdir -p "$tool_dir/src.part"
+  tar -xzf "$tool_dir/tracy.tar.gz" -C "$tool_dir/src.part" --strip-components=1
+  mv "$tool_dir/src.part" "$tool_dir/src"
+fi
+for t in capture csvexport; do
+  cmake -S "$tool_dir/src/$t" -B "$tool_dir/build-$t" -G Ninja -DCMAKE_BUILD_TYPE=Release
+  cmake --build "$tool_dir/build-$t"
+  cp "$tool_dir/build-$t/tracy-$t" "$tool_dir/bin/"
+done
+echo "tracy-tools: $tool_dir/bin (tracy-capture, tracy-csvexport)"
+"""
+
+[tasks.lint]
+description = "pre-commit (with ruff) on what this branch changed (as CI does), and actionlint on the workflows"
+shell = "bash -c"
+run = """
+set -euo pipefail
+# same range as CI: changes since the merge-base with origin/main (whole tree when there is no origin/main)
+if base=$(git merge-base HEAD origin/main 2>/dev/null) && [ "$base" != "$(git rev-parse HEAD)" ]; then
+  pre-commit run --from-ref "$base" --to-ref HEAD
+else
+  pre-commit run --all-files
+fi
+actionlint -color -config-file .forgejo/actionlint.yaml .forgejo/workflows/*.yml
+"""
+
+[tasks.test-changed]
+description = "Only the tests a change reaches, as one build job of the PC's queue: cargo test -p of the changed crates and their dependents, and the Python checks run_all.py --changed picks (dev.py test-changed [--base REV] [--dry-run])"
+shell = "bash -c"
+run = 'python3 -I scripts/dev.py test-changed "$@"'
+
+[tasks.test]
+description = "Every game-free check, --strict (arguments: run_all.py's, such as a path filter)"
+shell = "bash -c"
+depends = ["shaders"]   # (the checks read the compiled shaders: nothing compiled is checked in)
+run = 'python3 -I -B tests/run_all.py --strict "$@"'
+
+[tasks.ci]
+description = "What CI checks on every change, game-free: the pinned test tools, every check (run_all.py --strict) and the website's build and checks"
+shell = "bash -c"
+depends = ["test-deps", "shaders"]
+run = """
+set -euo pipefail
+status=0
+python3 -I -B tests/run_all.py --strict || status=1   # (the same line CI runs, in parts there)
+scripts/website_check.sh || status=1
+exit $status
+"""

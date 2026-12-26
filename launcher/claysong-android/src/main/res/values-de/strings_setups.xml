@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="setups_title">Vorbereitete Setups</string>
+    <string name="setups_row_detail">Für jedes Grafik-Setup vorbereitete Shader</string>
+    <string name="setups_current">Aktuell</string>
+    <string name="setups_ready">Bereit</string>
+    <string name="setups_partial">Nicht fertig</string>
+    <string name="setups_stale">Nicht mehr nutzbar</string>
+    <string name="setups_other">Andere Einstellungen</string>
+    <string name="setups_used">%1$s belegt · %2$s frei</string>
+    <string name="setups_detail">%1$s · %2$s · zuletzt genutzt %3$s</string>
+    <string name="setups_empty">Noch keine vorbereiteten Setups.</string>
+    <string name="setups_cleanup">Aufräumen</string>
+    <string name="setups_cleanup_confirm">%1$d Setups entfernen, die nicht nutzbar sind, und %2$s freigeben?</string>
+    <string name="setups_delete">Löschen</string>
+    <string name="setups_finish">Fertigstellen</string>
+    <string name="setups_delete_confirm">Dieses Setup löschen? Das gibt %1$s frei.</string>
+    <string name="setups_delete_current_confirm">Das Setup löschen, mit dem du spielst? Vor dem Spielen ist dann eine neue Vorbereitung nötig (etwa 1 bis 1,5 Stunden).</string>
+    <string name="setups_import">Vom PC importieren</string>
+    <string name="setups_imported">Setup importiert.</string>
+    <string name="setups_import_missing">In diesem Ordner wurde kein vorbereitetes Setup gefunden.</string>
+    <string name="setups_import_bad_key">Dieses Setup wurde für andere Einstellungen oder eine andere App-Version erstellt.</string>
+    <string name="setups_import_bad_driver">Dieses Setup wurde für einen anderen Grafiktreiber erstellt.</string>
+    <string name="setups_auto_cleaned">%1$s an Setups entfernt, die nicht mehr nutzbar waren.</string>
+    <string name="setups_lru_removed">Der Speicher wurde knapp, daher wurde das Setup für %1$s entfernt.</string>
+</resources>

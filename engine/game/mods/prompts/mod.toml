@@ -1,0 +1,10 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/prompts"
+name = "Button prompts"
+version = "1.0.0"
+description = "The button prompts' textures and layouts follow a new controller or new controls at once, where the game keeps them."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = []
+system = { enabled = "always", required = true }

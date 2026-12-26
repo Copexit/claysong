@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Claysong - Native Android Launcher &amp; Updates</title>
+  <meta name="description" content="A high-performance Android port of a time-travelling fantasy adventure with a magic clay flute (Switch 2), recompiled to run natively.">
+  <link rel="icon" type="image/png" href="../../art/brand/claysong_icon.png">
+  <link rel="alternate" type="application/atom+xml" title="Claysong releases" href="https://github.com/Copexit/claysong/releases.atom">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-nav" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="Claysong home">
+        <img src="../../art/brand/claysong_icon.png" alt="" width="32" height="32" class="brand-icon">
+        <span class="brand-name">Claysong</span>
+      </a>
+      <nav aria-label="Primary navigation">
+        <ul class="nav-list">
+          <li><a href="#download">Download</a></li>
+          <li><a href="#verify">Verify</a></li>
+          <li><a href="#highlights">Features</a></li>
+          <li><a href="https://github.com/Copexit/claysong/releases.atom">Release feed</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section id="top" class="hero">
+      <div class="container">
+        <div class="hero-copy">
+          <h1>Claysong for Android</h1>
+          <p class="tagline">
+            A high-performance Android port of a time-travelling fantasy adventure with a magic clay flute (Switch 2), recompiled to run natively.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#download">Download v0.1.1</a>
+            <a class="btn btn-secondary" href="#verify">Verify</a>
+            <a class="btn btn-outline" href="../README.md">Documentation</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="callout-section" aria-labelledby="byod-heading">
+      <div class="container">
+        <div class="callout-card">
+          <h2 id="byod-heading">No game files included</h2>
+          <p>
+            The APK holds no game code, art, audio, shaders or saves. You need your own copy (program
+            <code>0400486024DEC000</code>, update <code>v131072</code>, as a <code>.nup</code>). After the build, Claysong runs offline.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="download" class="section" aria-labelledby="download-heading">
+      <div class="container">
+        <h2 id="download-heading">Download</h2>
+        <p class="section-lead">
+          The signed APK, its <code>SHA256SUMS.txt</code> and the exact GPL-3.0 source are on GitHub Releases.
+          The in-app update check is off in v0.1.1: new versions appear there.
+        </p>
+        <p class="mono-url"><a href="https://github.com/Copexit/claysong/releases/latest"><code>https://github.com/Copexit/claysong/releases</code></a></p>
+      </div>
+    </section>
+    <section id="verify" class="section section-alt" aria-labelledby="verify-heading">
+      <div class="container">
+        <h2 id="verify-heading">Verify before installing</h2>
+        <div class="code-stack">
+          <div class="code-card">
+            <h3>1. Checksum</h3>
+            <pre><code>sha256sum -c SHA256SUMS.txt</code></pre>
+          </div>
+          <div class="code-card">
+            <h3>2. Signing certificate</h3>
+            <pre><code>apksigner verify --print-certs claysong-android-publicDist-release.apk</code></pre>
+            <p class="helper-text">
+              The certificate SHA-256 must be
+              <code>4468f1aa3a4b2e211b768a22f82f5f2103cad835921bca7267885903e6314cbf</code> (CN=Copexit).
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="highlights" class="section" aria-labelledby="highlights-heading">
+      <div class="container">
+        <h2 id="highlights-heading">v0.1.1</h2>
+        <div class="card-grid">
+          <article class="card">
+            <h3>Built on your phone</h3>
+            <p>One APK builds the game from your own <code>.nup</code>, offline, and prepares every shader before the first launch.</p>
+          </article>
+          <article class="card">
+            <h3>Made for phones</h3>
+            <p>Touch gamepad editor, 5-note flute overlay, controllers with rumble, gyro aiming, foldable layouts, HDR, SGSR upscaler.</p>
+          </article>
+          <article class="card">
+            <h3>Phones</h3>
+            <p>Snapdragon 8 Gen 2, 8 Gen 3, 8 Elite or 8 Elite Gen 5 with 12 GB of RAM or more. See <a href="../../qa/DEVICE-TIERS.md">the phones page</a>.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>
+        <strong>Claysong</strong> is free software under <a href="../GPL-COMPLIANCE.md">GPL-3.0</a>.
+        Original artwork dual-licensed <a href="../../art/FONTS-AND-LICENSES.md">CC-BY-SA-4.0 / Apache-2.0</a>.
+      </p>
+      <ul class="footer-links">
+        <li><a href="../PRIVACY.md">Privacy</a></li>
+        <li><a href="../SECURITY.md">Security</a></li>
+        <li><a href="../CONTRIBUTING.md">Contributing</a></li>
+        <li><a href="../../qa/DEVICE-TIERS.md">Phones</a></li>
+        <li><a href="../../release/ATTRIBUTION.md">Attribution</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,32 @@
+[package]
+name = "android-seed"
+description = "The shader seed, the romfs index and the game library made on the phone from the player's .nup: libclaysong_builder.so (JNI), claysong-seed and claysong-build-game (the same, from a shell)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+# (the app loads libclaysong_builder.so: System.loadLibrary("claysong_builder"))
+name = "claysong_builder"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "claysong-seed"
+path = "src/bin/claysong-seed.rs"
+
+[[bin]]
+name = "claysong-build-game"
+path = "src/bin/claysong-build-game.rs"
+
+[dependencies]
+build-assets.workspace = true
+build-core.workspace = true
+game-files.workspace = true
+image.workspace = true
+lift.workspace = true
+serde_json.workspace = true
+jni-sys = "=0.3.1"
+
+[lints]
+workspace = true

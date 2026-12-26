@@ -1,0 +1,101 @@
+# NVIDIA DLSS is a local build's option: NVIDIA's SDK is never part of Claysong or its downloads. This only checks that
+# longshot_vk.dll still compiles and links with it, through llvm-mingw as players build it. It runs by hand only (Actions >
+# Run workflow), when the DLSS or FSR 4 code changes. scripts/fetch.py
+# dlss fetches the SDK at its pinned release, SHA-256 checked, without DLSS's runtime: NVIDIA's license is accepted for that run
+# alone (--accept-nvidia-license), and nothing of it is uploaded or cached.
+# AMD FSR 4 (--upscaler fsr4: AMD's MIT headers, nothing downloaded) is built in the same run: both engines share
+# vk_temporal.cpp. So is NVIDIA DLSS Frame Generation through NVIDIA Streamline (vk_dlssg.cpp and vk_dlssg_layer.cpp),
+# which every Windows build with DLSS compiles from Streamline's MIT headers in third_party/streamline: nothing of it
+# downloaded, and none of its runtime.
+# It runs on the Linux runner (there is no Windows one, docs/dev/reference/ci.md): RX_TARGET=windows, with llvm-mingw's Linux
+# build of tools.lock's release (scripts/longshot_builder.py llvm-mingw --host linux) and a Linux longshot-builder (scripts/longshot_builder.py,
+# the pinned Rust), as a Windows player's build makes the back end.
+name: Vulkan back end with NVIDIA DLSS
+
+on:
+  # (off for now on pushes and pull requests: run it by hand with Run workflow when the DLSS or FSR 4 code changes)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  vulkan-dlss:
+    name: Windows Vulkan back end with NVIDIA DLSS, DLSS FG through Streamline and AMD FSR 4 (llvm-mingw, linking check)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # (Claysong's own shaders compiled into gen/shaders/ with the pinned glslang: nothing compiled is checked in,
+      # builder/crates/gen-shaders)
+      - name: The generated shaders
+        run: scripts/ci_shaders.sh
+      - name: Set up Python
+        uses: https://github.com/actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: llvm-mingw version
+        id: llvm
+        run: echo "name=$(python -I scripts/longshot_builder.py llvm-mingw --name --host linux)" >> "$GITHUB_OUTPUT"
+      - name: Restore (and save) llvm-mingw's archive
+        uses: https://github.com/actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/llvm/.cache
+          key: ${{ steps.llvm.outputs.name }}-archive
+      - name: llvm-mingw
+        run: |
+          echo "CLAYSONG_MINGW=$(python -I scripts/longshot_builder.py llvm-mingw "$RUNNER_TEMP/llvm" --host linux)" >> "$GITHUB_ENV"
+          echo "RX_TARGET=windows" >> "$GITHUB_ENV"
+      - name: Restore (and save) the builder's Rust downloads
+        uses: https://github.com/actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/longshot-builder-rust/*.tar.xz
+            ${{ runner.temp }}/longshot-builder-rust/crates
+          key: longshot-builder-rust-downloads-${{ hashFiles('tools.lock', 'Cargo.lock') }}
+      - name: longshot-builder for this runner
+        run: >-
+          python -I scripts/longshot_builder.py build --target linux --profile release
+          --cache "$RUNNER_TEMP/longshot-builder-rust" --out "$RUNNER_TEMP/longshot-builder" --this-pc
+      # (tools.lock's headers, what a player's Windows build compiles the back end with: the Vulkan, SPIR-V and VMA
+      # headers, checked by their SHA-256 and installed by the builder above)
+      - name: tools.lock's headers
+        run: |
+          "$RUNNER_TEMP/longshot-builder" dev tools install "$RUNNER_TEMP/win-tools" --system windows-x64 --only headers \
+            --cache "$RUNNER_TEMP/tools-cache"
+          echo "CLAYSONG_HEADERS=$RUNNER_TEMP/win-tools/tools/headers" >> "$GITHUB_ENV"
+      - name: NVIDIA's DLSS SDK (headers and nvsdk_ngx_s.lib)
+        run: python -I scripts/fetch.py dlss --platform windows --build-only --accept-nvidia-license "$RUNNER_TEMP/ngx-sdk"
+      # (the back end alone (dev compile --only renderer), with both upscalers asked for: longshot-builder's compile says each in its notes)
+      - name: longshot_vk.dll with NVIDIA DLSS, DLSS FG through Streamline and AMD FSR 4
+        env:
+          RX_RELEASE: '1'
+        run: |
+          "$RUNNER_TEMP/longshot-builder" dev compile --only renderer --work "$RUNNER_TEMP/vk-work" --store "$RUNNER_TEMP/vk-store" --root "$PWD" \
+            --jobs "$(nproc)" --upscaler dlss,fsr4 --ngx-sdk "$RUNNER_TEMP/ngx-sdk" | tee "$RUNNER_TEMP/vk-build.log"
+          test "${PIPESTATUS[0]}" -eq 0
+          grep -q "the Vulkan back end: with NVIDIA DLSS" "$RUNNER_TEMP/vk-build.log"
+          grep -q "the Vulkan back end: with AMD FSR 4" "$RUNNER_TEMP/vk-build.log"
+          grep -q "the Vulkan back end: with NVIDIA Streamline's DLSS Frame Generation" "$RUNNER_TEMP/vk-build.log"
+      # (what it loads is only Windows' own: the system DLLs and the UCRT's api-ms-win-crt-*. NVIDIA's runtime, nvngx_dlss.dll,
+      # is loaded by NGX at run time from the game folder's ngx folder, and its core, _nvngx.dll, from the driver's;
+      # Streamline's, sl.interposer.dll and the plugins, at run time from beside longshot-game.exe, its signature checked first)
+      - name: Imports
+        run: |
+          dll="$RUNNER_TEMP/vk-work/build/longshot_vk.dll"
+          "$CLAYSONG_MINGW/bin/llvm-objdump" -p "$dll" | sed -n 's/^ *DLL Name: //p' | tr -d '\r' | sort -u | tee "$RUNNER_TEMP/imports.txt"
+          if grep -viE '^(kernel32|user32|gdi32|advapi32)\.dll$|^api-ms-win-crt-[a-z0-9-]+\.dll$' "$RUNNER_TEMP/imports.txt"; then
+            echo "::error::longshot_vk.dll with NVIDIA DLSS imports a DLL that is not Windows' own (above)"
+            exit 1
+          fi

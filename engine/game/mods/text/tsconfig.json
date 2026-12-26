@@ -1,0 +1,5 @@
+{
+  // The system mods' shared options (../tsconfig.base.json); `Longshot.exe mod check --types` runs tsgo with this file.
+  "extends": "../tsconfig.base.json",
+  "include": ["src", "test", "types"]
+}

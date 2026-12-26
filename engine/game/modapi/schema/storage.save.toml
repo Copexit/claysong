@@ -1,0 +1,35 @@
+# storage.save: the mod's data with the save slot. A Store (types.toml), with the slot and its event;
+# api::storage; docs/modding/storage.md.
+
+[namespace]
+name = "storage.save"
+since = "0.1"
+implements = "Store"
+doc = """Data that lives with the game's save slot, for anything that is part of a playthrough (Modding API spec \
+9.6). Changes are kept in memory and **committed when the game writes its save**: the data as it was when the game \
+asked to save goes to that slot together with the game's own file. When the game reads a slot's save (loading it \
+from the file select, or reading it again to go back to it), the mod sees that slot's committed data, and changes \
+made since the last save are dropped with the game's; `loaded` says so. Copied and deleted with the slot. Kept beside \
+the save folder, never in the game's own files, which stay as the unmodded game writes them. Quota: 4 MB (4194304 \
+bytes) a mod and a slot."""
+
+[[function]]
+name = "slot"
+since = "0.1"
+permission = "storage"
+contexts = ["mod"]
+doc = """Which save slot the data belongs to: the one the game loaded or last saved to. Null on a new game the game has \
+not saved yet, and on the title screen (`game.state()`'s mode `title`), where the data starts empty."""
+returns = { type = "int?", doc = "The slot's number, from 0 (the game's `slot_00`), or null." }
+
+[[event]]
+name = "loaded"
+since = "0.1"
+permission = "storage"
+phase = "acquire"
+order = 1
+payload = "SaveLoaded"
+doc = """A slot's data became current: the game loaded a slot (from the file select, or again to go back to its last \
+save), a new game started in a slot, or the game went back to the title screen (no slot: the data is empty). Fires \
+at the acquire phase of the frame it happened in, after `frame` and before `update`, so a mod migrates or reads the \
+slot's data here and its `update` sees the result. Not fired when the game saves: saving keeps the data as it is."""

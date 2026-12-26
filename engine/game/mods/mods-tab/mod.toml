@@ -1,0 +1,14 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/mods-tab"
+name = "Mods tab"
+author = "Claysong"
+version = "1.0.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.tsx"
+permissions = ["mods.host", "ui.settings"]
+system = { enabled = "always", required = true }
+
+[game]
+builds = ["*"]

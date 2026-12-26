@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        Android 11+ (API 30+) package visibility declaration so Claysong can
+        detect whether Recompia is installed, read its installed version, and
+        launch it when requested by the user.
+    -->
+    <queries>
+        <package android:name="org.recompia.pkp" />
+    </queries>
+
+</manifest>

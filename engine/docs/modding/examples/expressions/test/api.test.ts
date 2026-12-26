@@ -1,0 +1,138 @@
+// The animation API's calls and refusals against the fake game, from the tests' own code (which holds the mod's
+// permissions: actors.read and actors.animate): what plays, what is held, what the rules do, and what is refused.
+
+import { animSlots, animated, animation, clearAnimRate, clearAnimationRules, expression, faceNames, list, play, setAnimRate, setAnimVar, setAnimationRules, stopAnimation } from "claysong/actors";
+import type { Actor } from "claysong";
+import type { FakeGame, Tests } from "claysong/testing";
+
+const scene = (game: FakeGame) =>
+  game.enterMap("OverworldField_Child").setPlayer({ life: 12, position: { x: 0, y: 0, z: 0 } })
+    .setActor("hero", { type: "Player", life: 12, maxLife: 12, position: { x: 0, y: 0, z: 0 } })
+    .setActor("pot", { type: "Pot", file: "Obj_Pot_A_01", position: { x: 2, y: 0, z: 0 } })
+    .setFaces("hero", ["FaceCalm", "FaceGlad"]).setFaces("pot", ["FaceCalm"]);
+const actor = (type: string): Actor => list({ type, limit: 1 })[0].actor;
+const slot = (game: FakeGame, key: string, n: number) => game.animation(key).slots[n];
+
+export default {
+  "the slots have stable names and the states are the graph's": async (game, assert) => {
+    scene(game);
+    await game.frames(2);
+    const hero = actor("Player");
+    assert.deepEqual(animSlots, { body: 0, face: 4, voice: 6, mask: 8 });
+    assert.deepEqual(faceNames(hero), ["FaceCalm", "FaceGlad"]);
+    const slots = animation(hero)!;
+    assert.equal(slots.length, 9);
+    assert.deepEqual(slots.filter((s) => s.label).map((s) => [s.slot, s.label]), [[0, "body"], [4, "face"], [6, "voice"], [8, "mask"]]);
+    assert.equal(animation(actor("Pot"))!.every((s) => s.label === null), true, "the labels are Hero's");
+  },
+
+  "play and expression are made at the actor's next update, and unknown names are refused": async (game, assert) => {
+    scene(game);
+    await game.frames(2);
+    const hero = actor("Player");
+    assert.equal(play(hero, animSlots.body, "Roll", { blend: 6 }), true);
+    assert.equal(slot(game, "hero", 0).name, null, "not before the actor's update");
+    await game.frames(1);
+    assert.equal(slot(game, "hero", 0).name, "Roll");
+    assert.equal(slot(game, "hero", 0).blend, 6);
+    assert.equal(expression(hero, "FaceGlad"), true);
+    await game.frames(1);
+    assert.equal(slot(game, "hero", 4).name, "FaceGlad");
+    assert.throws(() => play(hero, 0, "NoSuchState"), /no state named/);
+    assert.throws(() => expression(hero, "Roll"), /no face animation named "Roll"; it has FaceCalm, FaceGlad/);
+    assert.throws(() => play(hero, 40, "Roll"), /slot is 0 to 31/);
+    assert.throws(() => play(hero, 20, "Roll"), /9 animation slots/);
+    assert.throws(() => stopAnimation(hero, 9), /9 animation slots/);
+    assert.throws(() => setAnimRate(hero, 12, 1), /9 animation slots/);
+    assert.throws(() => play(hero, 0, "a b"), /1 to 63 bytes/);
+    assert.throws(() => play(hero, 0, "Roll", { blend: 601 }), /0 to 600/);
+    assert.equal(expression(actor("Pot"), "FaceCalm"), true, "any actor with a face slot and face states");
+  },
+
+  "a held speed beats the game's reset, and is put back when cleared": async (game, assert) => {
+    scene(game);
+    await game.frames(2);
+    const hero = actor("Player");
+    const pot = actor("Pot");
+    play(hero, 0, "Walk");
+    play(pot, 0, "Walk");
+    await game.frames(2);
+    assert.equal(setAnimRate(hero, animSlots.body, 0.5), true);
+    assert.equal(setAnimRate(pot, 0, 0.25), true);
+    await game.frames(3);
+    const t0 = [slot(game, "hero", 0).time, slot(game, "pot", 0).time];
+    await game.frames(40);
+    const t1 = [slot(game, "hero", 0).time, slot(game, "pot", 0).time];
+    assert.ok(Math.abs(t1[0] - t0[0] - 20) < 0.01, `Hero's body: half speed in spite of his reset (${t1[0] - t0[0]})`);
+    assert.ok(Math.abs(t1[1] - t0[1] - 10) < 0.01, "the pot's: a quarter");
+    assert.equal(slot(game, "hero", 0).rate, 0.5);
+    assert.equal(clearAnimRate(hero, { slot: 0 }), true);
+    assert.equal(clearAnimRate(hero), false, "none left");
+    clearAnimRate(pot);
+    await game.frames(8);
+    assert.deepEqual([slot(game, "hero", 0).rate, slot(game, "pot", 0).rate], [1, 1], "put back, the pot's too: the game does not");
+    assert.throws(() => setAnimRate(hero, 0, 17), /0 to 16/);
+    assert.throws(() => setAnimRate(hero, 0, Number.NaN), /finite/);
+  },
+
+  "rules cancel, replace and change the game's plays, and the event says what was done": async (game, assert) => {
+    scene(game);
+    await game.frames(2);
+    const hero = actor("Player");
+    const seen: string[] = [];
+    animated.on((e) => seen.push(`${e.label ?? e.slot}:${e.name}:${e.blend}:${e.result}`));
+    game.playAnimation("hero", 0, "Walk", { blend: 3 });
+    await game.frames(2);
+    assert.equal(setAnimationRules([
+      { slot: 4, cancel: true },
+      { slot: 0, name: "Roll", replace: "Walk", blend: 9 },
+    ]), true);
+    await game.frames(2);
+    game.playAnimation("hero", 4, "FaceGlad");
+    game.playAnimation("hero", 0, "Roll");
+    game.playAnimation("hero", 0, "Idle");
+    await game.frames(2);
+    assert.equal(slot(game, "hero", 4).name, null, "the face play was cancelled");
+    assert.equal(slot(game, "hero", 0).name, "Idle");
+    assert.deepEqual(seen, ["body:Walk:3:played", "face:FaceGlad:null:cancelled", "body:Roll:null:changed", "body:Idle:null:played"]);
+    game.playAnimation("hero", 0, "Roll");
+    await game.frames(1);
+    assert.deepEqual([slot(game, "hero", 0).name, slot(game, "hero", 0).blend], ["Walk", 9], "replaced, with its cross-fade");
+    assert.equal(clearAnimationRules(), true);
+    await game.frames(2);
+    game.playAnimation("hero", 4, "FaceGlad");
+    assert.equal(slot(game, "hero", 4).name, "FaceGlad", "no rule: played");
+    assert.equal(clearAnimationRules(), false);
+    assert.throws(() => setAnimationRules([{ slot: 4 }]), /cancels the play/);
+    assert.throws(() => setAnimationRules([{ replace: "a b" }]), /1 to 63 bytes/);
+    assert.throws(() => setAnimationRules(Array.from({ length: 17 }, () => ({ cancel: true }))), /at most 16/);
+    void hero;
+  },
+
+  "a rule for one type of actor leaves the others alone": async (game, assert) => {
+    scene(game);
+    await game.frames(2);
+    setAnimationRules([{ type: "Pot", cancel: true }]);
+    await game.frames(2);
+    game.playAnimation("hero", 0, "Roll");
+    game.playAnimation("pot", 0, "Roll");
+    await game.frames(1);
+    assert.deepEqual([slot(game, "hero", 0).name, slot(game, "pot", 0).name], ["Roll", null]);
+  },
+
+  "stopping a slot, and a variable the controller has": async (game, assert) => {
+    scene(game);
+    await game.frames(2);
+    const hero = actor("Player");
+    play(hero, 0, "Walk");
+    await game.frames(2);
+    assert.equal(stopAnimation(hero, 0, { blend: 4 }), true);
+    await game.frames(1);
+    assert.equal(slot(game, "hero", 0).name, null);
+    assert.equal(setAnimVar(hero, "VarInt", 3), true);
+    assert.equal(setAnimVar(hero, "VarFlag", true), true);
+    await game.frames(1);
+    assert.deepEqual(game.animation("hero").variables, { VarInt: 3, VarFlag: true });
+    assert.throws(() => setAnimVar(hero, "x", "no" as unknown as number), /number or a boolean/);
+  },
+} satisfies Tests;

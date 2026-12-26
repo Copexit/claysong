@@ -1,0 +1,38 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/damage-tuner"
+name = "Damage Tuner"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.tsx"
+permissions = ["state.write"]
+multiplayer = "all"
+requires = ["rules.damageTaken.add", "rules.damageDealt.add", "rules.remove"]
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "taken"
+type = "slider"
+label = "Damage Hero takes"
+min = 0
+max = 4
+step = 0.25
+default = 0.5
+
+[[settings]]
+id = "dealt"
+type = "slider"
+label = "Damage Hero deals"
+min = 0
+max = 4
+step = 0.25
+default = 2
+
+[[settings]]
+id = "cap"
+type = "toggle"
+label = "No hit takes more than two hearts"
+default = true

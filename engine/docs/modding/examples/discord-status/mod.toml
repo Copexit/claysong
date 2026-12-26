@@ -1,0 +1,14 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/discord-status"
+name = "Discord Splits"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["state.read", "discord.status"]
+requires = ["game.state", "game.update"]
+dependencies = ["? system/discord >= 0.3.0"]
+
+[game]
+builds = ["*"]

@@ -1,0 +1,30 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/mod-inspector"
+name = "Mod inspector"
+author = "Claysong"
+version = "0.6.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.tsx"
+permissions = ["mods.inspect", "mods.control", "ui.window", "ui.hud", "input.read", "storage"]
+requires = ["input.action"]
+system = { enabled = "with-mods", required = false }
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "open"
+type = "keybind"
+label = "Open the inspector"
+default = "F8"
+help = "Opens every mod's state, time, memory, faults and log over the whole screen; Esc, B or its close box closes it."
+
+[[settings]]
+id = "overlay"
+type = "toggle"
+label = "Mod inspector corner line"
+default = false
+help = "A line in the screen's corner, always shown: the mods' script time and their faults."
+place = { tab = "debug", section = "developer", order = 900 }

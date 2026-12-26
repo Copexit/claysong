@@ -1,0 +1,141 @@
+# The module "claysong/audio": a mod's own sounds. Where each piece is: api::services::audio (the API's half: the
+# services, the voices' places from the camera each frame) and api::services::audio_mix (the decoding thread, the voices
+# and the mods' bus, mixed after the game's own mix by host/nn_audio.c's mixer thread through game_audio_mix; Ogg Vorbis
+# decoded by longshot-game::hosts::Ogg); docs/modding/audio.md is the
+# guide.
+
+[namespace]
+name = "audio"
+since = "0.1"
+doc = """The mod's own sounds: WAV and Ogg Vorbis files of its folder, decoded off the game's thread and played over the \
+game's sound, on a bus of the mods' own with a limiter, after the mod's Sound volume (its row in the Mods tab) and the \
+player's Volume. A sound may be placed in the world, at a point or on an actor: it is then heard from the camera, panned \
+and quieter with distance. A long sound (music) may be streamed: decoded while it plays, a block at a time. Limits: 64 \
+sounds and 32 voices at once a mod (8 of them of streamed sounds), 32 MB of sound a mod (decoded, or a streamed file and \
+its voices' rings), a file of at most 16 MB (32 MB streamed)."""
+
+[[function]]
+name = "load"
+since = "0.1"
+permission = "audio"
+contexts = ["mod"]
+doc = """A sound file of the mod's folder: `.wav` (PCM of 8, 16, 24 or 32 bits, or 32-bit float) or `.ogg` (Ogg Vorbis), \
+mono or stereo (more channels are mixed down to two), at any rate from 8,000 to 192,000 Hz. It is read and decoded on \
+Claysong's audio thread, so it is `loading` at first: play it at once and it starts when it is ready, or ask its \
+`state()`. A file that is missing or cannot be decoded is not an error here: the sound is `failed`, with its \
+`failure()`, and the log says so. Loading one file twice gives two sounds (each counted). With `{ stream: true }` an Ogg \
+file is kept as it is and each voice of it decodes as it plays (music: `audio.load("music/theme.ogg", { stream: true \
+})`)."""
+params = [
+  { name = "path", type = "string", doc = "The file, relative to the mod's folder with `/` between folders, ending in `.wav` or `.ogg` (`.ogg` when streamed): `sounds/chime.ogg`." },
+  { name = "options", type = "SoundLoadOptions", optional = true, doc = "Whether it is streamed; left out, decoded whole at the load." },
+]
+returns = { type = "Sound", doc = "The sound, live until it is released or the mod stops." }
+throws = ["LimitError"]
+
+[[function]]
+name = "setGroupVolume"
+since = "0.1"
+permission = "audio.game"
+contexts = ["mod"]
+doc = """How loud one of the game's own groups of sounds is (its music, its sound effects or its voices): faded to `gain` \
+over `options.fade` and held there until the mod sets it again or stops (then back to the game's level over a quarter \
+of a second). The mods' own sounds are in none of the game's groups, and the player's Volume applies after it. It takes \
+the claim `audio.groups` (one mod at a time sets the game's groups), given back when every group is at 1 again. \
+**Preview**: which of the game's sub mixes is which group is not known until a run, so `has("audio.setGroupVolume")` \
+is false in this build and the call is NotAvailableError (docs/modding/audio.md#the-games-own-sounds)."""
+params = [
+  { name = "group", type = "SoundGroup", doc = "`music`, `effects` or `voices`." },
+  { name = "gain", type = "number", doc = "0 (silent) to 1 (as the game plays it)." },
+  { name = "options", type = "GroupVolumeOptions", optional = true, doc = "Its fade; left out, at once (within 5 ms)." },
+]
+throws = ["ClaimError"]
+
+[[function]]
+name = "duck"
+since = "0.1"
+permission = "audio.game"
+contexts = ["mod"]
+doc = """Holds the game's music down while the Duck stands: to `gain` of its level over `attack`, and back over \
+`release` once the Duck is released (or the mod stops). Ducks of every mod stand together: the music is at the lowest \
+standing one's gain. For a mod's own voice over the game's music. No claim. **Preview**, as `setGroupVolume`: \
+`has("audio.duck")` is false in this build."""
+params = [
+  { name = "options", type = "DuckOptions", optional = true, doc = "Its gain, attack and release; left out, a quarter, 0.1 s and 0.5 s." },
+]
+returns = { type = "Duck", doc = "The duck, standing until it is released or the mod stops." }
+throws = ["LimitError"]
+
+[[function]]
+name = "play"
+since = "0.1"
+permission = "audio"
+contexts = ["mod"]
+method = true
+doc = """Plays the sound, heard as it is (not placed in the world). A sound still loading starts when it is ready; a \
+failed one gives a voice that has ended."""
+params = [
+  { name = "sound", type = "Sound", doc = "The sound." },
+  { name = "options", type = "PlayOptions", optional = true, doc = "Its volume, pan, pitch and loop; left out, the file as it is, once." },
+]
+returns = { type = "Voice", doc = "This playing of it." }
+throws = ["LimitError"]
+
+[[function]]
+name = "playAt"
+since = "0.1"
+permission = "audio"
+contexts = ["mod"]
+method = true
+doc = """Plays the sound at a point of the world: heard from the camera each frame, to the left or the right of the view \
+and quieter with distance (full up to `near`, silent from `far` on). With no camera (the title screen, a load) it keeps \
+the volume and the side it was last heard at (one started then is heard at its full volume, in the middle)."""
+params = [
+  { name = "sound", type = "Sound", doc = "The sound." },
+  { name = "position", type = "Vec3", doc = "Where, in metres." },
+  { name = "options", type = "PlayOptions", optional = true, doc = "Its volume, pitch, loop and distances; left out, the file as it is, once." },
+]
+returns = { type = "Voice", doc = "This playing of it." }
+throws = ["LimitError"]
+
+[[function]]
+name = "playOn"
+since = "0.1"
+permission = "audio"
+contexts = ["mod"]
+method = true
+doc = """Plays the sound on an actor: heard from where the actor is, each frame, as `playAt`. Once the actor is gone the \
+sound stays where it was last."""
+params = [
+  { name = "sound", type = "Sound", doc = "The sound." },
+  { name = "actor", type = "Actor", doc = "The actor it follows (from `claysong/actors`)." },
+  { name = "options", type = "PlayOptions", optional = true, doc = "Its volume, pitch, loop and distances; left out, the file as it is, once." },
+]
+returns = { type = "Voice", doc = "This playing of it." }
+throws = ["LimitError"]
+
+# The controller speaker's routes: which of the game's own sounds play from the pad's speaker. The host's
+# half is host/audio_source.c (the player's sound archives read, each sound found by its wave) and host/pad_speaker.c
+# (the speaker); the game side's api::services::pad_routes holds the routes and their patterns, and longshot-game's
+# pad_routes answers the host (game.h game_pad_route_*). The host knows no sound's name: the routes the mods make do.
+[[function]]
+name = "routeToPad"
+since = "0.1"
+permission = "audio.pad"
+contexts = ["mod"]
+doc = """Plays the game's own sounds whose names match on the controller's speaker (a DualSense on a USB cable, or \
+headphones in its jack, as the player's Controller speaker rows say): every sound of the game's sound archives \
+(`Sound/Resource/<archive>.bars.zs`) whose archive's name matches `archive` and whose own name matches `asset`. A \
+pattern is a name with `*` for any run of characters and `?` for one, matched whole and with case; `|` between \
+patterns matches any of them (`"Obj_Rupee*|DropItem"`). A sound's name as the archive holds it may carry a few bytes \
+of its metadata before it: start an asset pattern with `*`. Where two routes match a sound, the one made first (of \
+any mod) has it. The player's archives are read again a moment after a route is made or released, on Claysong's \
+audio thread; a mode or a rumble change applies within a second. At most 32 routes a mod, 64 in all. An \
+ArgumentError for an empty pattern or one longer than 512 bytes."""
+params = [
+  { name = "archive", type = "string", doc = "The archives' names, without `.bars.zs`: `\"ClayFlute\"`, `\"NV_*_Custom_GuideWisp\"`." },
+  { name = "asset", type = "string", doc = "The sounds' names in them: `\"*\"` for all, `\"*SE_GuideWisp_Lock*\"`." },
+  { name = "options", type = "PadRouteOptions", optional = true, doc = "Where they play and the rumble while they do; left out, the controller alone, the rumble as it is." },
+]
+returns = { type = "PadRoute", doc = "The route, standing until it is released or the mod stops." }
+throws = ["LimitError"]

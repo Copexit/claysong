@@ -1,0 +1,9 @@
+# rules.damageDealt: the damage rules over the hits every actor other than Hero takes (DamageRules; api::services::rules).
+
+[namespace]
+name = "rules.damageDealt"
+since = "0.1"
+implements = "DamageRules"
+doc = """The hits every actor other than Hero takes (an enemy, a boss, a character with health): each rule here changes \
+how much a hit lowers that actor's life. `where.target` keeps a rule to one type of actor, `where.sourceKind` to the \
+hits Hero deals."""

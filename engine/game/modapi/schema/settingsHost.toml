@@ -1,0 +1,308 @@
+# The module "claysong/settings-host": the game's settings for the system mod that draws the Insert menu (game/mods/menu,
+# TypeScript), which lays them out itself. Game side: api::services::settings_host over the settings service, the
+# renderer's capabilities and status (host_sys::settings_connection) and the host's bindings (host_sys::bindings); the fake
+# game: modtool testing_game::menu. System only:
+# its permission, settings.host, is refused for a player's mod. Data only: the mod draws everything.
+
+[namespace]
+name = "settingsHost"
+module = "claysong/settings-host"
+since = "0.1"
+doc = """The game's settings as the Insert menu shows them: each setting's declaration (`decls`), each row's state now \
+(`rows`), the texts of its values (`texts`), the player's changes made as the menu's own keys make them (`set`, `press`, \
+`putText`, `bind`), and what the renderer does now (`status`: the question it waits on, the microphone test). For \
+Claysong's own menu (the system mod `system/menu`), which lays them out (its tabs, pages and headings its own, each row \
+where its declaration's place says) and draws all of it with `claysong/ui`. Every text comes in the menu's language, looked up in the calling \
+mod's own strings (`claysong/i18n`'s `t` of the renderer's English key and its values). The engine pushes what moved: \
+`changed` carries the generation, the menu's state and the status, `rowsChanged` the rows the mod watches whose state \
+changed, so a mod never polls. Needs `settings.host`, which only Claysong's own system mods may hold. Each \
+asynchronous call's Promise carries its `call` number and settles at the next acquire phase."""
+ts_types = """
+/** What a declaration is (docs/dev/reference/settings-declarations.md). */
+export type SettingsHostKind = "tab" | "page" | "heading" | "toggle" | "choice" | "slider" | "button" | "url" | "text"
+  | "keybind" | "line" | "binding" | "question";
+/** One setting's declaration: a row, by its options-file key (a mod's setting's id), every text in the menu's
+ *  language. */
+export interface SettingsHostDecl {
+  /** Its options-file key, or its mod's id for the setting. */
+  readonly key: string;
+  /** The tab or page its declaration places it in (another menu's layout: Claysong's menu lays out its own). */
+  readonly page: string;
+  /** Its section there, by its heading's key (`""`: the page's top). */
+  readonly section: string;
+  /** Its mod (`""`: a row the settings do not declare). */
+  readonly mod: string;
+  /** The row its place puts it after or before, and its order there (lower first). */
+  readonly after: string | null;
+  readonly before: string | null;
+  readonly order: number;
+  readonly kind: SettingsHostKind;
+  readonly label: string;
+  /** The row's help line, its tooltip (`""` none). */
+  readonly help: string;
+  readonly lo: number;
+  readonly hi: number;
+  readonly step: number;
+  /** A fresh options file's value. */
+  readonly default: number;
+  /** A choice's values shown but never picked (Layout preset's Custom): the arrows pass them, a set is refused. */
+  readonly notPickable: readonly number[];
+  /** A choice's values in the order its list shows them (Render resolution's Auto, then lowest to highest); empty: as
+   *  declared. The values keep their numbers: only the list's order changes. */
+  readonly shownOrder: readonly number[];
+  /** The texts of `lo` onwards when they never change (a toggle's Off and On); else empty, and `texts` gives each. */
+  readonly choices: readonly string[];
+  /** The page a url opens. */
+  readonly opens: string;
+  /** What a button's press does; on a choice, the press beside it acting on the value chosen (`""` none). */
+  readonly verb: string;
+  /** The question asked before a press acts or a toggle turns on (`""` none). */
+  readonly confirm: string;
+  /** A slider's unit when its values' texts are its numbers and it (`"%"`, `"°"`; `""` the number alone); null when
+   *  they are texts of their own (Native, Auto). */
+  readonly unit: string | null;
+  /** A game row's value shown times this, with as many decimals as it has (`0.1`: 40 shows as `4.0`); null the value
+   *  itself. Set and read it unscaled. */
+  readonly displayScale: number | null;
+  readonly flags: {
+    readonly restart: boolean; readonly presetExempt: boolean; readonly stopsAtEnds: boolean; readonly wraps: boolean;
+    readonly commitOnRelease: boolean; readonly hints: boolean; readonly game: boolean;
+  };
+}
+/** What the renderer does now (`status`). */
+export interface SettingsHostStatus {
+  /** The question the renderer waits on while the menu is open: `"restart"` (settings that apply at the next start
+   *  changed: restart now or later), `"keep"` (the Output resolution preview: keep it or go back), `""` none. Answered by
+   *  `answer(true)` (restart, keep) or `answer(false)` (later, go back). */
+  readonly question: "" | "restart" | "keep";
+  /** The Output resolution preview's seconds left before it goes back by itself (0: none). */
+  readonly previewSeconds: number;
+  /** While the question is `"restart"`: the labels of the settings a restart applies, in the menu's order ("the mods"
+   *  for the mods' order or switches); else empty. */
+  readonly restart: readonly string[];
+  /** The microphone test: its state's bits (1 testing, 2 the microphone open, 4 the default as a fallback, 8 samples
+   *  heard, 16 clipping) and its incoming and adjusted levels, 0 to 1000. */
+  readonly mic: { readonly state: number; readonly levels: readonly [number, number] };
+  readonly upscaler: SettingsHostUpscaler | null;
+  readonly menuOpen: boolean;
+  /** A mod's permission prompt waits for the player: the menu shows the Mods tab, which draws it (the renderer opens the
+   *  menu for it once; a close the player makes stands). */
+  readonly prompt: boolean;
+}
+/** The vendor's upscaler the renderer runs now: NVIDIA DLSS (DLAA too), AMD FSR (3.1 and 4), Intel XeSS. */
+export type SettingsHostUpscaler = "dlss" | "fsr" | "xess";
+/** A row as it is now, its texts in the menu's language. */
+export interface SettingsHostRow {
+  readonly value: number;
+  readonly shown: boolean;
+  /** Fixed on this PC. */
+  readonly fixed: boolean;
+  /** Its value's text (a text row's: the player's, as typed; a binding's: its inputs' names, tab-separated). */
+  readonly text: string;
+  readonly hint: string;
+  /** Why it is locked (`""`: it is not). */
+  readonly locked: string;
+  /** A choice's note for each of its values from `lo` (`""` none), shown after the value's text: Render resolution's
+   *  3D size, `1920x1080`. Absent on a row with none. */
+  readonly notes?: readonly string[];
+}
+/** A control's inputs, each the input's name (`""` none). */
+export interface SettingsHostBinding {
+  readonly pad: readonly [string, string] | null;
+  readonly keys: readonly [string, string];
+  readonly toggle: string | null;
+  readonly isDefault: boolean;
+  /** The gamepad's inputs it can take: None first (its code null: the slot left unbound), then each input. */
+  readonly inputs: readonly { readonly code: number | null; readonly name: string }[];
+}
+"""
+
+[[function]]
+name = "state"
+since = "0.1"
+permission = "settings.host"
+contexts = ["mod"]
+doc = """Whether the renderer answers (`channel`; false: no renderer, or one too old to declare its settings, and `why` \
+says so in a sentence to show), the calls it takes now (`ops`), the declarations' generation (it moves on when they \
+change: built, or the menu's language changed), whether the Insert menu is open, and the vendor's upscaler that runs \
+now (`upscaler`, null for none: the game's own network, Off, or a renderer too old to say), for what names it."""
+returns = { type = "value", doc = "`{ channel, why, ops, generation, menuOpen, upscaler }`." }
+ts = "state(): { channel: boolean; why: string | null; ops: string[]; generation: number; menuOpen: boolean; upscaler: SettingsHostUpscaler | null }"
+
+[[function]]
+name = "decls"
+since = "0.1"
+permission = "settings.host"
+contexts = ["mod"]
+doc = """The declarations of `keys` and of the rows whose place is on one of `pages`, in the menu's order \
+(docs/dev/reference/settings-declarations.md, A declaration): the settings service's rows, then the Play recording \
+page's, read now, every field given. A page at a time: the menu asks for the page it shows, again when `changed` says \
+the generation moved on."""
+params = [
+  { name = "keys", type = "value", doc = "The rows' keys (at most 4096)." },
+  { name = "pages", type = "value", doc = "The pages whose rows are wanted, by their keys (at most 4096)." },
+]
+returns = { type = "value", doc = "`{ generation, decls }`: `decls` each `{ key, page, kind, label, ... }` (`SettingsHostDecl`)." }
+ts = "decls(keys: readonly string[], pages: readonly string[]): { generation: number; decls: SettingsHostDecl[] }"
+throws = ["SettingsHostError"]
+
+[[function]]
+name = "rows"
+since = "0.1"
+permission = "settings.host"
+contexts = ["mod"]
+doc = """The rows of `keys` as they are now, in the same order: each its value, whether it is shown, fixed on this PC, \
+its value's text, its hint and why it is locked (`""` for none), or null for a key the renderer has no row of. The rows \
+read are watched until the generation moves on: `rowsChanged` carries each one whose state changed."""
+params = [{ name = "keys", type = "value", doc = "The rows' keys (at most 4096)." }]
+returns = { type = "value", doc = "One state or null for each key." }
+ts = "rows(keys: readonly string[]): (SettingsHostRow | null)[]"
+throws = ["SettingsHostError"]
+
+[[function]]
+name = "texts"
+since = "0.1"
+permission = "settings.host"
+contexts = ["mod"]
+doc = """The texts of a row's values (a list whose texts the renderer makes: sizes, monitors, audio devices, a \
+slider's own texts such as Native and Auto); `""` for a value with none."""
+params = [
+  { name = "key", type = "string", doc = "The row's key." },
+  { name = "values", type = "value", doc = "The values (at most 4096)." },
+]
+returns = { type = "value", doc = "One text for each value." }
+ts = "texts(key: string, values: readonly number[]): string[]"
+throws = ["SettingsHostError"]
+
+[[function]]
+name = "set"
+since = "0.1"
+permission = "settings.host"
+contexts = ["mod"]
+doc = """A row set to a value as the menu's arrows set it (the Quality preset made Custom, a restart noted, saved); a \
+keybind row's default key back, whatever the value (its key is put with `putText`). Settles true; rejects with SettingsHostError `unknown_row` (no such row), `fixed` (fixed on this PC), `locked` (its \
+mod locked it: `text` says why), `off_step` (no step reaches the value) or `closed` (no renderer)."""
+params = [
+  { name = "key", type = "string", doc = "The row's key." },
+  { name = "value", type = "int", doc = "Its new value." },
+]
+returns = { type = "bool", async = true, doc = "True once set." }
+ts = "set(key: string, value: number): Promise<boolean> & { readonly call: number }"
+
+[[function]]
+name = "press"
+since = "0.1"
+permission = "settings.host"
+contexts = ["mod"]
+doc = """A button's press (a url opens nothing: the mod shows its page), made at the menu's next tick as its Enter \
+makes it. A row with a `confirm` is asked by the mod first. Rejects with `unknown_row` when the renderer took no press \
+of that key, `locked` when its mod locked it, `closed` with no renderer."""
+params = [{ name = "key", type = "string", doc = "The row's key." }]
+returns = { type = "bool", async = true, doc = "True once taken." }
+ts = "press(key: string): Promise<boolean> & { readonly call: number }"
+
+[[function]]
+name = "putText"
+since = "0.1"
+permission = "settings.host"
+contexts = ["mod"]
+doc = """A text row's text, applied at the menu's next tick as its Enter applies it; or a keybind row's key, by its \
+name (`"RShift"`, `"F3"`; `""` none), as its row's text gives it. Rejects with `unknown_row` when the renderer took \
+none, `closed` with no renderer."""
+params = [
+  { name = "key", type = "string", doc = "The row's key." },
+  { name = "text", type = "string", doc = "Its text (at most 4096 bytes), or a keybind's key's name." },
+]
+returns = { type = "bool", async = true, doc = "True once taken." }
+ts = "putText(key: string, text: string): Promise<boolean> & { readonly call: number }"
+
+[[function]]
+name = "status"
+since = "0.1"
+permission = "settings.host"
+contexts = ["mod"]
+doc = """What the renderer does now: the question it waits on (Restart Needed, or the Output resolution preview's Keep \
+changes and its seconds left), the microphone test's state and levels, the upscaler that runs, whether the menu is \
+open, whether a mod's permission prompt waits. `changed` fires when any of it moves on."""
+returns = { type = "value", doc = "`{ question, previewSeconds, restart, mic: { state, levels }, upscaler, menuOpen, prompt }`: `restart` the labels of the settings a restart applies, while the question is Restart Needed; `prompt` true while a mod's permission prompt waits (the Mods tab draws it)." }
+ts = "status(): SettingsHostStatus"
+
+[[function]]
+name = "answer"
+since = "0.1"
+permission = "settings.host"
+contexts = ["mod"]
+doc = """The answer to the question the renderer waits on (`status().question`): Restart Now or Yes (true; the \
+Output resolution kept), Later or No (false). Resolves false when no question waits; rejects with `closed` with no \
+renderer."""
+params = [{ name = "yes", type = "bool", doc = "Restart Now or Yes." }]
+returns = { type = "bool", async = true, doc = "True once taken." }
+ts = "answer(yes: boolean): Promise<boolean> & { readonly call: number }"
+
+[[function]]
+name = "binding"
+since = "0.1"
+permission = "settings.host"
+contexts = ["mod"]
+doc = """A control's inputs, as the host holds them: its gamepad's two (null for a control of the keys alone), its two \
+keys and its toggle (null: none; its `bind_*` setting's), each the input's name (the gamepad's on the Button \
+prompts' controller), whether they are its defaults, and the gamepad's inputs it can take (`{ code, name }`). Null for \
+a key that is no control's."""
+params = [{ name = "key", type = "string", doc = "The binding's key (`bind_jump`)." }]
+returns = { type = "value", doc = "`{ pad, keys, toggle, isDefault, inputs }`, or null." }
+ts = "binding(key: string): SettingsHostBinding | null"
+
+[[function]]
+name = "bindQuestion"
+since = "0.1"
+permission = "settings.host"
+contexts = ["mod"]
+doc = """The question to ask before an input is bound (`F7 is used by Jump.`), or `""` when no other control uses it: an input another control uses is never taken silently. Slots: 0 and 1 the gamepad's, 2 and 3 \
+the keys, 4 the toggle."""
+params = [
+  { name = "key", type = "string", doc = "The binding's key." },
+  { name = "slot", type = "int", doc = "The slot, 0 to 4." },
+  { name = "input", type = "value", doc = "A gamepad's input by its code, a key by its name (`F7`), the toggle 0 or 1, null for none." },
+]
+returns = { type = "string", doc = "The question (`\"\"`: none)." }
+ts = "bindQuestion(key: string, slot: number, input: number | string | null): string"
+throws = ["SettingsHostError"]
+
+[[function]]
+name = "bind"
+since = "0.1"
+permission = "settings.host"
+contexts = ["mod"]
+doc = """Binds one input of a control. With `swap` false an input another control uses is refused (SettingsHostError \
+`taken`: ask `bindQuestion` first); with `swap` true each control that used it gets the slot's old input in its place \
+(the player's Swap). Rejects as `set` does too."""
+params = [
+  { name = "key", type = "string", doc = "The binding's key." },
+  { name = "slot", type = "int", doc = "The slot, 0 to 4." },
+  { name = "input", type = "value", doc = "As `bindQuestion`'s." },
+  { name = "swap", type = "bool", doc = "The player chose Swap." },
+]
+returns = { type = "bool", async = true, doc = "True once bound." }
+ts = "bind(key: string, slot: number, input: number | string | null, swap: boolean): Promise<boolean> & { readonly call: number }"
+
+[[event]]
+name = "changed"
+since = "0.1"
+permission = "settings.host"
+phase = "acquire"
+order = 25
+payload = "SettingsHostChanged"
+doc = """The declarations' generation moved on (a mod started or stopped, the menu's language changed, this PC's lists \
+changed: read `decls` again; the rows read before are no longer watched), the Insert menu opened or closed, or the \
+status moved on: it carries all three, the status as `status()` returns it. An idle menu hears nothing. Delivered at the acquire phase, only to mods holding `settings.host`."""
+
+[[event]]
+name = "rowsChanged"
+since = "0.1"
+permission = "settings.host"
+phase = "acquire"
+order = 26
+payload = "SettingsHostRowsChanged"
+doc = """Rows the mod watches (read with `rows` since the generation last moved on) changed: each one by its key, worded as \
+`rows` returns it. A row is worked out again only when its setting, a setting it reads or a renderer fact it reads moved \
+on, and sent only when its state really changed. Delivered at the acquire phase, only to the mod that read it."""

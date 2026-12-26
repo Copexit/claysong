@@ -1,0 +1,12 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "{{id}}"
+name = "{{title}}"
+version = "0.1.0"
+api = "{{api}}"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["state.read"]
+requires = ["player.state.life", "player.state.maxLife"]
+
+[game]
+builds = ["*"]

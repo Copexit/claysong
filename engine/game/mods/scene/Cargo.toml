@@ -1,0 +1,17 @@
+[package]
+name = "sysmod-scene"
+description = "Scene, a system mod: whether the frame drew the game's 3D world, for the output effects and the widescreen mod"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "sysmod_scene"
+
+[dependencies]
+api.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,30 @@
+[package]
+name = "cloth"
+description = "The Havok cloth on host kernels (HOS_NATIVE_CLOTH): the kernels' C++ and the hooks on the cloth.* sites"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+build = "build.rs"
+
+[dependencies]
+guest.workspace = true
+host-sys.workspace = true
+game-sites.workspace = true
+
+[build-dependencies]
+# (the kernels' C++, kernels/*.cpp, with the compiler cargo is given for the target)
+cc.workspace = true
+
+[features]
+# Game-free tests of the crates above: the stand-in host.
+fake = ["guest/fake", "host-sys/fake", "game-sites/fake"]
+
+[dev-dependencies]
+host-sys = { workspace = true, features = ["fake"] }
+guest = { workspace = true, features = ["fake"] }
+game-sites = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,6 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/checker-grass"
+name = "Checker Grass"
+version = "0.1.0"
+license = "CC0-1.0"
+permissions = ["gfx.textures"]

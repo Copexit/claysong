@@ -1,0 +1,6 @@
+{
+  "flags": [
+    { "flag": "PlayerStatus.Life", "way": "down", "by": 4, "say": "ouch: {n} quarter hearts at once" },
+    { "flag": "PlayerStatus.CurrentRupee", "way": "up", "by": 50, "say": "rich: +{n} rupees" }
+  ]
+}

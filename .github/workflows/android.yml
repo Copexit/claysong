@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds the game-free publicDist APK. Native libraries are NOT built here: they are fetched as one prebuilt,
+# checksum-pinned tarball (see "Native libraries" in docs/README.md). Signing keys live only in repository secrets.
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GRADLE_VERSION: "8.14.3"   # AGP 8.11 needs Gradle 8.13+
+  JAVA_VERSION: "21"         # build.gradle.kts targets JVM 21
+  BUILD_TOOLS: "35.0.0"
+  # Prebuilt native libraries (libclaysong_vk.so, libclaysong_builder.so, Turnip, adrenotools hooks, libc++_shared,
+  # optional on-device LLVM toolchain). Set both as repository variables; the build fails if the hash does not match.
+  NATIVES_URL: ${{ vars.CLAYSONG_NATIVES_URL }}
+  NATIVES_SHA256: ${{ vars.CLAYSONG_NATIVES_SHA256 }}
+
+jobs:
+  source-gates:
+    name: Leak gates and host tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Leak Gate A (source)
+        run: python3 release/leak_scan_a.py . --json-out build/reports/gate-a-source.json
+      - name: Audit B (source)
+        run: >
+          python3 release/leak_audit_b.py . --require-attribution --spdx-exempt engine
+          --json-out build/reports/audit-b-source.json --md-out build/reports/audit-b-source.md
+      - name: Host tests (release, launcher, updater, cross-install)
+        run: |
+          python3 -m unittest discover -s release/tests -v
+          bash launcher/tests/run_tests.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-gate-reports
+          path: build/reports/
+
+  apk:
+    name: Build publicDist APK
+    needs: source-gates
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 build-tools;${{ env.BUILD_TOOLS }}"
+
+      - uses: gradle/actions/setup-gradle@v4   # caches ~/.gradle (dependencies, wrapper, build cache)
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Cache native tarball
+        id: natives-cache
+        if: env.NATIVES_SHA256 != ''
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/natives.tar.zst
+          key: natives-${{ env.NATIVES_SHA256 }}
+
+      - name: Fetch and verify native libraries
+        if: env.NATIVES_SHA256 != ''
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP/natives.tar.zst"
+          [ -f "$t" ] || curl -fsSL --retry 3 -o "$t" "$NATIVES_URL"
+          echo "$NATIVES_SHA256  $t" | sha256sum -c -
+          mkdir -p natives && tar --zstd -xf "$t" -C natives
+          # Hard rule: nothing game-derived may enter the public APK.
+          if find natives -name 'libclaysong.so' -o -name 'libgame*.so' -o -name '*.nup' -o -name '*pipeline_states*' | grep -q .; then
+            echo "::error::game-derived file in the natives tarball"; exit 1
+          fi
+          # Drivers without a known source are not shipped (licenses/PROVENANCE.md).
+          if find natives -name 'libturnip.so' -o -name 'libturnip26.so' | grep -q .; then
+            echo "::error::unsourced driver in the natives tarball"; exit 1
+          fi
+          mkdir -p launcher/claysong-android/src/main/jniLibs
+          cp -r natives/jniLibs/. launcher/claysong-android/src/main/jniLibs/
+          ls -la launcher/claysong-android/src/main/jniLibs/arm64-v8a
+
+      - name: Warn when natives are missing
+        if: env.NATIVES_SHA256 == ''
+        run: echo "::warning::CLAYSONG_NATIVES_URL/SHA256 not set; the APK builds but has no renderer and cannot play."
+
+      - name: Unit tests
+        run: >
+          gradle -p launcher --no-daemon --stacktrace
+          :launcher-core:test :claysong-android:testPublicDistDebugUnitTest
+
+      - name: Assemble publicDist release (unsigned)
+        run: |
+          set -euo pipefail
+          extra=()
+          [ -f natives/ondevice-toolchain/assets/claysong-toolchain.zip ] && extra+=("-PondeviceToolchainDir=$PWD/natives/ondevice-toolchain")
+          gradle -p launcher --no-daemon --stacktrace :claysong-android:assemblePublicDistRelease \
+            -PincludeShippedPipelineStates=false "${extra[@]}"
+          mkdir -p dist
+          cp launcher/claysong-android/build/outputs/apk/publicDist/release/*.apk dist/
+
+      - name: Sign APK
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ]; then echo "::warning::no signing secrets; uploading the unsigned APK"; exit 0; fi
+          bt="$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS"
+          ks="$RUNNER_TEMP/release.jks"   # outside the workspace, never uploaded
+          echo "$KEYSTORE_B64" | base64 -d > "$ks"
+          for apk in dist/*-unsigned.apk; do
+            out="${apk%-unsigned.apk}.apk"
+            "$bt/zipalign" -P 16 -f 4 "$apk" "$out.aligned"
+            "$bt/apksigner" sign --ks "$ks" --ks-pass env:KEYSTORE_PASSWORD \
+              --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD --out "$out" "$out.aligned"
+            "$bt/apksigner" verify --print-certs "$out"
+            rm -f "$apk" "$out.aligned" "$out.idsig"
+          done
+          rm -f "$ks"
+
+      - name: Checksums and artifact leak gates
+        run: |
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          python3 release/leak_scan_a.py dist --json-out build/reports/gate-a-dist.json
+          python3 release/leak_audit_b.py dist --skip-license-check --skip-spdx-check \
+            --json-out build/reports/audit-b-dist.json --md-out build/reports/audit-b-dist.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: claysong-apk-${{ github.sha }}
+          path: |
+            dist/
+            build/reports/
+          retention-days: 30
+
+  draft-release:
+    name: Draft GitHub release (published by the maintainer)
+    needs: apk
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: claysong-apk-${{ github.sha }}
+          path: out
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out/dist && sha256sum -c SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Claysong $GITHUB_REF_NAME" --notes "Draft: add release notes, check the leak reports, then publish." \
+            *.apk SHA256SUMS.txt

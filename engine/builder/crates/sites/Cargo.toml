@@ -1,0 +1,24 @@
+[package]
+name = "sites"
+description = "The game's hook sites: the tables read, each site found in the game's code and placed for the mid IR"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+a64.workspace = true
+cfg.workspace = true
+image.workspace = true
+site-table.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+# (a dependency reaches the host's functions, which a test has not: the stand-in, as the game's own crates' tests take)
+host-sys = { workspace = true, features = ["fake"] }
+serde_json.workspace = true
+site-table = { workspace = true, features = ["fixtures"] }
+
+[lints]
+workspace = true

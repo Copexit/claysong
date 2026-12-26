@@ -1,0 +1,24 @@
+[package]
+name = "mod-store"
+description = "The mod store: every installed version of a source's mod as a record over content-addressed blobs (<cache>/mods), one mod's files read the same way from a record or a folder (ModFiles), and the collection of versions no profile uses"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+blobstore.workspace = true
+build-core.workspace = true
+content.workspace = true
+mods-stamp.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# (a dependency reaches the host's functions, which a test has not: the stand-in, as the game's own crates' tests take)
+host-sys = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

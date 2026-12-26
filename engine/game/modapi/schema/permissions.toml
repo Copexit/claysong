@@ -1,0 +1,48 @@
+# The module "claysong/permissions": what the player granted the mod (Modding API spec 12.4), and an optional permission
+# asked for at run time, which the game asks the player in its own window. Game side: api::perms; the prompt is drawn by
+# the Insert menu (gpu/vk/vk_menu.cpp). docs/modding/scripting.md#permissions.
+
+[namespace]
+name = "permissions"
+since = "0.1"
+doc = """The permissions the player granted the mod. The manifest's `permissions` are granted before the mod starts \
+(the game asks when the player turns it on, and a required one goes with the mod's switch); its \
+`optionalPermissions` it asks for while it runs, with `request`, and the player can switch those in the Mods tab. \
+Needs no permission."""
+
+[[function]]
+name = "has"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = """Whether the mod holds the permission now. Any text: a permission the mod never declared, or that this API \
+version does not have, is false."""
+params = [{ name = "permission", type = "string", doc = "A permission, as a manifest names it (`items.grant`)." }]
+returns = { type = "bool", doc = "Whether the mod holds it." }
+
+[[function]]
+name = "request"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = """Asks the player for one of the manifest's `optionalPermissions`: the game shows what it allows in words, in \
+its own window above everything a mod can draw, and the Promise settles with the answer at the next frame after it. \
+One the mod holds already settles true at the next frame without asking; one the player turned down in this session \
+settles false without asking again (the Mods tab can still grant it). The game does not wait: the mod's code after \
+`await` runs once the player has answered. A name the manifest does not list is ArgumentError; a mod may have 4 requests \
+waiting at once, and every mod together 32 (LimitError)."""
+params = [{ name = "permission", type = "string", doc = "One of the manifest's `optionalPermissions` (or `permissions`)." }]
+returns = { type = "bool", async = true, doc = "Whether the mod holds it now." }
+throws = ["LimitError"]
+
+[[event]]
+name = "changed"
+since = "0.1"
+permission = "none"
+phase = "acquire"
+order = 14
+scope = "mod"
+payload = "PermissionChanged"
+doc = """The player granted the mod a permission (a request answered yes, a switch in the Mods tab) or took one back. \
+Delivered at the next frame's acquire phase. A function that needs a permission taken back throws PermissionError from \
+then on, and the events that need it stop."""

@@ -1,0 +1,14 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/statues"
+name = "Statues"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["state.read", "actors.read", "actors.write", "actors.pose"]
+requires = ["actors.freeze", "actors.setPose", "actors.clearPose", "game.mapLoaded"]
+multiplayer = "all"
+
+[game]
+builds = ["*"]

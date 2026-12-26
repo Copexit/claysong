@@ -1,0 +1,63 @@
+# The module "claysong/camera": the camera (spec 9.10). Where each piece comes from in the host: docs/dev/reference/camera.md.
+
+[namespace]
+name = "camera"
+since = "0.1"
+doc = """The camera the game draws with: read it each frame, and set a view in its place under the claim `camera` (one \
+mod at a time: a first-person mod and a photo mode cannot both own it)."""
+
+[[function]]
+name = "state"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+cache = "frame"
+doc = """The camera in this game frame, or null when the game has no gameplay camera (the title screen, loading). The \
+record is frozen, and the same object for every call within one game frame (its `frame` says which)."""
+returns = { type = "CameraState?", doc = "The camera in this frame, or null." }
+
+[[function]]
+name = "override"
+since = "0.1"
+permission = "camera.write"
+contexts = ["mod"]
+features = ["camera.override.near", "camera.override.drivePlayerFacing", "camera.override.collide", "camera.override.roll", "camera.override.lens"]
+doc = """Sets the view in place of the game's camera, from the next view the game builds, taking the claim `camera`. It \
+starts where the game's camera is (and its field of view, unless `rig` gives one); its handle's `setPosition`, \
+`setTarget` and `setFov` move it. Releasing the handle, or the mod stopping, gives the view back to the game at once. \
+A cutscene's camera is overridden too: release in a cutscene if the mod should not."""
+params = [{ name = "rig", type = "CameraRig", optional = true, doc = "Where it starts; left out, where the game's camera is." }]
+returns = { type = "CameraOverride", doc = "The override, live until it is released or the mod stops." }
+throws = ["ClaimError"]
+
+[[function]]
+name = "setFovScale"
+since = "0.1"
+permission = "camera.write"
+contexts = ["mod"]
+doc = """Scales the gameplay camera's vertical field of view by a factor of the mod's, from the next view the game \
+builds: 1 is the game's own angle, 1.5 half as wide again, 0.5 half as wide. Every mod's factor multiplies, and the \
+angle drawn is kept within 5 to 140 degrees. Only the gameplay view changes: a cutscene's or a conversation's camera \
+keeps its angle, and so do portraits, reflections and the UI. No claim: it is not an override, and an override with a \
+`fov` sets the angle in its place. Each call replaces the mod's factor; 1, or the mod stopping, takes it away. Applied \
+by the game's own lens with no script running. An ArgumentError outside 0.1 to 10."""
+params = [{ name = "scale", type = "number", doc = "The factor on the game's angle, 0.1 to 10 (1: the game's)." }]
+
+[[function]]
+name = "follow"
+since = "0.1"
+permission = "camera.write"
+contexts = ["mod"]
+method = true
+doc = """Puts the override's eye on an actor in Hero's place: from then on it is the actor's feet plus the rig's \
+`offset`, turned with the actor's facing, worked out where the game builds its view (no frame of delay), as \
+`attach: "player"` is on Hero; `setOffset` moves it and `setPosition` is a ContextError. Any actor the mod has, Hero \
+too. Once the actor is gone (it died, despawned, or the map changed) the game's own view is drawn until the mod \
+releases the override or follows another. To follow a bone of a model (Hero's head for a first-person view), attach a \
+hidden actor to that bone with `actors.attach` and follow it (docs/modding/camera.md)."""
+params = [
+  { name = "view", type = "CameraOverride", doc = "The mod's override." },
+  { name = "actor", type = "Actor", doc = "The actor its eye follows." },
+]
+returns = { type = "bool", doc = "True when the eye follows it; false when the actor is not listed now (gone, or the actors are not watched)." }
+throws = ["StaleHandleError"]

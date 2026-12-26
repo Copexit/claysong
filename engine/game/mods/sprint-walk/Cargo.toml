@@ -1,0 +1,28 @@
+[package]
+name = "sysmod-sprint-walk"
+description = "Sprint and walk, a system mod: Hero sprints without rolling while Sprint is held or toggled, and the Walk key's rows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "sysmod_sprint_walk"
+
+[dependencies]
+api.workspace = true
+game-core.workspace = true
+game-sites.workspace = true
+guest.workspace = true
+thiserror.workspace = true
+
+# (the tests hero the crates the game side is built on with their fake host, as api's do)
+[dev-dependencies]
+game-core = { workspace = true, features = ["fake"] }
+host-sys = { workspace = true, features = ["fake"] }
+guest = { workspace = true, features = ["fake"] }
+game-sites = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

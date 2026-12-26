@@ -1,0 +1,22 @@
+{
+ "Game": "Игра",
+ "Renderer": "Рендерер",
+ "GPU present": "Вывод GPU",
+ "Pacing": "Темп",
+ "Render thread": "Поток рендеринга",
+ "GPU fence": "Барьер GPU",
+ "Game's main thread": "Главный поток игры",
+ "Recording": "Запись",
+ "GPU slot": "Слот GPU",
+ "Idle": "Простой",
+ "Waiting on": "Ожидание",
+ "in parallel": "параллельно",
+ "GPU": "GPU",
+ "GPU time": "Время GPU",
+ "Shaders built": "Собрано шейдеров",
+ "Draws left out": "Пропущено отрисовок",
+ "Base %.0f": "База %.0f",
+ "Base %.0f, %s": "База %.0f, %s",
+ "NR time": "Время NR",
+ "NR VRAM": "NR VRAM"
+}

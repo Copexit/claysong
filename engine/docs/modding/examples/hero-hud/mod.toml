@@ -1,0 +1,20 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/hero-hud"
+name = "Hero HUD"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.tsx"
+permissions = ["state.read", "ui.hud", "ui.window", "gfx.world", "input.read"]
+requires = ["player.state.life", "player.state.maxLife", "player.state.rupees", "player.state.position", "input.action"]
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "rupee_log"
+type = "keybind"
+label = "Show the rupee log"
+default = "F7"
+help = "Shows the window of rupee changes, or hides it. Click the window to use it; click outside it to play."

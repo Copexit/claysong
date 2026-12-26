@@ -1,0 +1,7 @@
+# Every system mod's: packages from mod pack, npm's folder, and the API's types, for editors and tsgo
+# (`Longshot.exe mod types <mod>`, or `mod check --types`, writes them again).
+*.lsmod
+node_modules/
+types/
+# Never commit anything made from the game (docs/modding/tools.md).
+*.skeleton.gltf

@@ -1,0 +1,24 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/ui-cases"
+name = "UI cases"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.tsx"
+permissions = ["state.read", "ui.hud", "ui.window", "ui.settings"]
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "case"
+type = "text"
+label = "Case"
+default = "idle"
+
+[[settings]]
+id = "loud"
+type = "toggle"
+label = "Loud"
+default = false

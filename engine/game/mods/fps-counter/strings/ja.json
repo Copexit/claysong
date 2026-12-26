@@ -1,0 +1,22 @@
+{
+ "Game": "ゲーム",
+ "Renderer": "レンダラー",
+ "GPU present": "GPU 表示",
+ "Pacing": "ペーシング",
+ "Render thread": "描画スレッド",
+ "GPU fence": "GPU フェンス",
+ "Game's main thread": "ゲームのメインスレッド",
+ "Recording": "記録",
+ "GPU slot": "GPU スロット",
+ "Idle": "アイドル",
+ "Waiting on": "待機中",
+ "in parallel": "並行",
+ "GPU": "GPU",
+ "GPU time": "GPU時間",
+ "Shaders built": "シェーダー構築",
+ "Draws left out": "描画の省略",
+ "Base %.0f": "ベース %.0f",
+ "Base %.0f, %s": "ベース %.0f, %s",
+ "NR time": "NR時間",
+ "NR VRAM": "NR VRAM"
+}

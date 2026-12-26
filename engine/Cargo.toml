@@ -1,0 +1,290 @@
+# Claysong's Rust, one Cargo workspace with one Cargo.lock: the builder (docs/dev/reference/builder.md: longshot-builder
+# and its lifter) and longshot-rs, the one staticlib the game links (the game's crates join it as they come).
+# Its dependencies are few and pinned by checksum in Cargo.lock.
+[workspace]
+resolver = "3"
+members = [
+    "builder/crates/a64",
+    "builder/crates/blobstore",
+    "builder/crates/build-assets",
+    "builder/crates/build-core",
+    "builder/crates/build-tools",
+    "builder/crates/build-compile",
+    "builder/crates/build-driver",
+    "builder/crates/crash",
+    "builder/crates/net-broker",
+    "builder/crates/game-files",
+    "builder/crates/gen-shaders",
+    "builder/crates/cfg",
+    "builder/crates/image",
+    "builder/crates/sites",
+    "builder/crates/edits",
+    "builder/crates/mir",
+    "builder/crates/sem",
+    "builder/crates/llvm",
+    "builder/crates/lift",
+    "builder/crates/passes",
+    "builder/crates/profile",
+    "builder/crates/release",
+    "builder/crates/launcher-profile",
+    "builder/crates/claysong-builder",
+    "builder/crates/claysong-packager",
+    "builder/crates/ui",
+    "builder/crates/synthetic-game",
+    "builder/crates/android-seed",
+    "claysong-rs",
+    "game/crates/guest",
+    "game/crates/host-sys",
+    "game/crates/game-core",
+    "game/crates/cloth",
+    "game/crates/occ-raster",
+    "game/crates/site-table",
+    "game/crates/game-sites",
+    "game/crates/schema",
+    "game/crates/content",
+    "game/crates/api",
+    "game/crates/script",
+    "game/crates/mod-format",
+    "game/crates/mod-manifest",
+    "game/crates/named-enum",
+    "game/crates/strict-json",
+    "game/crates/mods-stamp",
+    "game/crates/code-mods",
+    "game/crates/key-names",
+    "game/crates/ts-transform",
+    "game/crates/profile-mods",
+    "game/crates/mod-archive",
+    "game/crates/mod-store",
+    "game/crates/modtool",
+    "game/crates/effect-compiler",
+    "game/crates/claysong-game",
+    "game/crates/ui",
+    "game/tools/schema-gen",
+    "game/tools/ffi-gen",
+    # (the native system mods with code: one crate each, game/mods/<name>; the TypeScript ones and the declarations alone
+    # beside them are no crates)
+    "game/mods/cheats",
+    "game/mods/hdr",
+    "game/mods/grass",
+    "game/mods/scene",
+    "game/mods/shadows",
+    "game/mods/prompts",
+    "game/mods/sprint-walk",
+    "game/mods/camera-centering",
+    "game/mods/voice-language",
+    "game/mods/widescreen",
+]
+# (third_party/'s crates are not members, so not linted or tested here: renhdrum is built apart (scripts/renhdrum.py), and
+# oxc-formatter's two are path dependencies by the manifests of game/crates/oxc-formatter and oxc-formatter-core)
+exclude = ["third_party", "game/crates/oxc-formatter", "game/crates/oxc-formatter-core"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+rust-version = "1.99"
+
+[workspace.dependencies]
+# (build-assets: the one frame of the game's own movie the Steam banner is made from. re_rav1d is dav1d in Rust,
+# BSD-2-Clause, with no "asm" feature: no nasm or C compiler to build it)
+re_rav1d = { version = "=0.1.3", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
+matroska-demuxer = "=0.8.1"
+a64 = { path = "builder/crates/a64" }
+blobstore = { path = "builder/crates/blobstore" }
+build-assets = { path = "builder/crates/build-assets" }
+build-core = { path = "builder/crates/build-core" }
+build-tools = { path = "builder/crates/build-tools", default-features = false }
+build-compile = { path = "builder/crates/build-compile" }
+build-driver = { path = "builder/crates/build-driver" }
+crash = { path = "builder/crates/crash" }
+game-files = { path = "builder/crates/game-files" }
+gen-shaders = { path = "builder/crates/gen-shaders" }
+cfg = { path = "builder/crates/cfg" }
+image = { path = "builder/crates/image" }
+site-table = { path = "game/crates/site-table" }
+sites = { path = "builder/crates/sites" }
+edits = { path = "builder/crates/edits" }
+mir = { path = "builder/crates/mir" }
+sem = { path = "builder/crates/sem" }
+llvm = { path = "builder/crates/llvm" }
+lift = { path = "builder/crates/lift" }
+passes = { path = "builder/crates/passes" }
+profile = { path = "builder/crates/profile" }
+release = { path = "builder/crates/release" }
+ui = { path = "builder/crates/ui" }
+launcher-profile = { path = "builder/crates/launcher-profile" }
+guest = { path = "game/crates/guest" }
+host-sys = { path = "game/crates/host-sys" }
+game-core = { path = "game/crates/game-core" }
+cloth = { path = "game/crates/cloth" }
+occ-raster = { path = "game/crates/occ-raster" }
+game-sites = { path = "game/crates/game-sites" }
+schema = { path = "game/crates/schema" }
+content = { path = "game/crates/content" }
+api = { path = "game/crates/api" }
+script = { path = "game/crates/script" }
+claysong-game = { path = "game/crates/claysong-game" }
+mod-format = { path = "game/crates/mod-format" }
+mod-manifest = { path = "game/crates/mod-manifest" }
+mod-archive = { path = "game/crates/mod-archive" }
+named-enum = { path = "game/crates/named-enum" }
+strict-json = { path = "game/crates/strict-json" }
+mods-stamp = { path = "game/crates/mods-stamp" }
+code-mods = { path = "game/crates/code-mods" }
+key-names = { path = "game/crates/key-names" }
+ts-transform = { path = "game/crates/ts-transform" }
+profile-mods = { path = "game/crates/profile-mods" }
+mod-store = { path = "game/crates/mod-store" }
+modtool = { path = "game/crates/modtool" }
+net-broker = { path = "builder/crates/net-broker" }
+effect-compiler = { path = "game/crates/effect-compiler" }
+game-ui = { path = "game/crates/ui" }
+# (the native system mods, for longshot-game's list)
+sysmod-camera-centering = { path = "game/mods/camera-centering" }
+sysmod-cheats = { path = "game/mods/cheats" }
+sysmod-hdr = { path = "game/mods/hdr" }
+sysmod-grass = { path = "game/mods/grass" }
+sysmod-scene = { path = "game/mods/scene" }
+sysmod-shadows = { path = "game/mods/shadows" }
+sysmod-prompts = { path = "game/mods/prompts" }
+sysmod-sprint-walk = { path = "game/mods/sprint-walk" }
+sysmod-voice-language = { path = "game/mods/voice-language" }
+sysmod-widescreen = { path = "game/mods/widescreen" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry"] }
+miniz_oxide = "0.8"
+# (mod shaders: a screen effect's GLSL to SPIR-V with glslang inside the builder, linked statically, so no player or
+#  author installs it; naga's GLSL reader takes no combined sampler2D, the template's picture. The library is tools.lock's
+#  `shaderc`, this crate's own C++ built once (builder/tools/<system>/shaderc.sh), named by SHADERC_LIB_DIR
+#  (.cargo/config.toml: the checkout's toolchain/shaderc); a checkout without it compiles the C++ with CMake)
+shaderc = { version = "=0.10.1", features = ["prefer-static-linking"] }
+thiserror = "2.0"
+sha1_smol = "1.0"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Power", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+# (preserve_order: a mod.toml's tables read in the order written, as the schema crate keeps a JSON object's; the few
+# readers whose result hung on sorted keys sort them themselves)
+toml = { version = "1.1", features = ["preserve_order"] }
+ruzstd = "=0.8.3"
+# (build-driver: the pack a release's program carries, read from its own file, mapped)
+memmap2 = "=0.9.12"
+lz4_flex = { version = "=0.14.0", default-features = false, features = ["std", "safe-decode", "checked-decode"] }
+sha2 = "=0.10.9"
+# (modtool: a mod repo's signature, Ed25519 over claysong-repo.json, and its key in base64; verify only, no RNG)
+ed25519-dalek = { version = "=2.2.0", default-features = false, features = ["std"] }
+# (modtool: mod publish --new-key, an author's Ed25519 seed from the OS; already in the lock through rand_core)
+getrandom = "=0.2.17"
+base64 = "=0.23.1"
+# (release: the release key's ECDSA P-256 signature of SHA256SUMS checked, pure Rust)
+p256 = { version = "=0.13.2", default-features = false, features = ["ecdsa", "std"] }
+libc = "=0.2.191"
+# (api's tests: mod.toml's JSON Schema checked against the built-in mods, the examples and the shared vectors; no
+#  HTTP or file resolving)
+jsonschema = { version = "=0.29.1", default-features = false }
+# (build-assets: the button prompts' fonts and pictures, the pipeline lists' xz, the icon's JPEG, all pure Rust)
+ab_glyph_rasterizer = "=0.1.10"
+crc32fast = "=1.5.5"
+flate2 = "=1.1.11"
+lzma-rs = "=0.3.0"
+png = "=0.18.1"
+ttf-parser = { version = "=0.25.1", default-features = false, features = ["std", "glyph-names"] }
+zune-jpeg = "=0.5.15"
+# (the builder's windows, builder/crates/ui: Slint with only its winit back end and software renderer (compat-1-18 is
+# Slint's required marker, no code); rfd's file chooser
+# with no GTK: Windows' own, the XDG desktop portal on Linux)
+slint = { version = "=1.18.1", default-features = false, features = ["compat-1-18", "backend-winit", "renderer-software"] }
+slint-build = { version = "=1.18.1", default-features = false, features = ["compat-1-18", "renderer-software"] }
+fontique = { version = "=0.11.1", default-features = false, features = ["fontconfig-dlopen"] }
+rfd = { version = "=0.17.2", default-features = false, features = ["xdg-portal"] }
+# (the game's TypeScript compiler: the release and the features the C build linked, game/DESIGN.md "Libraries")
+oxc_allocator = { version = "=0.157.0", default-features = false }
+oxc_ast = { version = "=0.157.0", default-features = false }
+oxc_codegen = { version = "=0.157.0", default-features = false, features = ["sourcemap"] }
+oxc_diagnostics = { version = "=0.157.0", default-features = false }
+oxc_isolated_declarations = { version = "=0.157.0", default-features = false }
+oxc_parser = { version = "=0.157.0", default-features = false, features = ["regular_expression"] }
+oxc_semantic = { version = "=0.157.0", default-features = false }
+oxc_span = { version = "=0.157.0", default-features = false }
+# (modtool: the parser's module record, what `mod check` reads of a module's imports)
+oxc_syntax = { version = "=0.157.0", default-features = false }
+oxc_transformer = { version = "=0.157.0", default-features = false }
+# (modtool's `mod vendor`: where Node and the bundlers find an npm package's files (package.json's exports and their
+# conditions, main and module, node_modules folders), oxc's resolver. A release line of its own, sharing no crate with
+# the compiler above; any release builds against it, so the newest is pinned)
+oxc_resolver = { version = "=11.24.3", default-features = false }
+# (mod-format: oxc's formatter, the engine of oxfmt, for the builder's `mod format` (modtool). oxc does not publish it
+# (publish = false), so its two crates are copied from oxc's repository at the commit of the compiler's release (tag
+# crates_v0.157.0), third_party/oxc-formatter; the oxc crates they share with the compiler are crates.io's, so the
+# binary holds one copy of each)
+oxc_formatter = { path = "game/crates/oxc-formatter", default-features = false }
+oxc_formatter_core = { path = "game/crates/oxc-formatter-core" }
+# (script's and cloth's build dependency: QuickJS-ng's C and the cloth kernels' C++ compiled for each target,
+# game/DESIGN.md "Libraries")
+cc = "=1.11.3"
+# (longshot-game: the mods' Ogg Vorbis sounds, decoded whole and streamed a packet at a time; pure, safe Rust, no C,
+# game/DESIGN.md "Libraries")
+lewton = "=0.10.2"
+# (game-ui, the mods' UI in Rust, game/crates/ui/DESIGN.md: taffy's flexbox and grid; parley's text
+# layout with its complex scripts (HarfRust's shaping, ICU's segmenting); the glyphs' outlines read by skrifa, parley's
+# own version, so the game has one font reader, and rasterised by zeno; lyon's tessellator for Canvas paths)
+taffy = { version = "=0.16.0", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout", "content_size"] }
+parley = { version = "=0.13.0", default-features = false, features = ["std"] }
+skrifa = { version = "=0.49.0", default-features = false, features = ["std"] }
+zeno = { version = "=0.3.3", default-features = false, features = ["std", "eval"] }
+lyon_tessellation = "=1.0.20"
+# (ffi-gen, a dev tool: game/game.h written from longshot-game's exports; its library alone, no command line. Never in
+# the game's or the builder's build)
+cbindgen = { version = "=0.29.4", default-features = false }
+
+[workspace.lints.rust]
+# (deny, not forbid: build-core/src/sys.rs's Windows module (Win32), build-core/src/vulkan.rs (the Vulkan loader's queries,
+# doctor's) and game-files/src/disk.rs's statvfs allow it)
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+debug = "line-tables-only"
+# (an arithmetic overflow on what a .nup or a game folder says stops the build with internal_error, never wraps into
+# a wrong size or place; dist inherits it)
+overflow-checks = true
+
+# The builder players get, and what its times are measured with: the release build, optimised across crates (fat
+# LTO, one codegen unit). Slower to build than `release` (a developer's), a little faster to run. `cargo build
+# --profile dist -p longshot-builder`.
+[profile.dist]
+inherits = "release"
+# (thin, not fat: the same game build time (a cold build 2:14 against 2:15), the program 2.5 times faster to build
+# (63 s against 155 s on a 7900X; the release's server runner has 2 cores); 34.7 MB against 25.9 MB)
+lto = "thin"
+codegen-units = 16
+# (no debug info generated: the line tables were most of the program's size, and making them most of its compile, which
+# strip = "debuginfo" then threw away. The symbols stay, so a panic's backtrace names its functions (no files or lines);
+# strip = "debuginfo" still takes out what the standard library comes with)
+debug = false
+strip = "debuginfo"
+
+# (longshot-builder's build.rs compresses the game's Rust a release carries with ruzstd: optimised there too, where a
+# build script's dependencies are not by default)
+[profile.dist.package."ruzstd@0.8.3"]
+opt-level = 3
+
+# What links into the game (longshot-rs's liblongshot_rs.a): the release build, a panic stopping the game at once
+# (no unwinding into the host's C, which can't take it). `cargo build --profile game -p longshot-rs`.
+[profile.game]
+inherits = "release"
+panic = "abort"
+# (unlike the builder's: an overflow there stops a build with an error, here it would abort the game mid-frame, a
+# player's run lost to a guest value no check foresaw. The game wraps, as its C did; where a guest value's arithmetic
+# matters (a size, an address), the code says so with checked_*/wrapping_*)
+overflow-checks = false
+# (optimised across its crates, as one unit: the hooks call through guest, host-sys and game-sites on every hit, and
+# those small functions only inline across crates with LTO. The CPU level is the C's, given by the builder: rust.rs
+# cc_env's -Ctarget-cpu)
+# (thin, not fat: a cold build of the game's Rust here took 96 s thin against 210 s fat, and 86 s with release's own
+# settings, thin-local and 16 units)
+lto = "thin"
+codegen-units = 1

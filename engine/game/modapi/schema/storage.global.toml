@@ -1,0 +1,15 @@
+# storage.global: the mod's data with the mod, for all play on this PC. A Store (types.toml); api::storage;
+# docs/modding/storage.md.
+#
+# The name `global`: Lua 5.5 reserves it for its global declarations. It is kept (the schema crate's RESERVED list,
+# game/crates/schema/src/load.rs, does not hold it): the Lua adapter, after 1.0, is built with LUA_COMPAT_GLOBAL, under
+# which `global` is a keyword only at the start of a declaration, so `storage.global.get(k)` reads the same in Lua as
+# in JavaScript; without that, a Lua script would write storage["global"]. Decided with the storage reshape (docs/modding/storage.md#the-three-scopes).
+
+[namespace]
+name = "storage.global"
+since = "0.1"
+implements = "Store"
+doc = """Data that lives with the mod, for all play on this PC: caches, records, things true across every save and \
+every mod list. Written to the disk in the background about a second after the last change, and when the game \
+closes. Quota: 16 MB (16777216 bytes) a mod."""

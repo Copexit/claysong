@@ -1,0 +1,18 @@
+[package]
+name = "schema-gen"
+description = "Writes the mod API's schema outputs into the repository (claysong.d.ts, the reference, the permission table, schema.json); --check compares"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "schema-gen"
+path = "src/main.rs"
+
+[dependencies]
+schema.workspace = true
+
+[lints]
+workspace = true

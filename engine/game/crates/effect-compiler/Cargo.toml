@@ -1,0 +1,18 @@
+[package]
+name = "effect-compiler"
+description = "A mod's screen effect compiled from its GLSL, in the game at a mod's start (cached by source and compiler) and in the mod tools: shaderc, glslang inside"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+api.workspace = true
+sha2.workspace = true
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+shaderc.workspace = true
+
+[lints]
+workspace = true

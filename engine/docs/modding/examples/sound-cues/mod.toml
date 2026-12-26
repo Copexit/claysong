@@ -1,0 +1,19 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/sound-cues"
+name = "Sound Cues"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["audio", "actors.read", "input.read"]
+requires = ["audio.load", "audio.play", "audio.playOn", "actors.died", "input.action"]
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "ping"
+type = "keybind"
+label = "Ping"
+default = "F7"

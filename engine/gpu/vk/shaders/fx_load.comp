@@ -1,0 +1,16 @@
+#version 450
+// (claysong) The picture at a screen effect's point into the effects' own RGBA16F image (gpu/vk/vk_effects.cpp), as linear
+// colour, the template's (docs/modding/gfx.md): the gameplay upscale's input is the square root of the scene's colour
+// (kSquare on: squared back), its output linear already.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D src;
+layout(binding = 1, rgba16f) uniform writeonly image2D dst;
+layout(push_constant) uniform P { ivec2 size; } pc;
+layout(constant_id = 0) const bool kSquare = false;
+void main() {
+    const ivec2 g = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(g, pc.size))) return;
+    vec3 c = max(texelFetch(src, g, 0).rgb, vec3(0.0));
+    if (kSquare) c *= c;
+    imageStore(dst, g, vec4(c, 1.0));
+}

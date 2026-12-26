@@ -1,0 +1,10 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/voice-language"
+name = "Voice language"
+version = "1.0.0"
+description = "The game's Voice Language option, saved in an earlier session, applied to the voices from the start."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = []
+system = { enabled = "always" }

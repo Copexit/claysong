@@ -1,0 +1,30 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/damage"
+name = "Damage taken"
+version = "2.0.0"
+description = "How much health Hero loses from a hit: half, normal, double or quadruple, a Debug tool."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["state.write", "settings.read"]
+multiplayer = "all"
+reads = ["system/cheats:debug_tools"]
+system = { enabled = "always" }
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "damage_taken"
+type = "choice"
+label = "Damage taken"
+help = "How much health Hero loses from a hit. Normal is unchanged. Half rounds up to the next quarter heart. Changes apply at once; healing is unchanged. Heart protection takes priority. Enable cheats Off makes it Normal until they are on again."
+options = ["Half", "Normal", "Double", "Quadruple"]
+default = 1
+place = { tab = "cheats", after = "heart_protection", order = 20 }
+store = "options"
+legacyId = 55
+presetExempt = true
+shownIf = "system/cheats:debug_tools"

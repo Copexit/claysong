@@ -1,0 +1,37 @@
+[package]
+name = "game-ui"
+description = "The mods' UI in Rust: host-checked ops, the trees, styles, taffy layout, parley text, the draw list"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+named-enum.workspace = true
+# (the keys' names, one table: a Keybind's value)
+key-names.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+taffy.workspace = true
+parley.workspace = true
+skrifa.workspace = true
+zeno.workspace = true
+lyon_tessellation.workspace = true
+
+# (the reference renderer, `reference`: the draw list drawn on the CPU with the shaders' own formulas, for the
+# snapshot tests and `mod test`; png writes its pictures)
+png = { workspace = true, optional = true }
+
+[features]
+default = ["complex-scripts"]
+# (parley's dictionary line breaking for CJK, Thai, Khmer, Lao and Myanmar: its binary-size cost is the spike's
+# metrics', ui_metrics)
+complex-scripts = ["parley/complex-scripts"]
+reference = ["dep:png"]
+
+[dev-dependencies]
+game-ui = { path = ".", features = ["reference"] }
+
+[lints]
+workspace = true

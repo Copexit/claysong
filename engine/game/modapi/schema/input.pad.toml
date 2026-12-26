@@ -1,0 +1,33 @@
+# input.pad: the controller as the game reads it, and the filter on it (spec 8.2's filter shape, 9.9).
+
+[namespace]
+name = "input.pad"
+since = "0.1"
+doc = "The controller as the game reads it: its state each frame, and a filter on what the game reads."
+
+[[function]]
+name = "state"
+since = "0.1"
+permission = "input.read"
+contexts = ["mod"]
+cache = "frame"
+doc = """The controller as the player holds it in this game frame, before any mod's filter or press. The record is \
+frozen, and the same object for every call within one game frame (its `frame` says which)."""
+returns = { type = "PadState", doc = "The controller in this frame." }
+
+[[filter]]
+name = "intercept"
+since = "0.1"
+permission = "input.write"
+phase = "acquire"
+order = 0
+draft = "PadState"
+readonly = ["frame", "connected", "device", "gyro"]
+claim = "input.pad"
+doc = """Changes what the game reads from the controller: `filter(draft)` is called once a game frame, after the \
+frame's events, with the controller as the player holds it (or as the mod before this one left it: filters chain in \
+load order), and what it leaves in the draft is what the game reads until the next frame. Set buttons and stick \
+values in it; `draft.cancel()` gives the game nothing this frame (no button, the sticks at rest) and runs no later \
+filter. A filter adds at most one frame of delay to the controller while it is on; with none, the game reads the \
+controller as it always does. A filter that throws is skipped for that frame (the draft as the filter before it left \
+it), and counts as a fault."""

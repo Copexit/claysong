@@ -1,0 +1,21 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/camera-centering"
+name = "Camera centering"
+version = "1.0.0"
+description = "Disable camera centering: the camera no longer turns by itself toward the direction Hero moves."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = []
+system = { enabled = "always" }
+
+[[settings]]
+id = "disable_camera_centering"
+type = "toggle"
+label = "Disable camera centering"
+help = "Stops the camera gradually turning toward the direction you move, useful with native mouse look. Off keeps the game's standard behavior. Manual camera controls and recentering still work."
+default = false
+place = { tab = "controls", section = "general", order = 20 }
+store = "options"
+legacyId = 45
+presetExempt = true

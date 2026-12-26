@@ -1,0 +1,88 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/colour-filter"
+name = "Colour Filter"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["gfx.shader"]
+requires = ["gfx.outputEffect"]
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "look"
+type = "choice"
+label = "Look"
+options = ["None", "Sepia", "Black and white"]
+default = 0
+
+[[settings]]
+id = "lookAmount"
+type = "slider"
+label = "Look strength"
+min = 0
+max = 100
+step = 5
+default = 100
+unit = "%"
+
+[[settings]]
+id = "exposure"
+type = "slider"
+label = "Exposure"
+min = -2
+max = 2
+step = 0.1
+default = 0
+unit = "EV"
+
+[[settings]]
+id = "contrast"
+type = "slider"
+label = "Contrast"
+min = 50
+max = 150
+step = 5
+default = 100
+unit = "%"
+
+[[settings]]
+id = "saturation"
+type = "slider"
+label = "Saturation"
+min = 0
+max = 200
+step = 5
+default = 100
+unit = "%"
+
+[[settings]]
+id = "tint"
+type = "color"
+label = "Tint"
+default = "#ffffff"
+help = "Multiplies the picture's colour: white is none."
+
+[[settings]]
+id = "vignette"
+type = "slider"
+label = "Vignette"
+min = 0
+max = 100
+step = 5
+default = 0
+unit = "%"
+
+[[settings]]
+id = "compare"
+type = "slider"
+label = "Before and after"
+min = 0
+max = 100
+step = 5
+default = 0
+unit = "%"
+help = "0: off. Otherwise the picture as it is left of that share of the width, filtered right of it."

@@ -1,0 +1,11 @@
+Claysong on-device toolchain (clang + lld + llvm-ar for aarch64 Android, plus a C sysroot)
+
+The build scripts in scripts/ (build-llvm.sh, make-sysroot.sh, package.sh) are derived from Recompia's
+tools/android/ondevice/ scripts (Recompia project, upstream https://github.com/Dittobyte/Recompia, GPL-3.0-or-later), used and modified under the
+GNU General Public License version 3 or later. Each script keeps its SPDX-License-Identifier line and states, in its
+header, what was changed for Claysong and when (GPL-3.0 section 5a). scripts/smoke.sh is new, same license.
+Credit and thanks to the Recompia authors for the recipe (LLVM multicall build for Android, sysroot layout, packaging).
+
+The built files contain third-party software under their own licenses; see THIRD_PARTY.md (also inside
+claysong-toolchain.tar). Full license texts: llvm-project-19.1.7.src/llvm/LICENSE.TXT (Apache-2.0 WITH LLVM-exception)
+and the Android NDK NOTICE (shipped as NOTICE.ndk inside the archive).

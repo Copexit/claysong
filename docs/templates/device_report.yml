@@ -1,0 +1,119 @@
+name: Device Performance Report
+description: Submit a verified hardware compatibility and performance measurement for DEVICE-TIERS.md.
+title: "[Device Report]: "
+labels: ["device-report", "qa"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template to report measured performance on a Tier 1 or Tier 2 device.
+        **Picture-first rule:** No FPS claim counts unless paired with a locally verified reference screenshot captured at the same in-game timestamp (seconds after Load) and validated by `qa/check_reference_shot.py` plus visual inspection.
+        **NEVER** upload copyrighted game screenshots to this issue; paste only the validator JSON summary and local verification confirmation.
+
+  - type: checkboxes
+    id: verification_rules
+    attributes:
+      label: Mandatory Verification Rules
+      options:
+        - label: I ran `qa/check_reference_shot.py` at the exact reference timestamp and confirmed visual completeness (no missing foliage, grass, flowers, NPCs, shadows, or fog).
+          required: true
+        - label: I have NOT uploaded or linked any copyrighted game screenshots, dumps, or save files in this issue.
+          required: true
+        - label: I used oblique scene labels only (e.g. "Village Spawn (Slot 0)") with zero game/franchise/place/character names.
+          required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Claysong Build / Tag
+      placeholder: "v0.1.1"
+    validations:
+      required: true
+
+  - type: input
+    id: device_model
+    attributes:
+      label: Device Model & Form Factor
+      placeholder: "e.g. Flagship Bar Phone / Foldable / Dual-Screen Handheld"
+    validations:
+      required: true
+
+  - type: input
+    id: soc_gpu
+    attributes:
+      label: SoC & GPU
+      placeholder: "e.g. Snapdragon 8 Gen 3 / Adreno 750"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: ram
+    attributes:
+      label: RAM Capacity
+      options:
+        - 12 GB
+        - 16 GB
+        - 24 GB
+        - Other (specify in notes)
+    validations:
+      required: true
+
+  - type: input
+    id: driver
+    attributes:
+      label: Vulkan GPU Driver
+      description: Specify bundled Turnip version or stock system driver version.
+      placeholder: "Turnip (bundled pinned vXX.X)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: preset
+    attributes:
+      label: Graphics Preset
+      options:
+        - Performance
+        - Balanced
+        - Quality
+        - Custom (describe in notes)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: cooling
+    attributes:
+      label: Cooling Condition
+      description: Always report passive and actively cooled runs separately.
+      options:
+        - Passive (no external cooler)
+        - Active (external clip-on cooler / handheld fan)
+    validations:
+      required: true
+
+  - type: input
+    id: display_settings
+    attributes:
+      label: Resolution, Upscaler, Panel Refresh & Frame Cap
+      placeholder: "683x384 -> 2048x1152 (SGSR1), 120 Hz panel, 30 fps cap, HDR Auto"
+    validations:
+      required: true
+
+  - type: textarea
+    id: metrics
+    attributes:
+      label: Measured Performance & Validator Output
+      description: Include Mean FPS, 1% Low FPS, GPU cycles/frame (if captured), Scene & Timestamp (s after Load), and the `check_reference_shot.py` JSON verdict.
+      placeholder: |
+        - Scene & Timestamp: Village Spawn (Slot 0), +15s after Load
+        - Mean FPS: 30.0
+        - 1% Low FPS: 28.4
+        - Thermal / Memory Notes: 60-min soak passed, no lmkd kills
+        - Validator Verdict: PASS (corr=0.98, mad=0.02)
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional Observations
+      description: Foldable cover/inner transitions, controller hot-plug, audio stability, or thermal throttling notes.

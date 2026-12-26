@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="logs_title">Protokolle</string>
+    <string name="logs_row_detail">Das Protokoll jeder Spielsitzung, zum Teilen oder Löschen</string>
+    <string name="logs_note">Das Protokoll jeder Spielsitzung wird hier aufbewahrt (die neuesten 40 und das aktuelle). Ein Protokoll kann geteilt werden, um ein Problem zu melden. Protokolle werden unverändert geteilt.</string>
+    <string name="logs_export_all">Alle Protokolle exportieren</string>
+    <string name="logs_export_progress">Packe %1$d von %2$d</string>
+    <string name="logs_empty">Noch keine Spielsitzung.</string>
+    <string name="logs_latest">Neueste</string>
+    <string name="logs_end_crash">Unerwartet beendet</string>
+    <string name="logs_end_device_lost">GPU-Gerät verloren</string>
+    <string name="logs_end_low_memory">Wegen wenig Speicher geschlossen</string>
+    <string name="logs_share">Teilen</string>
+    <string name="logs_delete">Löschen</string>
+    <string name="logs_delete_confirm">Protokoll vom %1$s löschen?</string>
+    <string name="logs_failed">Das Protokoll konnte nicht geteilt werden: %1$s</string>
+</resources>

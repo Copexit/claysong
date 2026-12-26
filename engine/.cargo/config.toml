@@ -1,0 +1,4 @@
+# The library the mods' shader compiler links (Cargo.toml's shaderc): tools.lock's, where `mise run tools` puts it in a
+# checkout. A variable that is set already wins (a cross build's: scripts/longshot_builder.py, build-compile's rust.rs).
+[env]
+SHADERC_LIB_DIR = { value = "toolchain/shaderc/lib", relative = true }

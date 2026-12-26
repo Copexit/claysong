@@ -1,0 +1,3064 @@
+{
+ "about": "Shared test vectors for mod.json and the dependency resolver (docs/modding/manifest.md). host/mod_manifest.c and host/mod_resolve.c pass them (tests/test_mod_manifest.py); the launcher's C# resolver must pass the same file. A manifest case is valid, or refused naming the top-level field at fault (\"\" for the file itself). A resolve case lists the mods that load, in load order, as id@version, and every enabled mod that does not, in the list's order, with its reason code and the mod, feature, build or claim it names (null for none). claysong and api are this Claysong's release and API version; game_build null and features null are not checked.",
+ "cases": [
+  {
+   "name": "the least a manifest holds (a file-only mod)",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0"
+   }
+  },
+  {
+   "name": "the spec's example",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.2.0",
+    "license": "MIT",
+    "api": "0.3",
+    "runtime": "js",
+    "entry": "main.js",
+    "game": {
+     "builds": [
+      "*"
+     ]
+    },
+    "permissions": [
+     "state.read",
+     "ui.hud",
+     "ui.settings",
+     "storage"
+    ],
+    "optionalPermissions": [
+     "net:wss://tracker.example.org"
+    ],
+    "dependencies": [
+     "mooki/item-names >= 2.0.0",
+     "? ana/minimap >= 1.1.0",
+     "! old/heart-hud"
+    ],
+    "requires": [
+     "player.life"
+    ],
+    "claims": [],
+    "multiplayer": "local",
+    "saves": "shared",
+    "settings": [],
+    "defaultLanguage": "USen"
+   }
+  },
+  {
+   "name": "unknown fields are ignored",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "homepage": "https://example.org",
+    "tags": [
+     "hud"
+    ]
+   }
+  },
+  {
+   "name": "a byte order mark before the object",
+   "valid": true,
+   "text": "﻿{\"id\": \"mooki/hd-grass\", \"name\": \"HD Grass\", \"version\": \"1.0.0\"}"
+  },
+  {
+   "name": "every dependency form",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "dependencies": [
+     "claysong >= 0.9.0",
+     "a/b",
+     "? a/c >= 1.1",
+     "(?) a/d",
+     "~ a/e = 2.0.0",
+     "! a/f",
+     "a/g<2",
+     "a/h <= 1.0.0",
+     "a/i > 0.1"
+    ]
+   }
+  },
+  {
+   "name": "a network origin with a port",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "permissions": [
+     "net:wss://tracker.example.org:443"
+    ]
+   }
+  },
+  {
+   "name": "replaces as one id",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "replaces": "old/hd-grass"
+   }
+  },
+  {
+   "name": "replaces as a list",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "replaces": [
+     "old/hd-grass",
+     "older/grass"
+    ]
+   }
+  },
+  {
+   "name": "items.grant with multiplayer all",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "permissions": [
+     "items.grant"
+    ],
+    "multiplayer": "all"
+   }
+  },
+  {
+   "name": "ids with . _ -",
+   "valid": true,
+   "manifest": {
+    "id": "mooki.dev/hd_grass-2",
+    "name": "HD Grass",
+    "version": "1.0.0"
+   }
+  },
+  {
+   "name": "game builds named",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "game": {
+     "builds": [
+      "e0f3ccfa",
+      "0123456789abcdef"
+     ]
+    }
+   }
+  },
+  {
+   "name": "a content mod declares the api it read",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "api": "0.3"
+   }
+  },
+  {
+   "name": "settings are objects",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "size",
+      "type": "slider",
+      "label": "Size",
+      "min": 50,
+      "max": 200
+     }
+    ]
+   }
+  },
+  {
+   "name": "not an object",
+   "valid": false,
+   "field": "",
+   "text": "[]"
+  },
+  {
+   "name": "not JSON: a trailing comma",
+   "valid": false,
+   "field": "",
+   "text": "{\"id\": \"a/b\", \"name\": \"x\", \"version\": \"1.0.0\",}"
+  },
+  {
+   "name": "a key twice",
+   "valid": false,
+   "field": "",
+   "text": "{\"id\": \"a/b\", \"name\": \"x\", \"version\": \"1.0.0\", \"name\": \"y\"}"
+  },
+  {
+   "name": "a lone surrogate",
+   "valid": false,
+   "field": "",
+   "text": "{\"id\": \"a/b\", \"name\": \"x\\ud800\", \"version\": \"1.0.0\"}"
+  },
+  {
+   "name": "\\u0000 in a string",
+   "valid": false,
+   "field": "",
+   "text": "{\"id\": \"a/b\", \"name\": \"x\\u0000\", \"version\": \"1.0.0\"}"
+  },
+  {
+   "name": "text after the object",
+   "valid": false,
+   "field": "",
+   "text": "{\"id\": \"mooki/hd-grass\", \"name\": \"HD Grass\", \"version\": \"1.0.0\"} {}"
+  },
+  {
+   "name": "no id",
+   "valid": false,
+   "field": "id",
+   "manifest": {
+    "name": "HD Grass",
+    "version": "1.0.0"
+   }
+  },
+  {
+   "name": "an id with capitals",
+   "valid": false,
+   "field": "id",
+   "manifest": {
+    "id": "Mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0"
+   }
+  },
+  {
+   "name": "an id without an owner",
+   "valid": false,
+   "field": "id",
+   "manifest": {
+    "id": "hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0"
+   }
+  },
+  {
+   "name": "an id with two slashes",
+   "valid": false,
+   "field": "id",
+   "manifest": {
+    "id": "a/b/c",
+    "name": "HD Grass",
+    "version": "1.0.0"
+   }
+  },
+  {
+   "name": "an id starting with a separator",
+   "valid": false,
+   "field": "id",
+   "manifest": {
+    "id": "a/-b",
+    "name": "HD Grass",
+    "version": "1.0.0"
+   }
+  },
+  {
+   "name": "an id with two separators together",
+   "valid": false,
+   "field": "id",
+   "manifest": {
+    "id": "a/b..c",
+    "name": "HD Grass",
+    "version": "1.0.0"
+   }
+  },
+  {
+   "name": "an id under claysong/",
+   "valid": false,
+   "field": "id",
+   "manifest": {
+    "id": "claysong/hud",
+    "name": "HD Grass",
+    "version": "1.0.0"
+   }
+  },
+  {
+   "name": "an id under system/ (Claysong's own system mods: never one a player installs)",
+   "valid": false,
+   "field": "id",
+   "manifest": {
+    "id": "system/mod-inspector",
+    "name": "Mod inspector",
+    "version": "1.0.0"
+   }
+  },
+  {
+   "name": "an id that is not a string",
+   "valid": false,
+   "field": "id",
+   "manifest": {
+    "id": 5,
+    "name": "HD Grass",
+    "version": "1.0.0"
+   }
+  },
+  {
+   "name": "no name",
+   "valid": false,
+   "field": "name",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "version": "1.0.0"
+   }
+  },
+  {
+   "name": "an empty name",
+   "valid": false,
+   "field": "name",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "",
+    "version": "1.0.0"
+   }
+  },
+  {
+   "name": "a name with a control character",
+   "valid": false,
+   "field": "name",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD\tGrass",
+    "version": "1.0.0"
+   }
+  },
+  {
+   "name": "no version",
+   "valid": false,
+   "field": "version",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass"
+   }
+  },
+  {
+   "name": "a version of two parts",
+   "valid": false,
+   "field": "version",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.2"
+   }
+  },
+  {
+   "name": "a version with a leading zero",
+   "valid": false,
+   "field": "version",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "01.2.0"
+   }
+  },
+  {
+   "name": "a pre-release version",
+   "valid": false,
+   "field": "version",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.2.0-beta"
+   }
+  },
+  {
+   "name": "a version part past 65535",
+   "valid": false,
+   "field": "version",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.70000.0"
+   }
+  },
+  {
+   "name": "an unknown runtime",
+   "valid": false,
+   "field": "runtime",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "runtime": "lua",
+    "entry": "main.lua",
+    "api": "0.3"
+   }
+  },
+  {
+   "name": "a runtime without an entry",
+   "valid": false,
+   "field": "entry",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "runtime": "js",
+    "api": "0.3"
+   }
+  },
+  {
+   "name": "an entry without a runtime",
+   "valid": false,
+   "field": "entry",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "entry": "main.js"
+   }
+  },
+  {
+   "name": "an entry outside the mod",
+   "valid": false,
+   "field": "entry",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "runtime": "js",
+    "entry": "../main.js",
+    "api": "0.3"
+   }
+  },
+  {
+   "name": "an absolute entry",
+   "valid": false,
+   "field": "entry",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "runtime": "js",
+    "entry": "/main.js",
+    "api": "0.3"
+   }
+  },
+  {
+   "name": "a runtime without an api",
+   "valid": false,
+   "field": "api",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "runtime": "js",
+    "entry": "main.js"
+   }
+  },
+  {
+   "name": "an api of three parts",
+   "valid": false,
+   "field": "api",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "api": "0.3.1"
+   }
+  },
+  {
+   "name": "empty game builds",
+   "valid": false,
+   "field": "game",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "game": {
+     "builds": []
+    }
+   }
+  },
+  {
+   "name": "* with a build id",
+   "valid": false,
+   "field": "game",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "game": {
+     "builds": [
+      "*",
+      "e0f3ccfa"
+     ]
+    }
+   }
+  },
+  {
+   "name": "a build id that is not hex",
+   "valid": false,
+   "field": "game",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "game": {
+     "builds": [
+      "XYZ12345"
+     ]
+    }
+   }
+  },
+  {
+   "name": "an unknown permission",
+   "valid": false,
+   "field": "permissions",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "permissions": [
+     "teleport"
+    ]
+   }
+  },
+  {
+   "name": "a ui permission the API does not have",
+   "valid": false,
+   "field": "permissions",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "permissions": [
+     "ui.windows"
+    ]
+   }
+  },
+  {
+   "name": "the permissions of texture packs, content patches, save flags and ExeFS code",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "permissions": [
+     "gfx.textures",
+     "content.patch",
+     "save.flags",
+     "exefs"
+    ]
+   }
+  },
+  {
+   "name": "a permission twice",
+   "valid": false,
+   "field": "permissions",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "permissions": [
+     "storage",
+     "storage"
+    ]
+   }
+  },
+  {
+   "name": "an ftp origin",
+   "valid": false,
+   "field": "permissions",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "permissions": [
+     "net:ftp://example.org"
+    ]
+   }
+  },
+  {
+   "name": "an origin with a path",
+   "valid": false,
+   "field": "permissions",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "permissions": [
+     "net:https://example.org/api"
+    ]
+   }
+  },
+  {
+   "name": "an optional permission that is required too",
+   "valid": false,
+   "field": "optionalPermissions",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "permissions": [
+     "storage"
+    ],
+    "optionalPermissions": [
+     "storage"
+    ]
+   }
+  },
+  {
+   "name": "dependencies not an array",
+   "valid": false,
+   "field": "dependencies",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "dependencies": "a/b"
+   }
+  },
+  {
+   "name": "a mod that depends on itself",
+   "valid": false,
+   "field": "dependencies",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "dependencies": [
+     "mooki/hd-grass"
+    ]
+   }
+  },
+  {
+   "name": "a mod named twice",
+   "valid": false,
+   "field": "dependencies",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "dependencies": [
+     "a/b",
+     "? a/b"
+    ]
+   }
+  },
+  {
+   "name": "an incompatible mod with a version",
+   "valid": false,
+   "field": "dependencies",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "dependencies": [
+     "! a/b >= 1.0.0"
+    ]
+   }
+  },
+  {
+   "name": "claysong with a prefix",
+   "valid": false,
+   "field": "dependencies",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "dependencies": [
+     "? claysong >= 1.0.0"
+    ]
+   }
+  },
+  {
+   "name": "== is not an operator",
+   "valid": false,
+   "field": "dependencies",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "dependencies": [
+     "a/b == 1.0.0"
+    ]
+   }
+  },
+  {
+   "name": "a version of four parts",
+   "valid": false,
+   "field": "dependencies",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "dependencies": [
+     "a/b >= 1.0.0.0"
+    ]
+   }
+  },
+  {
+   "name": "an operator without a version",
+   "valid": false,
+   "field": "dependencies",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "dependencies": [
+     "a/b >="
+    ]
+   }
+  },
+  {
+   "name": "a dependency that is no id",
+   "valid": false,
+   "field": "dependencies",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "dependencies": [
+     "minimap"
+    ]
+   }
+  },
+  {
+   "name": "an unknown multiplayer",
+   "valid": false,
+   "field": "multiplayer",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "multiplayer": "everyone"
+   }
+  },
+  {
+   "name": "state.write left local",
+   "valid": false,
+   "field": "multiplayer",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "permissions": [
+     "state.write"
+    ]
+   }
+  },
+  {
+   "name": "items.grant asked for later, local",
+   "valid": false,
+   "field": "multiplayer",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "optionalPermissions": [
+     "items.grant"
+    ],
+    "multiplayer": "local"
+   }
+  },
+  {
+   "name": "an unknown saves",
+   "valid": false,
+   "field": "saves",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "saves": "both"
+   }
+  },
+  {
+   "name": "a setting that is not an object",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "settings": [
+     1
+    ]
+   }
+  },
+  {
+   "name": "the spec's settings (11.5)",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "corner",
+      "type": "choice",
+      "label": "Position",
+      "options": [
+       "Top left",
+       "Top right"
+      ],
+      "default": 0
+     },
+     {
+      "id": "scale",
+      "type": "slider",
+      "label": "Size",
+      "min": 50,
+      "max": 200,
+      "step": 10,
+      "default": 100,
+      "unit": "%"
+     },
+     {
+      "id": "toggleKey",
+      "type": "keybind",
+      "label": "Show or hide",
+      "default": "F6"
+     }
+    ]
+   }
+  },
+  {
+   "name": "every type of setting, with every field",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "show",
+      "type": "toggle",
+      "label": "Show",
+      "help": "Shows the hearts.",
+      "default": true,
+      "scope": "global"
+     },
+     {
+      "id": "corner",
+      "type": "choice",
+      "label": "Corner",
+      "options": [
+       "Left",
+       "Right"
+      ],
+      "default": 1,
+      "scope": "save"
+     },
+     {
+      "id": "opacity",
+      "type": "slider",
+      "label": "Opacity",
+      "min": 0,
+      "max": 1,
+      "step": 0.1,
+      "default": 0.7
+     },
+     {
+      "id": "port",
+      "type": "number",
+      "label": "Port",
+      "min": 1,
+      "max": 65535,
+      "step": 1,
+      "default": 38281,
+      "restart": true
+     },
+     {
+      "id": "server",
+      "type": "text",
+      "label": "Server",
+      "maxLength": 200,
+      "default": "wss://ap.example.org"
+     },
+     {
+      "id": "password",
+      "type": "text",
+      "label": "Password",
+      "secret": true
+     },
+     {
+      "id": "toggle_key",
+      "type": "keybind",
+      "label": "Show or hide",
+      "default": {
+       "key": "F6",
+       "pad": "Minus"
+      }
+     },
+     {
+      "id": "padOnly",
+      "type": "keybind",
+      "label": "Pad only",
+      "default": {
+       "key": null,
+       "pad": "ZL"
+      }
+     },
+     {
+      "id": "tint",
+      "type": "color",
+      "label": "Tint",
+      "default": "#FF8800"
+     }
+    ],
+    "author": "Mooki"
+   }
+  },
+  {
+   "name": "settings with nothing but their id, type and label",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "toggle",
+      "label": "A"
+     },
+     {
+      "id": "b",
+      "type": "number",
+      "label": "B"
+     },
+     {
+      "id": "c",
+      "type": "text",
+      "label": "C"
+     },
+     {
+      "id": "d",
+      "type": "keybind",
+      "label": "D"
+     },
+     {
+      "id": "e",
+      "type": "color",
+      "label": "E"
+     },
+     {
+      "id": "f",
+      "type": "choice",
+      "label": "F",
+      "options": [
+       "one"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a setting's unknown fields are ignored",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "toggle",
+      "label": "A",
+      "icon": "heart"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a setting kept in the options file, with its row in the Insert menu",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "tracker_on",
+      "type": "toggle",
+      "label": "Tracker",
+      "store": "options",
+      "presetExempt": true,
+      "place": {
+       "tab": "gameplay",
+       "section": "hud",
+       "after": "bug_report",
+       "order": 10
+      }
+     },
+     {
+      "id": "tracker-style",
+      "type": "choice",
+      "label": "Style",
+      "options": [
+       "Hearts",
+       "Numbers"
+      ],
+      "store": "options",
+      "hints": [
+       "Hearts as icons.",
+       "Hearts as a number."
+      ],
+      "shownIf": "tracker_on",
+      "place": {
+       "tab": "gameplay",
+       "order": 11
+      }
+     },
+     {
+      "id": "size",
+      "type": "slider",
+      "label": "Size",
+      "min": 50,
+      "max": 150,
+      "default": 100,
+      "unit": "%",
+      "store": "run",
+      "defaultText": "100% (original)"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a setting with a store and a scope",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "toggle",
+      "label": "A",
+      "store": "options",
+      "scope": "save"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a setting with the old native object",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "toggle",
+      "label": "A",
+      "native": {
+       "store": "options"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "a setting's id with a - and no store",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a-b",
+      "type": "toggle",
+      "label": "A"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a shownIf naming no setting of the mod",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "toggle",
+      "label": "A",
+      "shownIf": "b"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a choice's hints not one an option",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "choice",
+      "label": "A",
+      "options": [
+       "x",
+       "y"
+      ],
+      "hints": [
+       "x"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a player's mod's button (a built-in mod's may be one: one schema for both)",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "button",
+      "label": "A"
+     }
+    ]
+   }
+  },
+  {
+   "name": "settings not an array",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": {
+     "id": "a"
+    }
+   }
+  },
+  {
+   "name": "a setting without an id",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "type": "toggle",
+      "label": "A"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a setting's id with a capital first",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "Size",
+      "type": "toggle",
+      "label": "A"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a setting's id with a dot",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a.b",
+      "type": "toggle",
+      "label": "A"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a setting's id twice",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "toggle",
+      "label": "A"
+     },
+     {
+      "id": "a",
+      "type": "text",
+      "label": "B"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a setting of an unknown type",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "list",
+      "label": "A"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a setting without a label",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "toggle"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a setting's help with a line break",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "toggle",
+      "label": "A",
+      "help": "one\ntwo"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a setting of an unknown scope",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "toggle",
+      "label": "A",
+      "scope": "session"
+     }
+    ]
+   }
+  },
+  {
+   "name": "restart that is not a boolean",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "toggle",
+      "label": "A",
+      "restart": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "a toggle's default that is not a boolean",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "toggle",
+      "label": "A",
+      "default": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "secret on a toggle",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "toggle",
+      "label": "A",
+      "secret": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "options on a toggle",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "toggle",
+      "label": "A",
+      "options": [
+       "x"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a choice without options",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "choice",
+      "label": "A"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a choice with no option",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "choice",
+      "label": "A",
+      "options": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "a choice's option twice",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "choice",
+      "label": "A",
+      "options": [
+       "x",
+       "x"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a choice's default past its options",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "choice",
+      "label": "A",
+      "options": [
+       "x",
+       "y"
+      ],
+      "default": 2
+     }
+    ]
+   }
+  },
+  {
+   "name": "a choice's default by name",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "choice",
+      "label": "A",
+      "options": [
+       "x",
+       "y"
+      ],
+      "default": "y"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a slider without max",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "slider",
+      "label": "A",
+      "min": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "a slider whose min is its max",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "slider",
+      "label": "A",
+      "min": 5,
+      "max": 5
+     }
+    ]
+   }
+  },
+  {
+   "name": "a slider with a step of 0",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "slider",
+      "label": "A",
+      "min": 0,
+      "max": 10,
+      "step": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "a slider of more than 10000 steps",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "slider",
+      "label": "A",
+      "min": 0,
+      "max": 20000
+     }
+    ]
+   }
+  },
+  {
+   "name": "a slider's default off its steps",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "slider",
+      "label": "A",
+      "min": 0,
+      "max": 100,
+      "step": 10,
+      "default": 15
+     }
+    ]
+   }
+  },
+  {
+   "name": "a slider's default outside it",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "slider",
+      "label": "A",
+      "min": 0,
+      "max": 100,
+      "default": 101
+     }
+    ]
+   }
+  },
+  {
+   "name": "a number whose default is outside it, given none",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "number",
+      "label": "A",
+      "min": 5,
+      "max": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "a number whose zero is outside it",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "number",
+      "label": "A",
+      "max": -1
+     }
+    ]
+   }
+  },
+  {
+   "name": "a unit too long",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "number",
+      "label": "A",
+      "unit": "metres a second squared"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a text's default longer than its maxLength",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "text",
+      "label": "A",
+      "maxLength": 3,
+      "default": "abcd"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a text's maxLength past 4096",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "text",
+      "label": "A",
+      "maxLength": 5000
+     }
+    ]
+   }
+  },
+  {
+   "name": "a keybind's default that is not a key",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "keybind",
+      "label": "A",
+      "default": "Ctrl+K"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a keybind's pad that is not a button",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "keybind",
+      "label": "A",
+      "default": {
+       "pad": "Start"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "a keybind's default with another field",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "keybind",
+      "label": "A",
+      "default": {
+       "key": "K",
+       "mouse": 1
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "a color that is not #rrggbb",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "a",
+      "type": "color",
+      "label": "A",
+      "default": "orange"
+     }
+    ]
+   }
+  },
+  {
+   "name": "more than 64 settings",
+   "valid": false,
+   "field": "settings",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "settings": [
+     {
+      "id": "s0",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s1",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s2",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s3",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s4",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s5",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s6",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s7",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s8",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s9",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s10",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s11",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s12",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s13",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s14",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s15",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s16",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s17",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s18",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s19",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s20",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s21",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s22",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s23",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s24",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s25",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s26",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s27",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s28",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s29",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s30",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s31",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s32",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s33",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s34",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s35",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s36",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s37",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s38",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s39",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s40",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s41",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s42",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s43",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s44",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s45",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s46",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s47",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s48",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s49",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s50",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s51",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s52",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s53",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s54",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s55",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s56",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s57",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s58",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s59",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s60",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s61",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s62",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s63",
+      "type": "toggle",
+      "label": "S"
+     },
+     {
+      "id": "s64",
+      "type": "toggle",
+      "label": "S"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an empty author",
+   "valid": false,
+   "field": "author",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "author": ""
+   }
+  },
+  {
+   "name": "an author that is not a string",
+   "valid": false,
+   "field": "author",
+   "manifest": {
+    "id": "mooki/heart-tracker",
+    "name": "Heart Tracker",
+    "version": "1.0.0",
+    "author": [
+     "a",
+     "b"
+    ]
+   }
+  },
+  {
+   "name": "a language code that is not one",
+   "valid": false,
+   "field": "defaultLanguage",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "defaultLanguage": "en"
+   }
+  },
+  {
+   "name": "a game language added (a file-only mod)",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/retold",
+    "name": "Retold",
+    "version": "1.0.0",
+    "gameLanguages": [
+     {
+      "id": "en-US-x-retold",
+      "name": "English (Retold)",
+      "base": "en-US"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a game language with one of the game's own codes",
+   "valid": false,
+   "field": "gameLanguages",
+   "manifest": {
+    "id": "mooki/retold",
+    "name": "Retold",
+    "version": "1.0.0",
+    "gameLanguages": [
+     {
+      "id": "en-US",
+      "name": "English",
+      "base": "en-US"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a game language played in a language the game has not",
+   "valid": false,
+   "field": "gameLanguages",
+   "manifest": {
+    "id": "mooki/retold",
+    "name": "Retold",
+    "version": "1.0.0",
+    "gameLanguages": [
+     {
+      "id": "sv",
+      "name": "Svenska",
+      "base": "sv"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a game language without a name",
+   "valid": false,
+   "field": "gameLanguages",
+   "manifest": {
+    "id": "mooki/retold",
+    "name": "Retold",
+    "version": "1.0.0",
+    "gameLanguages": [
+     {
+      "id": "sv",
+      "base": "en-GB"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a game language twice",
+   "valid": false,
+   "field": "gameLanguages",
+   "manifest": {
+    "id": "mooki/retold",
+    "name": "Retold",
+    "version": "1.0.0",
+    "gameLanguages": [
+     {
+      "id": "sv",
+      "name": "Svenska",
+      "base": "en-GB"
+     },
+     {
+      "id": "sv",
+      "name": "Svenska",
+      "base": "en-GB"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a mod that replaces itself",
+   "valid": false,
+   "field": "replaces",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "replaces": "mooki/hd-grass"
+   }
+  },
+  {
+   "name": "a claim with a space",
+   "valid": false,
+   "field": "claims",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "claims": [
+     "the controller"
+    ]
+   }
+  },
+  {
+   "name": "a feature with capitals",
+   "valid": false,
+   "field": "requires",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "requires": [
+     "Player.life"
+    ]
+   }
+  },
+  {
+   "name": "a field's feature, named by its record's path in lowerCamelCase",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/hearts",
+    "name": "Hearts",
+    "version": "1.0.0",
+    "requires": [
+     "player.state.maxLife",
+     "game.state.timeOfDay"
+    ]
+   }
+  },
+  {
+   "name": "a feature with a part that starts with a capital",
+   "valid": false,
+   "field": "requires",
+   "manifest": {
+    "id": "mooki/hearts",
+    "name": "Hearts",
+    "version": "1.0.0",
+    "requires": [
+     "player.State.life"
+    ]
+   }
+  },
+  {
+   "name": "a name that is not a string",
+   "valid": false,
+   "field": "name",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": 5,
+    "version": "1.0.0"
+   }
+  },
+  {
+   "name": "a library's exports",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/item-names",
+    "name": "Item Names",
+    "version": "2.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "entry": "main.js",
+    "exports": [
+     "displayName",
+     "count",
+     "$raw",
+     "_x1"
+    ]
+   }
+  },
+  { "name": "another mod's setting read", "valid": true, "manifest": { "id": "mooki/hard-mode", "name": "Hard Mode", "version": "1.0.0", "api": "0.1", "runtime": "js", "entry": "main.js", "permissions": ["settings.read"], "reads": ["system/cheats:debug_tools"] } },
+  { "name": "reads without settings.read", "valid": false, "field": "reads", "manifest": { "id": "mooki/hard-mode", "name": "Hard Mode", "version": "1.0.0", "api": "0.1", "runtime": "js", "entry": "main.js", "reads": ["system/cheats:debug_tools"] } },
+  { "name": "settings.read without reads", "valid": false, "field": "permissions", "manifest": { "id": "mooki/hard-mode", "name": "Hard Mode", "version": "1.0.0", "api": "0.1", "runtime": "js", "entry": "main.js", "permissions": ["settings.read"] } },
+  { "name": "a read that names no mod", "valid": false, "field": "reads", "manifest": { "id": "mooki/hard-mode", "name": "Hard Mode", "version": "1.0.0", "api": "0.1", "runtime": "js", "entry": "main.js", "permissions": ["settings.read"], "reads": ["debug_tools"] } },
+  {
+   "name": "an export named default",
+   "valid": false,
+   "field": "exports",
+   "manifest": {
+    "id": "mooki/item-names",
+    "name": "Item Names",
+    "version": "2.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "entry": "main.js",
+    "exports": [
+     "default"
+    ]
+   }
+  },
+  {
+   "name": "an export that is not a JavaScript name",
+   "valid": false,
+   "field": "exports",
+   "manifest": {
+    "id": "mooki/item-names",
+    "name": "Item Names",
+    "version": "2.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "entry": "main.js",
+    "exports": [
+     "display-name"
+    ]
+   }
+  },
+  {
+   "name": "an export twice",
+   "valid": false,
+   "field": "exports",
+   "manifest": {
+    "id": "mooki/item-names",
+    "name": "Item Names",
+    "version": "2.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "entry": "main.js",
+    "exports": [
+     "count",
+     "count"
+    ]
+   }
+  },
+  {
+   "name": "exports without a runtime",
+   "valid": false,
+   "field": "exports",
+   "manifest": {
+    "id": "mooki/item-names",
+    "name": "Item Names",
+    "version": "2.0.0",
+    "exports": [
+     "count"
+    ]
+   }
+  },
+  {
+   "name": "net origins, one of them optional",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/ap-client",
+    "name": "Item Names",
+    "version": "2.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "entry": "main.js",
+    "net": [
+     "wss://ap.example.org:38281",
+     "https://api.example.org"
+    ],
+    "optionalPermissions": [
+     "net:https://api.example.org"
+    ]
+   }
+  },
+  {
+   "name": "net any server",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/ap-client",
+    "name": "Item Names",
+    "version": "2.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "entry": "main.js",
+    "net": [
+     "*"
+    ]
+   }
+  },
+  {
+   "name": "a net origin over ws:",
+   "valid": false,
+   "field": "net",
+   "manifest": {
+    "id": "mooki/ap-client",
+    "name": "Item Names",
+    "version": "2.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "entry": "main.js",
+    "net": [
+     "ws://ap.example.org"
+    ]
+   }
+  },
+  {
+   "name": "a net origin with a path",
+   "valid": false,
+   "field": "net",
+   "manifest": {
+    "id": "mooki/ap-client",
+    "name": "Item Names",
+    "version": "2.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "entry": "main.js",
+    "net": [
+     "https://api.example.org/v1"
+    ]
+   }
+  },
+  {
+   "name": "a net origin twice",
+   "valid": false,
+   "field": "net",
+   "manifest": {
+    "id": "mooki/ap-client",
+    "name": "Item Names",
+    "version": "2.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "entry": "main.js",
+    "net": [
+     "https://api.example.org",
+     "https://api.example.org"
+    ]
+   }
+  },
+  {
+   "name": "net without a runtime",
+   "valid": false,
+   "field": "net",
+   "manifest": {
+    "id": "mooki/ap-client",
+    "name": "AP",
+    "version": "1.0.0",
+    "net": [
+     "https://api.example.org"
+    ]
+   }
+  },
+  {
+   "name": "a ws origin (unencrypted)",
+   "valid": false,
+   "field": "permissions",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "permissions": [
+     "net:ws://tracker.example.org"
+    ]
+   }
+  },
+  {
+   "name": "an http origin (unencrypted)",
+   "valid": false,
+   "field": "optionalPermissions",
+   "manifest": {
+    "id": "mooki/hd-grass",
+    "name": "HD Grass",
+    "version": "1.0.0",
+    "optionalPermissions": [
+     "net:http://tracker.example.org"
+    ]
+   }
+  },
+  {
+   "name": "raw game data and the network together",
+   "valid": false,
+   "field": "permissions",
+   "manifest": {
+    "id": "mooki/dumper",
+    "name": "Dumper",
+    "version": "1.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "entry": "main.js",
+    "permissions": [
+     "romfs.read"
+    ],
+    "net": [
+     "https://api.example.org"
+    ]
+   }
+  },
+  {
+   "name": "raw game data and an optional network permission",
+   "valid": false,
+   "field": "permissions",
+   "manifest": {
+    "id": "mooki/dumper",
+    "name": "Dumper",
+    "version": "1.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "entry": "main.js",
+    "permissions": [
+     "memory.read"
+    ],
+    "optionalPermissions": [
+     "net:wss://x.example.org"
+    ]
+   }
+  },
+  {
+   "name": "raw game data and the home network",
+   "valid": false,
+   "field": "permissions",
+   "manifest": {
+    "id": "mooki/dumper",
+    "name": "Dumper",
+    "version": "1.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "entry": "main.js",
+    "optionalPermissions": [
+     "romfs.read",
+     "net.lan"
+    ]
+   }
+  },
+  {
+   "name": "raw game data alone",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/dumper",
+    "name": "Dumper",
+    "version": "1.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "entry": "main.js",
+    "permissions": [
+     "romfs.read"
+    ]
+   }
+  },
+  {
+   "name": "raw game data and the Discord status together",
+   "valid": false,
+   "field": "permissions",
+   "manifest": {
+    "id": "mooki/dumper",
+    "name": "Dumper",
+    "version": "1.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "entry": "main.js",
+    "permissions": [
+     "memory.read"
+    ],
+    "optionalPermissions": [
+     "discord.status"
+    ]
+   }
+  },
+  {
+   "name": "the Discord status alone",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/fishing",
+    "name": "Fishing",
+    "version": "1.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "entry": "main.js",
+    "permissions": [
+     "state.read",
+     "discord.status"
+    ]
+   }
+  },
+  {
+   "name": "more than 64 origins counting the net: permissions",
+   "valid": false,
+   "field": "net",
+   "manifest": {
+    "id": "mooki/dumper",
+    "name": "Dumper",
+    "version": "1.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "entry": "main.js",
+    "net": [
+     "https://h0.example.org",
+     "https://h1.example.org",
+     "https://h2.example.org",
+     "https://h3.example.org",
+     "https://h4.example.org",
+     "https://h5.example.org",
+     "https://h6.example.org",
+     "https://h7.example.org",
+     "https://h8.example.org",
+     "https://h9.example.org",
+     "https://h10.example.org",
+     "https://h11.example.org",
+     "https://h12.example.org",
+     "https://h13.example.org",
+     "https://h14.example.org",
+     "https://h15.example.org",
+     "https://h16.example.org",
+     "https://h17.example.org",
+     "https://h18.example.org",
+     "https://h19.example.org",
+     "https://h20.example.org",
+     "https://h21.example.org",
+     "https://h22.example.org",
+     "https://h23.example.org",
+     "https://h24.example.org",
+     "https://h25.example.org",
+     "https://h26.example.org",
+     "https://h27.example.org",
+     "https://h28.example.org",
+     "https://h29.example.org",
+     "https://h30.example.org",
+     "https://h31.example.org",
+     "https://h32.example.org",
+     "https://h33.example.org",
+     "https://h34.example.org",
+     "https://h35.example.org",
+     "https://h36.example.org",
+     "https://h37.example.org",
+     "https://h38.example.org",
+     "https://h39.example.org"
+    ],
+    "optionalPermissions": [
+     "net:wss://o0.example.org",
+     "net:wss://o1.example.org",
+     "net:wss://o2.example.org",
+     "net:wss://o3.example.org",
+     "net:wss://o4.example.org",
+     "net:wss://o5.example.org",
+     "net:wss://o6.example.org",
+     "net:wss://o7.example.org",
+     "net:wss://o8.example.org",
+     "net:wss://o9.example.org",
+     "net:wss://o10.example.org",
+     "net:wss://o11.example.org",
+     "net:wss://o12.example.org",
+     "net:wss://o13.example.org",
+     "net:wss://o14.example.org",
+     "net:wss://o15.example.org",
+     "net:wss://o16.example.org",
+     "net:wss://o17.example.org",
+     "net:wss://o18.example.org",
+     "net:wss://o19.example.org",
+     "net:wss://o20.example.org",
+     "net:wss://o21.example.org",
+     "net:wss://o22.example.org",
+     "net:wss://o23.example.org",
+     "net:wss://o24.example.org",
+     "net:wss://o25.example.org",
+     "net:wss://o26.example.org",
+     "net:wss://o27.example.org",
+     "net:wss://o28.example.org",
+     "net:wss://o29.example.org"
+    ]
+   }
+  },
+  {
+   "name": "a content module and no entry (it adds content; no script runs)",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/new-things",
+    "name": "New Things",
+    "version": "1.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "multiplayer": "all",
+    "content": "content.js",
+    "permissions": [
+     "content.add"
+    ]
+   }
+  },
+  {
+   "name": "a content module beside an entry",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/new-things",
+    "name": "New Things",
+    "version": "1.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "multiplayer": "all",
+    "content": "content.js",
+    "entry": "main.js",
+    "permissions": [
+     "content.add",
+     "items.grant"
+    ]
+   }
+  },
+  {
+   "name": "a content module without a runtime",
+   "valid": false,
+   "field": "content",
+   "manifest": {
+    "id": "mooki/new-things",
+    "name": "New Things",
+    "version": "1.0.0",
+    "content": "content.js",
+    "permissions": [
+     "content.add"
+    ]
+   }
+  },
+  {
+   "name": "a TypeScript content module, which the game compiles as it loads it",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/new-things",
+    "name": "New Things",
+    "version": "1.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "multiplayer": "all",
+    "content": "src/content.ts",
+    "permissions": [
+     "content.add"
+    ]
+   }
+  },
+  {
+   "name": "a content module that is not a .js, .mjs, .ts, .tsx or .mts file",
+   "valid": false,
+   "field": "content",
+   "manifest": {
+    "id": "mooki/new-things",
+    "name": "New Things",
+    "version": "1.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "multiplayer": "all",
+    "content": "content.jsx",
+    "permissions": [
+     "content.add"
+    ]
+   }
+  },
+  {
+   "name": "a content module without content.add",
+   "valid": false,
+   "field": "content",
+   "manifest": {
+    "id": "mooki/new-things",
+    "name": "New Things",
+    "version": "1.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "multiplayer": "all",
+    "content": "content.js",
+    "entry": "main.js"
+   }
+  },
+  {
+   "name": "a content module of typed patches alone, with content.patch and not content.add",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/new-things",
+    "name": "New Things",
+    "version": "1.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "content": "content.js",
+    "permissions": [
+     "content.patch"
+    ]
+   }
+  },
+  {
+   "name": "content.patch alone may be local, as a patches/ file is",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/new-things",
+    "name": "New Things",
+    "version": "1.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "content": "content.js",
+    "multiplayer": "local",
+    "permissions": [
+     "content.patch"
+    ]
+   }
+  },
+  {
+   "name": "actors.remove cannot be local",
+   "valid": false,
+   "field": "multiplayer",
+   "manifest": {
+    "id": "mooki/tidy",
+    "name": "Tidy",
+    "version": "1.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "entry": "main.js",
+    "permissions": [
+     "actors.read",
+     "actors.remove"
+    ]
+   }
+  },
+  {
+   "name": "content.add cannot be local",
+   "valid": false,
+   "field": "multiplayer",
+   "manifest": {
+    "id": "mooki/new-things",
+    "name": "New Things",
+    "version": "1.0.0",
+    "api": "0.1",
+    "runtime": "js",
+    "content": "content.js",
+    "permissions": [
+     "content.add"
+    ]
+   }
+  },
+  {
+   "name": "save flags: a switch and counters",
+   "valid": true,
+   "manifest": {
+    "id": "mooki/flags",
+    "name": "Flags",
+    "version": "1.0.0",
+    "api": "0.3",
+    "runtime": "js",
+    "entry": "main.js",
+    "permissions": [
+     "storage"
+    ],
+    "saveFlags": [
+     {
+      "id": "metSaria",
+      "kind": "switch",
+      "default": 1
+     },
+     {
+      "id": "kills",
+      "kind": "counter",
+      "max": 999
+     },
+     {
+      "id": "lives.left",
+      "kind": "counter",
+      "min": -5,
+      "max": 9,
+      "default": 3
+     }
+    ]
+   }
+  },
+  {
+   "name": "save flags: a kind that is neither",
+   "valid": false,
+   "field": "saveFlags",
+   "manifest": {
+    "id": "mooki/flags",
+    "name": "Flags",
+    "version": "1.0.0",
+    "api": "0.3",
+    "runtime": "js",
+    "entry": "main.js",
+    "permissions": [
+     "storage"
+    ],
+    "saveFlags": [
+     {
+      "id": "x",
+      "kind": "bool"
+     }
+    ]
+   }
+  },
+  {
+   "name": "save flags: a switch with a max",
+   "valid": false,
+   "field": "saveFlags",
+   "manifest": {
+    "id": "mooki/flags",
+    "name": "Flags",
+    "version": "1.0.0",
+    "api": "0.3",
+    "runtime": "js",
+    "entry": "main.js",
+    "permissions": [
+     "storage"
+    ],
+    "saveFlags": [
+     {
+      "id": "x",
+      "kind": "switch",
+      "max": 3
+     }
+    ]
+   }
+  },
+  {
+   "name": "save flags: a default outside the range",
+   "valid": false,
+   "field": "saveFlags",
+   "manifest": {
+    "id": "mooki/flags",
+    "name": "Flags",
+    "version": "1.0.0",
+    "api": "0.3",
+    "runtime": "js",
+    "entry": "main.js",
+    "permissions": [
+     "storage"
+    ],
+    "saveFlags": [
+     {
+      "id": "x",
+      "kind": "counter",
+      "min": 1,
+      "max": 9,
+      "default": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "save flags: an id twice",
+   "valid": false,
+   "field": "saveFlags",
+   "manifest": {
+    "id": "mooki/flags",
+    "name": "Flags",
+    "version": "1.0.0",
+    "api": "0.3",
+    "runtime": "js",
+    "entry": "main.js",
+    "permissions": [
+     "storage"
+    ],
+    "saveFlags": [
+     {
+      "id": "x",
+      "kind": "switch"
+     },
+     {
+      "id": "x",
+      "kind": "counter"
+     }
+    ]
+   }
+  },
+  {
+   "name": "save flags: an id with a space",
+   "valid": false,
+   "field": "saveFlags",
+   "manifest": {
+    "id": "mooki/flags",
+    "name": "Flags",
+    "version": "1.0.0",
+    "api": "0.3",
+    "runtime": "js",
+    "entry": "main.js",
+    "permissions": [
+     "storage"
+    ],
+    "saveFlags": [
+     {
+      "id": "a b",
+      "kind": "switch"
+     }
+    ]
+   }
+  },
+  {
+   "name": "save flags: without the storage permission",
+   "valid": false,
+   "field": "saveFlags",
+   "manifest": {
+    "id": "mooki/flags",
+    "name": "Flags",
+    "version": "1.0.0",
+    "api": "0.3",
+    "runtime": "js",
+    "entry": "main.js",
+    "permissions": [
+     "state.read"
+    ],
+    "saveFlags": [
+     {
+      "id": "x",
+      "kind": "switch"
+     }
+    ]
+   }
+  },
+  {
+   "name": "save flags: a max past 32 bits",
+   "valid": false,
+   "field": "saveFlags",
+   "manifest": {
+    "id": "mooki/flags",
+    "name": "Flags",
+    "version": "1.0.0",
+    "api": "0.3",
+    "runtime": "js",
+    "entry": "main.js",
+    "permissions": [
+     "storage"
+    ],
+    "saveFlags": [
+     {
+      "id": "x",
+      "kind": "counter",
+      "max": 4294967296
+     }
+    ]
+   }
+  },
+  { "name": "a description and a source url", "valid": true, "manifest": { "id": "mooki/hud", "name": "HUD", "version": "1.0.0",
+    "description": "Shows Hero's hearts.", "sourceCode": "https://git.example.org/mooki/hud" } },
+  { "name": "a source url that is not https", "valid": false, "field": "sourceCode", "manifest": { "id": "mooki/hud",
+    "name": "HUD", "version": "1.0.0", "sourceCode": "http://git.example.org/mooki/hud" } },
+  { "name": "a source url with a space", "valid": false, "field": "sourceCode", "manifest": { "id": "mooki/hud",
+    "name": "HUD", "version": "1.0.0", "sourceCode": "https://git.example.org/mooki/my hud" } },
+  { "name": "an empty description", "valid": false, "field": "description", "manifest": { "id": "mooki/hud",
+    "name": "HUD", "version": "1.0.0", "description": "" } }
+ ]
+}

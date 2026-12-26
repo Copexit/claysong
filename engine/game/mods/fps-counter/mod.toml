@@ -1,0 +1,201 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/fps-counter"
+name = "FPS counter"
+version = "1.0.0"
+description = "The frame rate in a corner of the screen, and as much more as you choose: the frame time, a graph of the last 4 seconds, where each frame's time goes, the renderer's own numbers."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.tsx"
+permissions = ["stats.read", "stats.system", "ui.hud"]
+system = { enabled = "always", required = false }
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "fps_counter"
+type = "choice"
+options = ["Off", "FPS", "Frame time", "Graph", "Breakdown", "Dev"]
+hints = [
+  "",
+  "The frame rate. With frame generation on, the game's own rate too.",
+  "And the game's frame time, with its 1% low: the mean time of its slowest 1% of frames over the last 10 seconds.",
+  "And a graph of the last 4 seconds' frame times, with a line at the Game frame rate cap's.",
+  "And where each frame's time goes, as colours in the graph: the game, the renderer, its waits on the render thread and the GPU, pacing (frame rate cap, vsync); with threaded rendering, a lane for the render thread's time; the GPU's own time; red marks where shaders were built or draws left out.",
+  "And, for debugging, the version, the CPU, GPU and driver, and the renderer's own numbers: video memory, textures, draws, dispatches and render passes a frame, draws skipped, texture uploads and pipelines built.",
+]
+label = "FPS counter"
+help = "Frames per second in a corner of the screen, and as much more as you choose."
+store = "options"
+presetExempt = true
+place = { tab = "debug", after = "cheats", order = 10 }
+
+[[settings]]
+id = "fps_counter_position"
+type = "choice"
+options = ["Top right", "Top left", "Bottom right", "Bottom left"]
+label = "FPS counter position"
+help = "The corner the FPS counter shows in."
+store = "options"
+presetExempt = true
+place = { tab = "debug", after = "cheats", order = 11 }
+
+[[settings]]
+id = "fps_counter_size"
+type = "choice"
+options = ["Auto", "Small", "Medium", "Large"]
+label = "FPS counter size"
+help = "How large the FPS counter is drawn: Small, Medium and Large, each as much of the screen whatever the window; Auto is Medium."
+store = "options"
+presetExempt = true
+place = { tab = "debug", after = "cheats", order = 12 }
+
+[[settings]]
+id = "version_and_hardware_at_every_level"
+type = "toggle"
+label = "Version and hardware at every level"
+help = "The version, as this menu's banner shows it, the CPU, the GPU and its driver, and the render size and upscaler at the foot of the FPS counter at every level, not only at Dev: for screenshots and recordings. The CPU, GPU and render rows below still turn those off."
+store = "options"
+presetExempt = true
+place = { tab = "fps_details" }
+
+[[settings]]
+id = "vram_line"
+type = "toggle"
+default = true
+label = "VRAM line"
+help = "Whether the FPS counter's Dev level shows this line."
+store = "options"
+presetExempt = true
+place = { tab = "fps_details" }
+
+[[settings]]
+id = "textures_line"
+type = "toggle"
+default = true
+label = "Textures line"
+help = "Whether the FPS counter's Dev level shows this line."
+store = "options"
+presetExempt = true
+place = { tab = "fps_details" }
+
+[[settings]]
+id = "draws_line"
+type = "toggle"
+default = true
+label = "Draws line"
+help = "Whether the FPS counter's Dev level shows this line."
+store = "options"
+presetExempt = true
+place = { tab = "fps_details" }
+
+[[settings]]
+id = "dispatches_line"
+type = "toggle"
+default = true
+label = "Dispatches line"
+help = "Whether the FPS counter's Dev level shows this line."
+store = "options"
+presetExempt = true
+place = { tab = "fps_details" }
+
+[[settings]]
+id = "render_passes_line"
+type = "toggle"
+default = true
+label = "Render passes line"
+help = "Whether the FPS counter's Dev level shows this line."
+store = "options"
+presetExempt = true
+place = { tab = "fps_details" }
+
+[[settings]]
+id = "draws_skipped_line"
+type = "toggle"
+default = true
+label = "Draws skipped line"
+help = "Whether the FPS counter's Dev level shows this line."
+store = "options"
+presetExempt = true
+place = { tab = "fps_details" }
+
+[[settings]]
+id = "texture_uploads_line"
+type = "toggle"
+default = true
+label = "Texture uploads line"
+help = "Whether the FPS counter's Dev level shows this line."
+store = "options"
+presetExempt = true
+place = { tab = "fps_details" }
+
+[[settings]]
+id = "pipelines_built_line"
+type = "toggle"
+default = true
+label = "Pipelines built line"
+help = "Whether the FPS counter's Dev level shows this line."
+store = "options"
+presetExempt = true
+place = { tab = "fps_details" }
+
+[[settings]]
+id = "gpu_slot_waits_line"
+type = "toggle"
+default = true
+label = "GPU slot waits line"
+help = "Whether the FPS counter's Dev level shows this line."
+store = "options"
+presetExempt = true
+place = { tab = "fps_details" }
+
+[[settings]]
+id = "queue_submits_line"
+type = "toggle"
+default = true
+label = "Queue submits line"
+help = "Whether the FPS counter's Dev level shows this line."
+store = "options"
+presetExempt = true
+place = { tab = "fps_details" }
+
+[[settings]]
+id = "write-backs_line"
+type = "toggle"
+default = true
+label = "Write-backs line"
+help = "Whether the FPS counter's Dev level shows this line."
+store = "options"
+presetExempt = true
+place = { tab = "fps_details" }
+
+[[settings]]
+id = "cpu_and_gpu_lines"
+type = "toggle"
+default = true
+label = "CPU and GPU lines"
+help = "Whether the FPS counter's Dev level shows this line."
+store = "options"
+presetExempt = true
+place = { tab = "fps_details" }
+
+[[settings]]
+id = "render_lines"
+type = "toggle"
+default = true
+label = "Render lines"
+help = "Whether the FPS counter's footer shows the resolution the 3D is drawn at and what upscales it, as the last frame drew them."
+store = "options"
+presetExempt = true
+place = { tab = "fps_details" }
+
+[[settings]]
+id = "fps_graph_slowmo"
+type = "toggle"
+label = "FPS graph slow motion"
+help = "A developer's check of the graph's ends: a column every ten slots (625 ms), the strip's and the clip box's bounds outlined, and their x logged once a second. LONGSHOT_SET=system/fps-counter:fps_graph_slowmo=1."
+hidden = true
+store = "options"
+presetExempt = true

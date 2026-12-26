@@ -1,0 +1,47 @@
+# The module "claysong": the API itself. Its members always exist, so they have no feature of their own.
+
+[namespace]
+name = "claysong"
+since = "0.1"
+doc = """The API itself: which version runs, whether a feature exists, the error classes, the types the other modules \
+share, and the mod's own life in the game: a script mod is switched on and off in the Mods tab while the game runs, \
+off stops it at once (`stopping` first), on starts its entry module afresh. Storage and settings outlive every stop. \
+See [what happens when a player turns your mod off](scripting.md#when-the-player-turns-your-mod-off)."""
+
+[[constant]]
+name = "version"
+type = "Version"
+since = "0.1"
+doc = """Which API, which Claysong and which game build are running: the same, frozen record for the whole session. \
+`api` is the API version this Claysong implements (a manifest's `api` names the one a mod was written for)."""
+
+[[function]]
+name = "has"
+since = "0.1"
+permission = "none"
+contexts = ["mod", "worker", "content"]
+doc = """Whether a feature exists in this game build: a namespace (`game.flags`), a function or an event \
+(`game.flags.get`, `game.frame`) or a record's field (`player.state.life`). A named hook can be missing on one game \
+build until its site is mapped, so one mod can support several builds. A name this API version does not have is \
+false, not an error, so a mod written for a newer API asks an older game and is told no; the types list this \
+version's names, so a typo is still caught where the mod is written."""
+params = [
+  { name = "feature", type = "feature", doc = "The feature's name (any text at run time; the types name this version's)." },
+]
+returns = { type = "bool", doc = "True when the feature exists here." }
+
+# (spec 7.6.) The mod's own life in the game: api::loader (the Mods tab's switches applied while the game runs, in
+# Loader::frame); the fake game: game/crates/modtool/src/testing_game/. docs/modding/scripting.md#when-the-player-turns-your-mod-off.
+[[event]]
+name = "stopping"
+since = "0.1"
+permission = "none"
+phase = "acquire"
+order = 19
+scope = "mod"
+payload = "Stopping"
+doc = """The player turned the mod off in the Mods tab while the game runs, or turned off a mod it needs: the last \
+callback of this instance, after which everything it made ends (subscriptions, timers, its UI, claims, rules, input, \
+the camera) and its interpreter is freed. Writes asked here are not made. Storage and settings stay: keep what should \
+outlive it there. Not fired when the mod stops for its faults, at a reload (`dev.reloading` is), or when the game \
+quits."""

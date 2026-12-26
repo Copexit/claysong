@@ -1,0 +1,115 @@
+# The module "claysong/settings": a mod's declared settings (Modding API spec 11.5), as mod.toml's "settings" declares them
+# (docs/modding/manifest.md; the types and rules: docs/modding/settings.md). Game side: api::settings; the fake game:
+# game/crates/modtool/src/testing_game/. The values live in the mod's storage (each setting's scope), and the player
+# sets them in the mod's page of the Mods tab, or the launcher, without the game.
+
+[namespace]
+name = "settings"
+since = "0.1"
+doc = """The mod's declared settings: the `settings` of its mod.toml, each with an id, a type, a label and a scope. \
+Their values are kept with the mod's data in the setting's scope (`global`, `profile` or `save`) and set by the player \
+in the mod's page of the Mods tab, or by the launcher with the game closed. A mod reads them with `get`, changes them \
+with `set`, and hears every change with `changed` (`changed.on("text_speed", fn)` for some). Needs no permission: \
+they are the mod's own; another mod's that mod.toml's `reads` lists is read with `get("<mod>:<id>")` and heard with \
+`readChanged`. With \
+`Longshot.exe mod types`, TypeScript knows each id and its value's type. See the [settings guide](settings.md)."""
+
+[[function]]
+name = "get"
+since = "0.1"
+permission = "none"
+contexts = ["mod", "content"]
+doc = """A setting's value now: its default while nothing is stored. The content module reads them too (read only: \
+`set` and `changed` are the entry's): its plan is kept by the mod's files and the values of its settings marked \
+`restart`, so a change of one of those runs the content module again at the next start (a setting of scope `save` \
+reads its default there: no save is loaded yet). A toggle is a boolean, a choice its option's index, \
+a slider and a number a number, a text and a color a string (`"#rrggbb"`), a keybind `{ key, pad }` (each a name or \
+null)."""
+ts = "get<K extends SettingId>(id: K): SettingValue<K>"
+params = [{ name = "id", type = "string", doc = """The setting's id, as mod.toml declares it; or another mod's, as \
+`"<mod>:<id>"`, one mod.toml's `reads` lists (with the permission `settings.read`: read only, and null while that \
+mod does not run).""" }]
+returns = { type = "value", doc = """Its value. Its default when what is stored is not one of its values any more (a newer \
+version of the mod changed the setting) or was written by a newer version of the mod or of Claysong.""" }
+throws = ["UnknownNameError"]
+unknown_name = { list = "settings", param = "id" }
+
+[[function]]
+name = "set"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = """Changes a setting: kept at once (on the disk in the background, as storage is) and shown in the Mods tab; \
+`changed` fires, by `mod`, at the next settings point of the acquire phase (after this frame's `update`, or the \
+next frame's when the mod sets it later). A value that is not one of the setting's (the wrong type, out of its \
+range, off its steps, an unknown key) is ArgumentError, never clamped; null puts back its default. A setting with \
+`restart` takes effect, for the player, at the next start; the mod sees the new value at once."""
+ts = "set<K extends SettingId>(id: K, value: SettingValue<K> | null): void"
+params = [
+  { name = "id", type = "string", doc = "The setting's id, as mod.toml declares it." },
+  { name = "value", type = "value", doc = "Its new value, or null for its default." },
+]
+throws = ["UnknownNameError", "NewerDataError", "QuotaError"]
+unknown_name = { list = "settings", param = "id" }
+
+[[function]]
+name = "setHints"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = """A choice's hints, the line of help under its row in the Insert menu for each option (its `hints` in mod.toml), \
+set in place of its declaration's until set again; null puts the declaration's back (and a stop of the mod does). \
+For a row whose meaning changes with what the game does: a filter the renderer bypasses now. Not kept: the next \
+start shows the declaration's. A setting that is not a choice, or a list that is not a text an option, is \
+ArgumentError."""
+ts = "setHints<K extends SettingId>(id: K, hints: readonly string[] | null): void"
+params = [
+  { name = "id", type = "string", doc = "The choice's id, as mod.toml declares it." },
+  { name = "hints", type = "value", doc = "A text an option (empty for none), or null for the declaration's." },
+]
+throws = ["UnknownNameError"]
+unknown_name = { list = "settings", param = "id" }
+
+[[function]]
+name = "setLocked"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = """A setting's row in the Insert menu locked: shown, but the player cannot change it, and `why` is shown under \
+its help so they know what unlocks it ("Visit an area to tune its simulated turf."); null unlocks it (and a stop of \
+the mod does). The mod itself can still set it. Not kept: the next start shows it unlocked. A reason that is empty, \
+longer than a help or holds a control character is ArgumentError."""
+ts = "setLocked<K extends SettingId>(id: K, why: string | null): void"
+params = [
+  { name = "id", type = "string", doc = "The setting's id, as mod.toml declares it." },
+  { name = "why", type = "value", doc = "Why it is locked, as the player reads it (a string); null unlocks it." },
+]
+throws = ["UnknownNameError"]
+unknown_name = { list = "settings", param = "id" }
+
+[[event]]
+name = "changed"
+since = "0.1"
+permission = "none"
+phase = "acquire"
+order = 12
+scope = "mod"
+payload = "SettingChanged"
+filter_ids = "SettingId"
+doc = """One of the mod's own settings changed: the player set it in the Mods tab, the mod set it, or a setting of \
+scope `save` took a loaded save's value. Delivered in the acquire phase, after `update` and the items' events, \
+once for each setting that changed (a setting changed twice in a frame, once). `changed.on("text_speed", fn)` or \
+`changed.on(["text_speed", "text_size"], fn)` hears only those (each one mod.toml declares: another is \
+UnknownNameError when it subscribes); `changed.on(fn)` hears them all. Another mod's setting is never told here: \
+`readChanged` tells those."""
+
+[[event]]
+name = "readChanged"
+since = "0.1"
+permission = "settings.read"
+phase = "acquire"
+order = 13
+scope = "mod"
+payload = "SettingReadChanged"
+doc = """Another mod's setting that mod.toml's `reads` lists changed (by its player, that mod, or a loaded save), with \
+its value now (null while that mod does not run). Delivered with `changed`, once a setting a frame."""

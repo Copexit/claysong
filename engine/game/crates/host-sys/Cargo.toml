@@ -1,0 +1,20 @@
+[package]
+name = "host-sys"
+description = "The host's side of the game boundary (host/game_host.h) as Rust: its C declarations and thin safe wrappers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# (the keys' names, one table)
+key-names.workspace = true
+
+[features]
+# An in-process stand-in for the host, for game-free tests: guest memory as a buffer of the test's, a log kept in
+# memory, a clock the test moves. The game never builds with it.
+fake = []
+
+[lints]
+workspace = true

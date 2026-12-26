@@ -1,0 +1,53 @@
+# FPS counter (`system/fps-counter`)
+
+A system mod, optional (`required = false`: the player may turn it off in the Mods tab, which takes the counter and its
+rows away).
+
+The frame rate in a corner of the screen, and as much more as the player chooses, as the renderer's own counter drew it
+until #2434: the frame time with its 1% low, a graph of the last 4 seconds, where each frame's time goes (the game, the
+renderer, its waits, pacing; the render thread's lane; the GPU's time; shaders built and draws left out), and at Dev the
+renderer's own counters, with DLSS 5's GPU time (NR time, under GPU time) and memory (NR VRAM, under the VRAM line)
+while it runs (`DevStats` `nrTime`, `nrVram`). At the foot, at Dev or at every level when asked: the version, the CPU, the GPU and its driver,
+and the render lines (the size the 3D is drawn at, and what upscales it).
+
+One HUD root: a column of up to three Canvases with no plate, drawn as the renderer's own counter drew them, every text
+outlined by the game (`d.text`'s `shadow`): the head (the number, in even digit cells so it never shifts, held on the
+edge between two rates so it does not flicker), the graph (its line over an area fading to the floor, or the
+Breakdown's parts as bars) and the body (the legend, Dev's
+numbers, the footer). Nothing runs while the counter is Off, and the renderer then measures nothing. While it shows, a
+timer reads the texts four times a second. From the graph on, its columns are read by their time as a new one comes
+(`stats.history`, and again as the newest fills) and drawn into one Canvas (`graph.ts`: a few bulk commands from typed
+arrays, `createCanvas`'s `redraw`, no render), a column wider than the graph at the left and two at the right; the game slides it by one
+`drift` on the present clock, re-anchored with each drawing, and the graph's box clips both ends, so a column scrolls
+in at the right once complete (about two slots behind the present) and out at the left.
+Its test holds every frame, at Dev at the Large size, under 2 ms of script.
+
+## Settings and keys
+
+The renderer's old rows, with their keys, all kept in `longshot_options.ini`:
+
+- `fps_counter` (choice: Off, FPS, Frame time, Graph, Breakdown, Dev; Off; Debug tab, after Cheats): the level.
+- `fps_counter_position` (choice: the four corners; Top right) and `fps_counter_size` (Auto, Small, Medium, Large).
+- On the FPS counter details page: `version_and_hardware_at_every_level` (off), the Dev lines `vram_line` ...
+  `write-backs_line`, `cpu_and_gpu_lines` and `render_lines` (all on).
+
+No keys.
+
+## API and permissions
+
+- `claysong/stats`' `frame(detail, render)` and `history(since, raw)`, under **`stats.read`**: the renderer's frame statistics at
+  the level's detail.
+- `claysong/stats`' `system()`, under **`stats.system`** (medium: the hardware's names identify the PC, so the mod holds
+  no way off it): the footer's version, CPU, GPU and driver.
+- `claysong/ui`, a HUD root, under **`ui.hud`**: the counter.
+- `claysong/settings`, `claysong/time`.
+
+## Sites and hooks
+
+None.
+
+## Testing
+
+```sh
+Longshot.exe mod test game/mods/fps-counter
+```

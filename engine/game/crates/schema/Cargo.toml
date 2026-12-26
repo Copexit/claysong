@@ -1,0 +1,21 @@
+[package]
+name = "schema"
+description = "The mod API's schema read and checked, and everything made from it: the Rust bindings, claysong.d.ts, the reference"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# (a system mod's manifest file: mod.toml or mod.json)
+mod-manifest.workspace = true
+serde.workspace = true
+# (a manifest and a package.json read in their own order: the switches' table keeps a manifest's order)
+serde_json.workspace = true
+sha2.workspace = true
+toml.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

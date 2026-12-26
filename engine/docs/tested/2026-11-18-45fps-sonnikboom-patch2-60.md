@@ -1,0 +1,3 @@
+| Date | Build | OS / desktop | GPU / driver | CPU / RAM | Settings | Where | Result |
+|---|---|---|---|---|---|---|---|
+| 2026-11-18 | 0f529cc (source 79b7c7d7), patch, Linux Release pack | CachyOS 7.3.4-1-cachyos, KDE Plasma 6.8.2 Wayland | AMD Radeon RX 9070 XT 16 GB, Mesa RADV 26.2.6 | Ryzen 7 9800X3D, 64 GB | 1920×1080 game output, 1280×720 swapchain, game's own upscaler, SDR, 60 FPS cap, frame generation and V-Sync off, Game speed Per frame | Forest Village (ForestFolk-start save), 20 s standing after a warm-up camera sweep, host present intervals and game clock log | Pair 2, patch at 60: 60.000 FPS over 1199 intervals, median 16.665 ms, p99 17.921 ms, game-clock samples 1.000× / 1.000× / 1.000× |

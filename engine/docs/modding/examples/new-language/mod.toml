@@ -1,0 +1,10 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/new-language"
+name = "English (Pirate)"
+version = "0.1.0"
+license = "CC0-1.0"
+
+[[gameLanguages]]
+id = "en-US-x-pirate"
+name = "English (Pirate)"
+base = "en-US"

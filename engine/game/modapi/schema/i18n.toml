@@ -1,0 +1,57 @@
+# The module "claysong/i18n": a mod's own translations, its strings/<lang>.json, looked up in the menu's language. Game
+# side: api::services::i18n (api::i18n reads the files); the fake game: game/crates/modtool/src/testing_game/.
+# docs/modding/i18n.md.
+
+[namespace]
+name = "i18n"
+since = "0.1"
+doc = """A mod's texts in the player's language: its folder's `strings/<lang>.json` (`en.json`, `pt-BR.json`: a language \
+code each), each a JSON object of texts by key (nested objects are keys joined with `.`). A text is looked up in the \
+menu's language (the Insert menu's Menu language row; its Auto is the game's language), then that language's first part \
+(`pt` for `pt-BR`), then English, then the key itself. Its values fill it in: an object's by name (`{name}`), a list's \
+in order through the text's printf conversions (`%d`, `%s`, `%.1f`, `%2$s`). A value is a string, a number, or a text \
+of its own (`{ key, vars }`), looked up in turn. Each lookup is kept until the language changes: call `t` as often as \
+you draw, with no cache of your own. Needs no permission. See [translations](i18n.md)."""
+ts_types = """
+/** A value of a text's: a string or a number as it is, or a text of its own, looked up in turn. */
+export type I18nVar = string | number | I18nText;
+/** A text as a key and its values (`{ key: "%d of %d", vars: [3, 9] }`). */
+export interface I18nText {
+  readonly key: string;
+  readonly vars?: readonly I18nVar[] | Readonly<Record<string, I18nVar>>;
+}
+"""
+
+[[function]]
+name = "t"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = """The text of `key` in the menu's language (or the first language down the list that has it), filled from \
+`vars`: an object's values by name (`{name}`), a list's in order (`%d`, `%s`, `%.1f`, `%2$s`), a value that is a text \
+of its own (`{ key, vars }`) looked up in turn; the key itself when no language has it (said once in the log, when the \
+mod's `en.json` lacks it too: a mod may key its texts by their English and have no `en.json`). Kept until the language \
+changes."""
+ts = "t(key: string, vars?: readonly I18nVar[] | Readonly<Record<string, I18nVar>>): string"
+params = [
+  { name = "key", type = "string", doc = "The text's key in `strings/<lang>.json`, 1 to 4096 bytes." },
+  { name = "vars", type = "value", variadic = true, doc = "At most one: an object of the values for the text's `{name}`s, or a list of them for its printf conversions in order; each a string, a number or a text `{ key, vars }`." },
+]
+returns = { type = "string", doc = "The text." }
+throws = ["LimitError"]
+
+[[function]]
+name = "lang"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = "The language texts are looked up in now: the menu's, as a language code (`\"en\"`, `\"pt-BR\"`)."
+returns = { type = "string", doc = "Its code." }
+
+[[function]]
+name = "langs"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = "The languages the mod's `strings/` folder has, by their codes, sorted."
+returns = { type = "list<string>", doc = "Their codes." }

@@ -1,0 +1,76 @@
+[package]
+name = "modtool"
+description = "Longshot.exe mod: the mod author's and the launcher's commands (make, check, test, pack, vendor, publish a mod; mod sources and the store), on the game's own crates"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+api.workspace = true
+# (game.ui: UI's Core run headless, its reference renderer for snapshot())
+game-ui = { workspace = true, features = ["reference"] }
+base64.workspace = true
+build-core.workspace = true
+content.workspace = true
+# (the profile's edit lock: #2286's, the one every program that writes a profile takes)
+launcher-profile.workspace = true
+ed25519-dalek.workspace = true
+# (mod publish --new-key: a key's seed from the OS)
+getrandom.workspace = true
+# (mod data: the game's files as the builder reads them: the romfs index of a version folder, a dump's folder, and
+#  the .zs files with the game's zstd dictionaries)
+build-assets.workspace = true
+game-files.workspace = true
+code-mods.workspace = true
+mod-format.workspace = true
+# (mod shaders: a screen effect's GLSL compiled to the SPIR-V the game checks)
+effect-compiler.workspace = true
+mod-store.workspace = true
+mods-stamp.workspace = true
+# (mod installed, resolve, build-state: the profile's code mods' stamp, the game folder its next play builds)
+profile-mods.workspace = true
+script.workspace = true
+# (`mod test`'s fake game: the game under the API's services as the stand-in host, guest memory laid out as the game's
+#  and the main thread's token, the same stand-ins the game's crates test with)
+host-sys = { workspace = true, features = ["fake"] }
+game-sites = { workspace = true, features = ["fake"] }
+# (a mod's rules, read by the game's reader: `mod check`)
+site-table.workspace = true
+game-core = { workspace = true, features = ["fake"] }
+serde.workspace = true
+# (raw_value: a profile.json's values kept as their text, so what the tools do not know is written back as it was)
+serde_json = { workspace = true, features = ["raw_value"] }
+thiserror.workspace = true
+# (mod pack: a package's deflate, the archive reader's own)
+miniz_oxide.workspace = true
+# (mod check and mod vendor: a module's imports, the API members it uses and the names it binds, read by the game
+# compiler's parser; mod vendor: where a package import leads, found with oxc's resolver)
+oxc_allocator.workspace = true
+oxc_ast.workspace = true
+# (mod types --lib: a library's mod.d.ts from its modules' isolated declarations, printed by the compiler's own
+#  code generator)
+oxc_codegen.workspace = true
+oxc_diagnostics.workspace = true
+oxc_isolated_declarations.workspace = true
+oxc_parser.workspace = true
+oxc_resolver.workspace = true
+oxc_semantic.workspace = true
+oxc_span.workspace = true
+oxc_syntax.workspace = true
+# (mod check: a mod's sites.toml, by the builder's own reader of it; mod sites port: its sites found in a lift's image
+#  of another build, read by the lift's own image reader)
+image.workspace = true
+sites.workspace = true
+toml.workspace = true
+
+# (the shot a confined game staged, read through no symlink: O_NOFOLLOW)
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[dev-dependencies]
+content = { workspace = true, features = ["testkit"] }
+
+[lints]
+workspace = true

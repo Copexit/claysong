@@ -1,0 +1,885 @@
+# The Claysong modding API's schema, its root file. Everything a mod's script can import, call, hear or be refused is
+# declared in this folder. The schema crate (game/crates/schema) makes the API's Rust bindings from it at each build
+# of game/crates/api, and schema-gen (game/tools/schema-gen) writes claysong.d.ts, the reference, the permission table
+# and the fake game's copy of the schema (docs/modding/api-schema.md). Edit here, then run
+#
+#     cargo run -p schema-gen
+#
+# and commit the schema and what it generated together. The format is described in docs/modding/api-schema.md#the-schema.
+# Nothing here comes from the game: names and meanings are written by hand, and there are no addresses.
+
+[api]
+# major.minor. While the major is 0, a minor may break (Modding API Spec 14.1); every since below is 0.x.
+version = "0.1"
+# The namespaces, in the order the outputs list them. Each is the file <name>.toml beside this one. A namespace lives
+# in a module (below): its own `module` key, or by default the module of its top-level name ("claysong" is the module
+# "claysong", "game" and "game.flags" are "claysong/game"). A nested namespace is a member of its parent's object.
+namespaces = ["claysong", "log", "game", "game.flags", "player", "storage", "storage.global", "storage.profile",
+              "storage.save", "storage.save.flags", "storage.saves", "items", "settings", "permissions", "dev", "i18n", "time", "input", "input.pad",
+              "input.pointer", "camera", "rules", "rules.damageTaken", "rules.damageDealt", "rules.rewards", "rules.skips",
+              "rules.actorLife", "rules.prices", "rules.heals", "rules.falls", "rules.rupees", "rules.bottles", "actors",
+              "world", "nav", "gfx", "gfx.world", "gfx.programs", "memory", "romfs", "hooks", "content", "content.read", "audio",
+              "files", "settingsHost", "modsHost", "stats"]
+
+# ---- modules: what a script imports ----
+# The API is reached only by import: there is no global. Each module has named exports and a default export, its
+# namespace object (frozen), so `import log from "claysong/log"` and `import { info } from "claysong/log"` both work.
+# Its export list is fixed for an API version: a feature a game build lacks keeps its export, which throws
+# NotAvailableError when called. A reserved module is a name kept for a later version: importing it is refused with
+# that reason, and nothing else under "claysong" resolves. A module with `js` is JavaScript Claysong ships (its source,
+# made into a C header and the fake game's copy) with hand-written `types` and its `guide` page, and no schema
+# namespace: its exports are what the source makes, the first time a mod imports it; its `features` are what has()
+# answers for it, and its `permissions` the ones its members check. Lua (after 1.0) maps "claysong/game" to
+# require("claysong.game"), the same table.
+
+[[module]]
+name = "claysong"
+doc = "The API itself: its version, `has()`, the error classes, the types the other modules share, and `stopping`, before the player's switch in the Mods tab stops the mod."
+
+[[module]]
+name = "claysong/game"
+doc = "The game as a whole: its state, its flags, and the events of its frame."
+
+[[module]]
+name = "claysong/player"
+doc = "Hero."
+
+[[module]]
+name = "claysong/log"
+doc = "The mod's log."
+
+[[module]]
+name = "claysong/ui"
+js = "modapi/ui/runtime.js"
+types = "modapi/ui/claysong-ui.d.ts"
+guide = "ui.md"
+doc = """Custom UI (spec 11): components and hooks over the game's primitives (Box, Text, Pressable, List, Slider, \
+Window, World, Slot ...), interned styles with state blocks and the player's theme tokens, and mount() for the HUD, \
+windows, labels in the world, the settings and debug pages and other mods' slots; laid out, shaped and drawn by the \
+game in Rust. Claysong's own reconciler, in JavaScript, run in the mod's own runtime."""
+
+[[module]]
+name = "claysong/ui/jsx-runtime"
+js = "modapi/ui/runtime.js"
+types = "modapi/ui/claysong-ui.d.ts"
+guide = "ui.md"
+doc = "The JSX runtime TSX compiles to (`jsxImportSource: \"claysong/ui\"`, spec 11.2): jsx, jsxs and Fragment."
+
+[[module]]
+name = "claysong/ui/kit"
+js = "modapi/ui/kit.tsx"
+types = "modapi/ui/claysong-ui.d.ts"
+guide = "ui.md"
+doc = """The kit: Button, Toggle, Row, Column, Card, Section, Badge, Progress, SettingRow and the rest, TypeScript \
+Claysong ships over `claysong/ui`'s primitives and styles, compiled by the game at its first import."""
+
+[[module]]
+name = "claysong/storage"
+doc = "The mod's own data (spec 9.5, 9.6): `global`, `profile` and `save`, each a `Store`."
+
+[[module]]
+name = "claysong/items"
+doc = "Items (spec 9.1): the places Hero checks, the items that reach his inventory, and items a mod gives."
+
+[[module]]
+name = "claysong/settings"
+doc = """The mod's declared settings (spec 11.5): their values, which the player sets in the mod's page of the Mods tab \
+(or the launcher), and `changed`."""
+
+[[module]]
+name = "claysong/permissions"
+doc = "The permissions the player granted the mod, and asking for an optional one at run time (spec 12.4)."
+
+[[module]]
+name = "claysong/dev"
+doc = "Helpers for making a mod: values that survive a hot reload, and `reloading` (spec 7.6)."
+
+[[module]]
+name = "claysong/i18n"
+doc = "A mod's translations: `t`, its `strings/<lang>.json` texts in the menu's language, with an English fallback."
+
+[[module]]
+name = "claysong/time"
+doc = "Real-time timers: `after` and `every`, in seconds of the clock on the wall, menus and loading included."
+
+[[module]]
+name = "claysong/input"
+doc = """The controller (spec 9.9): the mod's actions from its keybind settings, the pad as the game reads it, a \
+filter on what the game reads, timed presses, rumble, and the mouse for a mod's own window."""
+
+[[module]]
+name = "claysong/camera"
+doc = "The camera (spec 9.10): its view each frame, and a view a mod sets in its place under the claim `camera`."
+
+[[module]]
+name = "claysong/rules"
+doc = """Data rules (spec 8.2): values a mod sets ahead of time that the game applies on its own threads, never a \
+script call on a hot path: what Hero takes, what the other actors take, what a placement (a chest) gives, what a shop asks, and what a pickup heals, a fall does and a rupee gain adds."""
+
+[[module]]
+name = "claysong/actors"
+doc = """The game's live actors (spec 9.3): a frozen list each frame, handles, their events (spawned, removed, died, \
+damaged, lifted, thrown, dropped), writes to them, actors a mod spawns or attaches to another's bone, and answers to \
+their behaviour's questions."""
+
+[[module]]
+name = "claysong/world"
+doc = "The game's world (spec 9): a ray against its own collision, answered after the game's next physics step. Preview: no game build answers it yet (`has(\"world.ray\")`)."
+
+[[module]]
+name = "claysong/nav"
+doc = "The game's navmesh, where its characters walk: the closest point on it to a position, answered after the game's next navmesh update (docs/modding/nav.md)."
+
+[[module]]
+name = "claysong/gfx"
+doc = """Graphics of the mod's own (spec 10): screen effects, GLSL fragment shaders run over the picture before or after the \
+upscaler (docs/modding/gfx.md), and the world layer, `gfx.world`: lines, boxes, circles and billboards drawn inside the \
+3D scene (docs/modding/world.md)."""
+
+[[module]]
+name = "claysong/memory"
+doc = """The unsafe tier (spec 8.3, 12.4): the running game's memory by address. Reads are copies; writes are queued \
+and made at the frame's serial point, never into the game's code. Full access to the running game: only for mods \
+players trust (docs/modding/unsafe.md)."""
+
+[[module]]
+name = "claysong/romfs"
+doc = """The game's own files (its RomFS) as the game is served them, the mods' layers included (spec 6.1, 12.5): read \
+by path, with a size cap. Raw game data: a mod holding it cannot hold the network."""
+
+[[module]]
+name = "claysong/hooks"
+doc = """The unsafe tier's hooks (spec 8.3): the mod's own sites, declared in its `sites.toml` and built into the game by \
+Restart to apply, heard here. Only for mods players trust (docs/modding/unsafe.md)."""
+
+[[module]]
+name = "claysong/content"
+doc = """The content stage (spec 6.2): what a mod adds to the game (items, actors, models, placements, texts, flags, \
+behaviour trees), declared \
+once by its `content` module while the game starts; and, from a mod's entry, facts read from the game's data after \
+the mods' changes (`read`)."""
+
+[[module]]
+name = "claysong/audio"
+doc = """The mod's own sounds: WAV and Ogg Vorbis files of its folder, played over the game's sound, as they are or \
+placed in the world (at a point, or on an actor) and heard from the camera."""
+
+[[module]]
+name = "claysong/files"
+doc = """The mod's own files, read-only and with no permission: its data beside its scripts (JSON, text, bytes), read \
+off the game's thread, and the files it has (`list`, `exists`, `size`). A JSON file can be imported as a module too: \
+`import table from "./data/table.json" with { type: "json" }`."""
+
+[[module]]
+name = "claysong/mods"
+js = "modapi/together/runtime.js"
+types = "modapi/together/claysong-together.d.ts"
+guide = "mods-together.md"
+features = ["mods"]
+permissions = ["mods.inspect", "mods.control"]
+doc = """Other mods (spec 9.8): their exports (`import ... from "mod:owner/name"`, or `load()` for an optional one), \
+their events, registries several mods add to, and claims. Calls between mods are asynchronous and copy their values. \
+For Claysong's own system mods only, `inspect()` and the switches of other mods (docs/modding/system-mods.md)."""
+
+[[module]]
+name = "claysong/net"
+js = "modapi/together/runtime.js"
+types = "modapi/together/claysong-together.d.ts"
+guide = "net.md"
+features = ["net", "net.connect", "net.fetch"]
+permissions = ["net:<origin>", "net:*", "net.lan"]
+doc = """The network (spec 9.4): WebSockets and HTTPS to the origins the manifest's `net` declares and the player \
+granted, made by Claysong's network engine (Claysong's builder when the game is confined); what arrives is heard at \
+a serial phase."""
+
+[[module]]
+name = "claysong/ipc"
+js = "modapi/together/runtime.js"
+types = "modapi/together/claysong-together.d.ts"
+guide = "ipc.md"
+features = ["ipc", "ipc.connect"]
+permissions = ["ipc"]
+doc = """Local IPC (spec 9.4.1): a Unix socket or a Windows named pipe of another program on this PC, one the manifest's \
+`ipc` declares, opened by Claysong's network engine (Claysong's builder when the game is confined); its bytes are \
+heard at a serial phase. For Claysong's own system mods only, for now."""
+
+[[module]]
+name = "claysong/worker"
+js = "modapi/together/runtime.js"
+types = "modapi/together/claysong-together.d.ts"
+guide = "workers.md"
+features = ["worker"]
+doc = """Workers (spec 7.4): a mod starts an interpreter of its own on a host thread for heavy work, and the two talk \
+by messages. In a worker, the only module besides `claysong` and `claysong/log`."""
+
+[[module]]
+name = "claysong/behaviour"
+js = "modapi/behaviour/runtime.js"
+types = "modapi/behaviour/claysong-behaviour.d.ts"
+guide = "behaviour.md"
+permissions = ["actors.read"]
+doc = """Scripted components (the actor kit): a mod's own behaviour, attached to actor types (its new actors' `scripts`, \
+or `attach()` for the game's), run from the actors' events and the frame's snapshot at the rate the component asks, \
+each actor with a state of its own. JavaScript Claysong ships, over `claysong/actors` and `claysong/game`."""
+
+[[module]]
+name = "claysong/settings-host"
+doc = """The Insert menu's settings as the renderer declares them, and the player's changes to them: for Claysong's own \
+menu, a system mod (`settings.host`, which a player's mod cannot hold)."""
+
+[[module]]
+name = "claysong/settings-host/store"
+js = "modapi/settings-host/store.ts"
+types = "modapi/ui/claysong-ui.d.ts"
+guide = "ui.md"
+doc = """The settings host's rows, declarations and status kept for the mod, pushed by the game (`rowsChanged`, \
+`changed`), and hooks over them: useRow, useDecls, useRows, useStatus, useMenu. TypeScript Claysong ships, compiled by \
+the game at its first import."""
+
+[[module]]
+name = "claysong/mods-host"
+doc = """The Mods tab's data and edits: for Claysong's own Mods tab, a system mod (`mods.host`, which a player's mod \
+cannot hold)."""
+
+[[module]]
+name = "claysong/stats"
+doc = "The renderer's frame statistics, read only (`stats.read`): the frame rate, the frame time, the graph's columns, where the time goes, the renderer's counters; and what this PC renders with (`stats.system`)."
+
+# ---- where script runs ----
+
+[[context]]
+name = "mod"
+doc = "The mod's own interpreter, run only in the serial phases of the frame."
+
+[[context]]
+name = "worker"
+doc = """A worker the mod started (`claysong/worker`): it computes and answers on a host thread, and has no game API \
+(spec 7.4). It imports only `claysong` (the version, `has()`, the errors), `claysong/log`, `claysong/worker` and its \
+mod's own files."""
+
+[[context]]
+name = "content"
+doc = """The mod's content module (mod.toml's `content`), run once while the game starts, before it reads its first \
+file: it declares what the mod adds (`claysong/content`), and has no game, no frames and no events. It imports only \
+`claysong`, `claysong/log`, `claysong/content` and its mod's own files."""
+
+[[thread]]
+name = "main"
+doc = "The game's main thread."
+
+[[phase]]
+name = "acquire"
+thread = "main"
+doc = """The main thread's window acquire, reached once per game frame in play, menus, pause, loading and movies \
+(Modding API Plan, S1). Frames the renderer generates do not reach it. The game's background threads (actor \
+creation and deletion, loading, placement) keep running through it, so each service says what is consistent here."""
+
+# ---- what a call can be refused with ----
+# Errors are classes a script imports from "claysong" and tells apart with instanceof (each mod has its own, made in
+# its own interpreter); every class's `name` is its own name. The first, the base, is what every other one extends.
+# A field is set on the error the script catches; Lua gets the same names and fields on a table.
+
+[[error]]
+name = "ClaysongError"
+base = true
+doc = "What every error of the API extends (itself an `Error`). Never thrown as itself."
+
+[[error]]
+name = "ArgumentError"
+doc = "An argument has the wrong type, is out of range, is missing or is one too many. The message names it."
+
+[[error]]
+name = "ContextError"
+doc = "The call is not allowed where it was made, for example a game call from a worker, or from a stopped mod."
+
+[[error]]
+name = "PermissionError"
+doc = "The mod does not hold the permission the call needs. The message names the permission."
+fields = [{ name = "permission", type = "string", doc = "The permission the call needs, as a manifest names it." }]
+
+[[error]]
+name = "NotAvailableError"
+doc = "The feature does not exist in this game build (`has()` says false). The message names the feature."
+fields = [{ name = "feature", type = "string", doc = "The feature this build lacks, as `has()` and `requires` name it." }]
+
+[[error]]
+name = "UnknownNameError"
+doc = "A name (a flag, a map, an item) is not in this game build's name list."
+fields = [
+  { name = "list", type = "string", doc = "Which name list: `flags`." },
+  { name = "value", type = "string", doc = "The name that is not in it." },
+]
+
+[[error]]
+name = "ClaimError"
+doc = """Another mod holds the exclusive claim this call needs (spec 9.8: `camera`, `input.pad`, `items.rewards`, `items.prices`, `audio.groups`), or names it in its \
+manifest's `claims`. Nothing was taken. A claim is held from the call that takes it until its handle is released or \
+the mod stops."""
+fields = [
+  { name = "claim", type = "string", doc = "The claim, as a manifest names it: `camera`, `input.pad`, `items.rewards`, `items.prices` or `audio.groups`." },
+  { name = "holder", type = "string", doc = "The id of the mod that holds it, or names it in its `claims`." },
+]
+
+[[error]]
+name = "StaleHandleError"
+doc = """The handle is no longer live: it was released (its `release()`, or the end of its `using` block), or the mod \
+stopped (spec 9.2). Releasing it again is no error; anything else it is asked is."""
+
+[[error]]
+name = "ModCallError"
+doc = """A call to another mod's export failed (spec 9.8): the mod is not running or stopped during the call, the export \
+is not one it has, a value could not cross, or the export threw (the message says what it threw)."""
+fields = [
+  { name = "mod", type = "string", doc = "The mod called." },
+  { name = "reason", type = "string", doc = "`not-running`, `no-export`, `value`, `threw` or `refused` (game data may not reach a mod with the network)." },
+]
+
+[[error]]
+name = "NetError"
+doc = """A connection or a request failed or was refused by the network's rules (spec 9.4): an address on your own \
+network without `net.lan`, a redirect to an origin not granted, a failed handshake, an unreachable server."""
+fields = [
+  { name = "url", type = "string", doc = "The URL it was for." },
+  { name = "reason", type = "string", doc = "`refused`, `address`, `redirect`, `failed`, `timeout`, `limit`, `not-text` or `unavailable`." },
+]
+
+[[error]]
+name = "MemoryError"
+doc = """Guest memory refused a read or a write (`claysong/memory`): the range is not memory the game was given, is \
+Claysong's own, is the game's code (compiled ahead of time: never written) or is read-only. The message names the \
+range."""
+fields = [
+  { name = "address", type = "string", doc = "The first address of the range refused, in hex (`0x85001000`)." },
+  { name = "reason", type = "string", doc = "`unmapped`, `system` (Claysong's own objects), `code` or `readOnly`." },
+]
+
+[[error]]
+name = "NewerDataError"
+doc = """The mod's stored data was written by a newer version of the mod (or a newer Claysong) than the one running: it \
+is kept as it is and not handed to this one (Modding API spec 9.6). The message names the versions."""
+fields = [
+  { name = "scope", type = "string", doc = "Which scope: `global`, `profile` or `save`." },
+  { name = "version", type = "string", doc = "The version of the mod that wrote it, such as `1.2.0`." },
+]
+
+[[error]]
+name = "QuotaError"
+doc = """A `Store`'s `set` would pass its scope's quota of bytes or of keys: refused, with nothing changed (spec 9.5, \
+12.6). The message says how much."""
+fields = [{ name = "scope", type = "string", doc = "Which scope: `global`, `profile` or `save`." }]
+
+[[error]]
+name = "WriteRefusedError"
+doc = """Claysong refuses this change to the game, whenever it is asked: the flag is on the deny list, or it is of a \
+kind no mod writes (the reference's Writes). A write refused only for now (the game not in play) is not an error: the \
+call returns false. The message says why."""
+fields = [
+  { name = "flag", type = "string", doc = "The flag's name (for `player.set`, the flag its field is). (Not `name`: an error's `name` is its class's.)" },
+  { name = "reason", type = "string", doc = "Why: `deny` (on the deny list) or `kind` (a kind of flag no mod writes)." },
+]
+
+[[error]]
+name = "LimitError"
+doc = "A limit of the sandbox was hit (Modding API Spec 12.6), for example more than 1,024 subscriptions at once."
+
+[[error]]
+name = "NotFoundError"
+doc = """The mod has no file of that path (`claysong/files`): none there, a folder where a file was asked for, or one \
+whose name differs in case from the path's (paths are compared as written, on every system). The message names the \
+path."""
+
+[[error]]
+name = "HostError"
+doc = """Claysong broke its own promise: a value the host returned failed the API's checks. A bug in Claysong, worth \
+reporting; any call can throw it. (Not the interpreter's own InternalError, which is what running out of memory or \
+time looks like, and which a mod cannot catch.)"""
+
+[[error]]
+name = "SettingsHostError"
+doc = """A change of the Insert menu's settings was refused (`claysong/settings-host`): `code` says why, `text` in a \
+sentence to show the player."""
+fields = [
+  { name = "code", type = "string", doc = "`unknown_row`, `fixed`, `locked` (its mod locked the row), `off_step`, `taken` (an input another control uses: ask first) or `closed` (no renderer)." },
+  { name = "text", type = "string", doc = "Why, in a sentence to show." },
+]
+
+[[error]]
+name = "ModsHostError"
+doc = """An edit of the Mods tab was refused (`claysong/mods-host`): `code` says why, `text` in a sentence to show the \
+player."""
+fields = [
+  { name = "code", type = "string", doc = "`read_only` (the tab cannot be changed now: `state().why`), `closed` (no tab: the game has no loader), `unknown_mod`, `refused` or `bad_edit`." },
+  { name = "text", type = "string", doc = "Why, in a sentence to show." },
+]
+
+# ---- structured values ----
+# A `value` parameter or result that is not log's parts (storage's values). The bindings check its JSON text against
+# these (api::value's VALUE_DEPTH and VALUE_BYTES), the fake game its value.
+
+[value]
+depth = 64
+bytes = 262144
+doc = """JSON's data: `null`, a boolean, a finite number, a string, a list of values, or a plain object whose keys are \
+strings and whose values are values. Nothing else crosses, and nothing is silently dropped or changed: `undefined`, a \
+function, a symbol, a BigInt, NaN or an infinity, a string with a lone surrogate, an array with a hole, an object whose \
+property holds `undefined`, and an object that is not plain (a class's instance, a Map, a Date, a typed array, a \
+handle, a Proxy) are each refused with ArgumentError naming where in the value it is. A value handed back is a fresh \
+copy: changing it changes nothing stored. `-0` comes back as `0`, and an object's keys come back in JavaScript's own \
+order (whole-number keys first)."""
+
+# ---- permissions ----
+# Only the permissions something in the schema needs. The rest of the spec's table (12.4) arrives with the namespaces
+# that use them. "none" is not a permission: it is what a member that needs no grant says.
+
+[[permission]]
+name = "state.read"
+risk = "low"
+told = "Can see what happens in your game"
+since = "0.1"
+
+[[permission]]
+name = "settings.read"
+risk = "low"
+told = "Can see the settings of other mods it names"
+since = "0.1"
+# (read only: settings.readChanged, and settings.get("<mod>:<id>") for the ids mod.toml's "reads" lists; the
+# prompt and the Mods tab name each one)
+
+[[permission]]
+name = "storage"
+risk = "low"
+told = "Can keep its own data on this PC"
+since = "0.1"
+
+[[permission]]
+name = "state.write"
+risk = "medium"
+told = "Can change your game and what gets saved"
+since = "0.1"
+# (spec 12.4.) What it allows: game.flags.set and player's set functions, inside the deny list and the ranges of
+# game.flags.toml. docs/modding/writes.md says what a write means for a save.
+
+[[permission]]
+name = "actors.read"
+risk = "low"
+told = "Can see the characters and enemies around you"
+since = "0.1"
+
+[[permission]]
+name = "actors.write"
+risk = "high"
+told = "Can change the characters, enemies and things around you: their health, where they are, which way they face, how they move, whether they are seen, what they hold on to and what their behaviour is told"
+since = "0.1"
+# (spec 12.4, where it is medium with state.write: high here, as asked for the first writes to actors.) What it allows:
+# claysong/actors' setLife, setPosition, setRotation, setVelocity and setVisible, made by the game's own thread for each
+# actor; light, attach and detach (the game's model bind, made at the child's update), and answer (a behaviour tree's
+# query answered by the mod's function at the frame's serial point: the actor then acts on the mod's answer, as it would on
+# the game's, so a mod can make an enemy's tree think it is dead or a pot that it is thrown). The same reach as the other
+# writes (any actor but Hero), so the same permission (docs/modding/actors.md).
+
+[[permission]]
+name = "actors.pose"
+risk = "low"
+told = "Can change how characters stand: turn, move and scale the bones of their bodies"
+since = "0.1"
+# (claysong/actors' poseBone and clearPose: the bones' local transforms written as the game makes each skeleton's
+# matrices, game_core::pose.) Low: it changes only the picture, nothing in the save, and nothing the mod could not
+# already see; a photo mod asks it without asking actors.write's health and position writes.
+
+[[permission]]
+name = "actors.animate"
+risk = "medium"
+told = "Can change how characters move: play their animations and faces, change how fast they play and cancel the game's own"
+since = "0.1"
+# (claysong/actors' play, expression, setAnimRate, setAnimVar and setAnimationRules: an animation played on an actor's
+# controller by the game's own request, a slot's speed set every frame, the animation graph's named variables set, and
+# the game's own plays changed or cancelled as they are asked, game_core::anim.) Medium, apart from actors.pose's low:
+# the game's behaviours wait for their animations (an attack's hit is in its animation, a wait ends with one), so an
+# animation cancelled or sped up changes what an actor does, not only its picture; nothing is written to the save.
+# Reading them (`animation`, `faceNames`, the `animated` event) is actors.read's.
+
+[[permission]]
+name = "actors.spawn"
+risk = "high"
+told = "Can make characters, enemies and things appear in your game, and take away the ones it made"
+since = "0.1"
+# What it allows: claysong/actors' spawn and remove, the game's own create and delete made from Hero's update
+# (game_core::spawn, taken from co-op's #68). Apart from actors.write: a mod that only moves or heals actors does not
+# gain the power to add them. It changes the world everyone in a room plays in, so a mod with it is not "local".
+
+[[permission]]
+name = "actors.remove"
+risk = "high"
+told = "Can take away characters, enemies and things that are in your game"
+since = "0.1"
+# What it allows: claysong/actors' despawn, the game's own delete (OneShotGenericDeleteThisActor's, from Hero's update:
+# game_core::spawn) of an actor of the game's, and whether a placed one comes back (OneShotActorChangeIsRespawn's).
+# Apart from actors.spawn, which takes away only what the mod made. It changes the world everyone in a room plays in,
+# so a mod with it is not "local".
+
+[[permission]]
+name = "items.read"
+risk = "low"
+told = "Can see the items you find and the places you take them from"
+since = "0.1"
+
+[[permission]]
+name = "input.read"
+risk = "low"
+told = "Can see the buttons you press on your controller"
+since = "0.1"
+# (spec 12.4.) Never the keyboard: a mod sees its own actions, the game's buttons and sticks, and the mouse only while
+# its own window has it (docs/modding/input.md).
+
+[[permission]]
+name = "input.write"
+risk = "medium"
+told = "Can press buttons for you, and change what your controller does"
+since = "0.1"
+
+[[permission]]
+name = "camera.write"
+risk = "low"
+told = "Can move the camera, pause the game and hide its HUD"
+since = "0.1"
+# (spec 12.4's camera.control, named for what it changes as state.write is.) game.pause and claysong/ui's hideGameHud
+# need it too: they are what a photo mode asks for beside the camera (docs/modding/camera.md).
+
+[[permission]]
+name = "content.add"
+risk = "medium"
+told = "Can add new items, characters and places to your game"
+since = "0.1"
+# (spec 6.2, 12.4.) What it allows: claysong/content in the mod's content module. What it adds is made on this PC from
+# the player's own game files and the mod's own; a new item or placement can change what is saved (docs/modding/content.md).
+# A skin's images (and a model's PNG textures) are decoded and encoded on this PC as untrusted input (content::assets'
+# checks, at most 4096 a side), into files kept in modcache/ that never leave it (docs/modding/assets.md).
+
+[[permission]]
+name = "content.read"
+risk = "low"
+told = "Can read the names and data of the game's actors and texts"
+since = "0.1"
+# (spec 9.3.) claysong/content's read: rows of the game's tables and texts by label, after the mods' changes. Facts of
+# play, not assets or code, so it may be held together with network permissions (spec 12.5: not romfs.read's kind).
+
+[[permission]]
+name = "items.grant"
+risk = "medium"
+told = "Can give you items, and keeps a list of what it gave"
+since = "0.1"
+
+[[permission]]
+name = "audio"
+risk = "low"
+told = "Can play its own sounds"
+since = "0.1"
+# (spec 12.4.) Its own files only, decoded by the host off the game's thread and mixed after the game's sound on the
+# mods' bus, under the mod's Sound volume and the player's Volume. Never the game's audio, never the microphone
+# (docs/modding/audio.md).
+
+[[permission]]
+name = "audio.game"
+risk = "low"
+told = "Can change how loud the game's own music, sounds and voices are"
+since = "0.1"
+# claysong/audio's setGroupVolume (under the claim audio.groups) and duck: a gain on the game's own groups, which the host
+# puts on the game's sub mixes (host/nn_audio.c); never the game's audio itself, which no script hears. Low: the player's
+# Volume still applies, and the mod's stop gives every group back.
+
+[[permission]]
+name = "audio.pad"
+risk = "low"
+told = "Can choose which of the game's sounds play from your controller's speaker"
+since = "0.1"
+# claysong/audio's routeToPad: patterns over the names of the game's own sounds, which the host routes to a DualSense's
+# speaker (host/pad_speaker.c) where the player's Controller speaker rows let it. Low: it moves where a sound plays, never
+# what it is, and the mod's stop puts every sound back.
+
+# The surfaces of claysong/ui (spec 11.6), checked by the game when a mod mounts a tree there (the UI's
+# service, api::services::ui):
+# JavaScript the host ships, so no schema member names them.
+
+[[permission]]
+name = "ui.hud"
+risk = "low"
+told = "Can draw on your screen over the game"
+since = "0.1"
+host = "claysong/ui's mount() on the HUD (api::services::ui)"
+
+[[permission]]
+name = "ui.window"
+risk = "low"
+told = "Can open its own windows"
+since = "0.1"
+host = "claysong/ui's mount() of a Window (api::services::ui)"
+
+[[permission]]
+name = "ui.settings"
+risk = "low"
+told = "Can show its own page in the Mods tab"
+since = "0.1"
+host = "claysong/ui's mount() on the settings or the debug surface (api::services::ui)"
+
+[[permission]]
+name = "gfx.world"
+risk = "low"
+told = "Can draw its own shapes and labels in the game's world"
+since = "0.1"
+# (spec 10.1, 10.2, 12.4.) Low, as ui.hud: what it adds is drawing, as data the game checks and caps (api::services::gfx,
+# and claysong/ui's mount() of a World: api::services::ui) and the renderer's own pipeline draws in the scene
+# (gpu/vk/vk_world_layer.cpp); no shader of the mod's, and nothing read back (docs/modding/world.md).
+
+[[permission]]
+name = "gfx.shader"
+risk = "medium"
+told = "Can run its own graphics effects on your GPU"
+since = "0.1"
+# (spec 10.3, 12.4.) Medium, as the spec has it, and not high: a shader sees the picture and its own params only, writes
+# only the picture, and nothing reads its output back into a script (no copy of the screen leaves it). What it adds is
+# the driver's compiler running the mod's SPIR-V, checked first against the template (gpu/vk/fx_spirv.h) as a browser
+# checks WebGL's, and GPU time, which the renderer measures and caps (docs/modding/gfx.md).
+
+[[permission]]
+name = "gfx.capture"
+risk = "low"
+told = "Can save screenshots of the game to your screenshots folder"
+since = "0.1"
+# (gfx.screenshot.) Low: the picture is written to the player's own folder and nothing of it is handed back to the
+# script (only the file's path), so the mod cannot send it anywhere by this permission alone.
+
+[[permission]]
+name = "gfx.seen"
+risk = "low"
+told = "Can tell which of the game's graphics programs were drawn lately"
+since = "0.1"
+# (gfx.programs.watch and seen.) Low: one bit a program a present, by a key the mod names, read back only
+# as "drawn in the last n presents"; nothing of what was drawn.
+
+[[permission]]
+name = "gfx.afterdraw"
+risk = "medium"
+told = "Can run its own graphics effects on the game's images while it draws"
+since = "0.1"
+# (gfx.programs.afterDraw.) Medium, as gfx.shader (which it needs as well): the mod's checked effect shader, run on the
+# colour target of the program it names after that program's draws, so on an image the game reads on (a shadow mask, a
+# light buffer) and not only on the picture. Nothing read back into a script; the GPU time measured and capped.
+
+[[permission]]
+name = "gfx.pipeline"
+risk = "low"
+told = "Can change how the game's graphics are drawn (depth bias)"
+since = "0.1"
+# (gfx.programs.overridePipeline.) Low: a depth bias on the draws of a program it names or of targets of a shape, the
+# numbers checked; at worst the picture is wrong (shadow acne, missing shadows) until the mod stops.
+
+[[permission]]
+name = "gfx.curve"
+risk = "low"
+told = "Can change the colours of the game's picture (its tone map)"
+since = "0.1"
+# (gfx.programs.patchCurve.) Low: float operations over one program's colour, its scene, exposure and peak, checked
+# (each operand made before it, of its type); it reads nothing else and writes only that colour.
+
+[[permission]]
+name = "gfx.constants"
+risk = "low"
+told = "Can change numbers the game's graphics programs read (draw distances)"
+since = "0.1"
+# (gfx.programs.scaleConstant.) Low: one float word of a program's uniform buffer scaled, in the copy the GPU reads,
+# where it is positive, by a checked factor; never the game's memory.
+
+[[permission]]
+name = "net:<origin>"
+risk = "medium"
+told = "Can talk to <origin>"
+since = "0.1"
+off_pc = true
+# (spec 9.4, 12.4.) One permission per origin the manifest's `net` declares (net:wss://ap.example.org:38281); the player
+# grants each. The game keeps a mod's granted origins beside its other permissions (api::perms).
+
+[[permission]]
+name = "net:*"
+risk = "high"
+told = "Can talk to any server on the internet"
+since = "0.1"
+off_pc = true
+
+[[permission]]
+name = "net.lan"
+risk = "high"
+told = "Can talk to devices on your home network"
+since = "0.1"
+off_pc = true
+
+# System-only permissions (docs/modding/system-mods.md): held only by a system mod, one that ships with Claysong and is
+# installed by its build (game/mods/, the game folder's system_mods/), and granted to it without a prompt. A mod the
+# player installs that lists one is refused before it starts (its row says why), whatever its manifest claims. Checked by
+# the loader (api::loader) and by claysong/mods' members that need one (api::services::inspect).
+
+[[permission]]
+name = "mods.inspect"
+risk = "medium"
+told = "Can see how your other mods run: their time, memory, faults and log"
+since = "0.1"
+system = true
+
+[[permission]]
+name = "mods.control"
+risk = "high"
+told = "Can restart your other mods and switch them on and off"
+since = "0.1"
+system = true
+
+# ---- the unsafe tier (spec 8.3, 12.4, 12.5; docs/modding/unsafe.md) ----
+# Raw data (each `raw = true`: romfs.read, memory.read, and stats.system's hardware names) is never held with net: or any
+# other way off the PC (api::manifest refuses the manifest).
+
+[[permission]]
+name = "romfs.read"
+risk = "high"
+told = "Can read the game's own files on this PC (never with the network)"
+since = "0.1"
+raw = true
+
+[[permission]]
+name = "memory.read"
+risk = "unsafe"
+told = "Can read all of the running game's memory. Full access to the running game: only for mods you trust"
+since = "0.1"
+raw = true
+
+[[permission]]
+name = "memory.write"
+risk = "unsafe"
+told = "Can change the running game's memory directly, which can run any code on your PC, as you, with full access to your files: only for mods whose source you trust"
+since = "0.1"
+# (Worded as the removed native mods' was, audit M6: it amounts to native code. The lifted game follows guest pointers into host memory
+# unchecked (host/hos.h: "GP alone wraps around to any host address"), so a pointer a mod writes, which the game then
+# uses, makes the game's own code read and write anywhere in the process. api::services::memory checks only the write
+# itself.)
+
+[[permission]]
+name = "hooks.unsafe"
+risk = "unsafe"
+told = "Hooks the game's own code where Claysong never named a place. Full access to the running game: only for mods you trust"
+since = "0.1"
+
+[[permission]]
+name = "ipc"
+risk = "unsafe"
+told = "Can talk to other programs on this PC through the local sockets or pipes it names"
+since = "0.1"
+system = true
+off_pc = true
+# (System-only for now, as mods.inspect is; it took presence's place, the last, so no permission's number moved. The
+# endpoints are the manifest's "ipc" (docs/modding/ipc.md); the engine opens only those, and only ones a mod this build
+# ships declares (host/net_engine.c). Offered to a player's mod later: drop `system`, keep the unsafe tier's prompt.)
+
+[[permission]]
+name = "discord.status"
+risk = "medium"
+told = "Can change your Discord status, which your Discord friends see"
+since = "0.1"
+off_pc = true
+host = "system/discord's setActivity and clearActivity, each a guard() of claysong/mods (game/mods/discord/src/main.ts)"
+# (After ipc, so no permission's number moved.) Another mod's lines in the status are shown on the player's Discord
+# profile, under their name: so the player is asked, as for any way off the PC, and the Discord status's own "Let mods
+# set my Discord status" (modsMaySet) is off until the player turns it on. A way off the PC for spec 12.5 too (off_pc):
+# never held with raw game data (api::manifest), and a mod with raw game data never calls one that holds it
+# (api::services::together's has_net). Its pictures are an art asset's key only, never a connection Discord fetches.
+
+# (claysong) The six that the manifest reader took in mod.toml before they were here, so a mod asked for them and the player
+# was never told: now each is prompted with its words and risk as any other, and the reader takes this list and no other
+# (api::bindings::PERMISSION_NAMES, read by api::manifest). After discord.status, so no permission's number moved. Their tiers
+# are docs/modding/manifest.md's rows.
+
+[[permission]]
+name = "gfx.textures"
+risk = "low"
+told = "Can change how the game looks with its own pictures"
+since = "0.1"
+host = "a texture pack's textures/ and recipe.json (api::textures at the start; the renderer replaces at upload, gpu/vk/texture_pack.h)"
+# A texture pack: it changes how the game looks, and nothing else (docs/modding/textures.md).
+
+[[permission]]
+name = "content.patch"
+risk = "low"
+told = "Can change the game's data in checked ways"
+since = "0.1"
+# (spec 6.2, 12.4.) Typed patches registered from the mod's content module: content.patch, a patches/ file's JSON as a
+# call (docs/modding/content.md#typed-patches). A mod's patches/ folder needs no permission.
+
+[[permission]]
+name = "save.flags"
+risk = "high"
+told = "Can change what your game saves and how"
+since = "0.1"
+host = "content.flag's saved bool64 flags and a patch's (api::services::content's content_begin, over content::plan's allow_saved)"
+# (spec 12.4.) Flags of the game's own save: its first user is content.flag's `saved: true` on a bool64 flag (a
+# placement's done flag), and content.patch's bool64 flags ops: a key put in the sorted Bool64bitKey list, no offset of the
+# save moved (docs/dev/reference/content.md#new-flags-in-the-games-list). Saved flags of the other kinds, which move the
+# save's offsets, are not built. A mod's own save flags are storage.save.flags, under storage
+# (docs/modding/storage.md#save-flags).
+
+[[permission]]
+name = "exefs"
+risk = "unsafe"
+told = "Changes the game's own code. Full access to the running game: only for mods you trust"
+since = "0.1"
+host = "api::loader (a manifest mod's exefs/ is its code: hashed with its sites.toml, held until accepted and built) and the builder's game_files::code_mods (applied at the build only with this permission)"
+# (spec 12.4, 8.4.) A manifest mod's exefs/ patches, applied at the build when its code is accepted
+# (docs/modding/unsafe.md); of the unsafe tier, so its grant is the trust file's (api::loader::trust).
+
+[[permission]]
+name = "settings.host"
+risk = "high"
+told = "Can change every setting of the Insert menu"
+since = "0.1"
+system = true
+
+[[permission]]
+name = "mods.host"
+risk = "high"
+told = "Can switch your mods on and off, change their settings and permissions, and restart the game"
+since = "0.1"
+system = true
+# (System only, as mods.inspect is: the loader refuses both for a player's mod. Added last, so no permission's number
+# moved.)
+
+[[permission]]
+name = "hooks.observe"
+risk = "low"
+told = "Can see what happens at places in the game's code Claysong names"
+since = "0.1"
+# (The hooks' lowest tier: events, and captures of a core site's arguments, never a change. hooks.change and
+# hooks.unsafe each hold it. Added last with hooks.change, so no permission's number moved: api::services::hooks checks
+# each row's tier, docs/dev/reference/hooks.md#permissions.)
+
+[[permission]]
+name = "hooks.change"
+risk = "medium"
+told = "Can change values at places in the game's code Claysong names"
+since = "0.1"
+host = "api::services::hooks (a filter's listener on one of the game's sites; rules and handlers that change a core site's arguments)"
+# (Rules and handlers that change a core site's vetted scalar arguments, and a serial site's filter. hooks.unsafe holds
+# it; it holds hooks.observe. Pointer field paths, a mod's own sites and captures of fields or strings stay unsafe.)
+
+[[permission]]
+name = "stats.read"
+risk = "low"
+told = "Can see how fast the game runs: its frame rate and frame times"
+since = "0.1"
+# (#2434: the FPS counter's numbers, which the system mod fps-counter draws. Added last, so no permission's number moved.
+# Read only, timings alone: the frame rate, the frame time and its parts, the graph's columns, the GPU's time, the
+# renderer's counters and the render lines. The names of this PC's hardware are stats.system's.)
+
+[[permission]]
+name = "stats.system"
+risk = "medium"
+told = "Can see what this PC is: the names of its processor, graphics card and driver, which can identify it (never with the network)"
+since = "0.1"
+raw = true
+# (#2434: the FPS counter's footer, stats.system(). After stats.read, so no permission's number moved. Medium, and raw: the
+# hardware's names with Claysong's version are a fingerprint of the PC, so a mod that holds it never holds a way off the
+# PC, as romfs.read and memory.read.)

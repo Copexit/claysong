@@ -1,0 +1,11 @@
+[package]
+name = "key-names"
+description = "The keys' names, one table: a Keybind's name of each Windows virtual key (what a setting keeps), the name the Controls grid shows, and the code of a name"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true

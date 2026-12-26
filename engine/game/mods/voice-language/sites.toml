@@ -1,0 +1,28 @@
+# The hook sites the voice-language built-in mod (system/voice-language) owns, in the core's format (game/sites/sites.toml,
+# docs/dev/reference/hooks.md): each site's definition and where it is in each supported game build (its builds.<build
+# id> entry). Read with the core's by the one reader (game/crates/site-table); each site's flag and slot is made from its
+# row (game-sites' build.rs). A build with no place for one of these sites leaves the whole mod out, and the game holds
+# it back with why.
+#
+# options.voiceWritten is an outcome site (a replace site on a worker thread): no handler may be set
+# there at run time. Its engine callback is this mod's (src/hooks.rs), installed by longshot-game at start beside the
+# core's (NATIVE_ENGINE), and it reads the mod's switch, on while the mod runs.
+format = 1
+
+# The Voice Language option kept after a restart (issue 430; mods/voice-language).
+[[site]]
+name = "options.voiceWritten"
+engine = "hos_site_voice_written"
+doc = "The voice resource asks whether its option was written (bl f_80a9d1c0): the callback makes the call, its answer in x0"
+at = "replace"
+shape = "data"
+thread = "worker"
+args = ["x0:ptr:manager", "w1:u32:hash"]
+# e0f3ccfa: The Voice Language option kept after a restart (issue 430; mods/voice-language). The voice resource's update
+# (f_80a9ca30) asks GameDataMgr whether the option was written (bl f_80a9d1c0: x0 the manager, x1 the option's hash; bit
+# 0 of x0 the answer) and applies it only then; option.sav's value replaces the option without a write, so a saved
+# choice was never applied. The call is the host's wrapper's, which calls the game's and also says yes when the option's
+# value is not the one of the update before.
+signature_offset = 0x60
+signature = "72b45b96 f9400280 94000000/fc000000 37000000/fff8001f"   # (movk w22, #0xa2dc, lsl #16; ldr x0, [x20]; bl *; tbnz w0, #0, *)
+builds.e0f3ccfa = { fn = "f_80a9ca30", offset = 0x68 }

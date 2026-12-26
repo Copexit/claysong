@@ -1,0 +1,23 @@
+# rules.skips: one-shot events (cutscenes) skipped by name, for randomizers and speedrun mods (SkipRule, types.toml;
+# api::services::rules over game_core::skips). Applied at the three sites Skip opening uses (opening.request,
+# opening.timeline, opening.skipQuery): the event's timelines left unstarted and its script told it was skipped.
+
+[namespace]
+name = "rules.skips"
+since = "0.1"
+doc = """One-shot events (cutscenes) skipped, by the event's name. While the latest event a sequence asked for is one a \
+mod skips, the game starts none of its timelines and its script is told it was skipped, as the player's own skip and \
+Skip opening do: what happens next is the event's own branch for a skip (the flags it sets, where it leaves Hero). \
+An event with no such branch may leave the game waiting: skip only events a run has shown to skip cleanly."""
+
+[[function]]
+name = "add"
+since = "0.1"
+permission = "state.write"
+contexts = ["mod"]
+doc = """Skips an event from the next frame (the skips are handed to the game at the frame's serial point, after \
+`update`) until the rule is removed or the mod stops. Several mods' skips add up; a mod has at most 64 at once. The \
+log says when an event a mod skips is asked for."""
+params = [{ name = "rule", type = "SkipRule", doc = "The skip: which event." }]
+returns = { type = "Rule", doc = "The skip, to remove later (`remove()` of `claysong/rules`, or `using`)." }
+throws = ["ArgumentError", "LimitError"]

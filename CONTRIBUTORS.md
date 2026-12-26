@@ -1,0 +1,366 @@
+# Contributors
+
+Claysong is based on Longshot, which is based on Hookshot. This file credits everyone whose work is in that
+lineage, taken from the full local histories of the three projects (commit authors and co-authors; names only,
+no email addresses; bots and automated tools are not listed). A name that contains a game or franchise term is
+shown as its initials.
+
+## Hookshot
+
+Upstream: https://git.notrexed.dev/Hookshot/Hookshot (formerly https://github.com/NotRexed/Hookshot)
+
+- 1conver
+- Addison Bair
+- Anarkkie
+- AnnoyedDev
+- antiartificial
+- aquinas22
+- AR51AurA
+- Arthur Freitas
+- AzleKayn
+- BED
+- bibigurl-yum
+- BlAnK182C-bak
+- blessedplummer
+- BlueHeisenberg
+- bluetoe-99
+- Blush
+- bmitch87
+- breakthetargets
+- Brett D
+- Bronnzy
+- Bruno Baccari
+- Bruno Silvestre
+- bubblesnout
+- bvtterbroot
+- Cassiano Martin
+- Chad-
+- chuppatricky
+- Cleo Menezes Jr.
+- Corentin Bonjour
+- David B
+- David Sandner
+- deadlynch
+- Dewey Harry D. bartolo
+- dex
+- djs5008
+- Douglas F
+- duck-paradise
+- DUDUYG
+- Eduardo Barrera
+- Erfboom
+- EvilBoyce
+- fatalis
+- Filippe Faria
+- FIocker
+- Fortich
+- Franco
+- fuxau
+- gab9281
+- Gabriel Dias
+- Gabriel Moisan Matte
+- gelibeanz
+- getzabelz
+- hardicd
+- hckrman101
+- Henrique Bueno
+- hiKareeem
+- Hinkiii
+- i-love-computers-dude
+- imbahzor
+- Itallo Ramon
+- itaskaev2
+- Jacob Cosgrave
+- janvitos
+- jarynclouatre
+- Jason Hodge
+- Jiro131
+- Joao Pedro Costa e Silva
+- Joey Magnus
+- Jordan
+- Jordan Ella
+- Juliann
+- juliotec
+- Kacper Bajenski
+- Kareem
+- Kewin Lima
+- klikso
+- klimovich008
+- KrysGG
+- Kurtis Hight
+- Lander Gallastegi
+- Laur
+- Lennart Kotzur
+- Leonardo Chappuis
+- Leonardo Robles
+- Leonidas Markodimitrakis
+- lev92
+- Lucas
+- Luis
+- lunar-me
+- Mabec-games
+- makinon
+- Mark Roberts
+- Matthew McCarty
+- mayathaim-hue
+- Mesquita
+- Michael Schienbein
+- Mihawk
+- Mimic
+- monsterlag
+- Mooseca
+- moosky73
+- myylkn
+- Nairo Martins
+- nathanael.ries
+- Nicholas Gower
+- nicholasgower
+- Nick danjou
+- Nicolas Hilberer
+- Nitnek
+- Noah Roe
+- NoBoDyZ
+- nooblikejagger
+- notquiteog
+- NotRexed
+- nullifyshot
+- Odran
+- OscarLosu
+- oscarlosu-lab
+- ozwaldorf
+- Pedro Flaminio
+- pixl27
+- pmwork-personal
+- polackangry
+- proci
+- quazardous
+- Raulvictord
+- Robin Irfan
+- rockysscenery
+- RoksTK
+- RufflezAU
+- Sacrappy
+- SadTransGirl
+- Saiyajin
+- Sam Wolfs
+- samaBR
+- Segmentree
+- sharkiix
+- shayder
+- ShroomKing
+- ShyVortex
+- Simon Kim
+- SkippySteve
+- Snail
+- spluton
+- SRhartty
+- Stephen Meehan
+- Steve Mattsen
+- Taha BELLYAMANI
+- tapxgamestudio
+- Thales Amaral
+- Thomas Armstrong
+- Tom
+- Trycky
+- Tweek
+- unixman69
+- valonso
+- Vicente Mediano
+- VineeSouzaa
+- Von Wallace
+- Wagner Junior
+- wagnerjj
+- Waryxxful
+- wpaif
+- wyatt-poole
+- xellow78-lgtm
+- Yanis MANSEUR
+- yassine milal
+- YunaraDebugs
+- Zacharias Xenakis
+- Zhafron
+- zortos293
+- ZurielAtr
+- Óscar Suárez
+
+## Longshot
+
+Upstream: https://git.magicbean.dev/MagicBeanDev/Longshot
+
+- 0xadb
+- airdamien
+- Amateurwizrd
+- Andrew Marin
+- Antônio Froz
+- Apollyon
+- atk3001
+- Austin
+- B16B0SS
+- ballotstomper
+- Ben Rhodeland
+- bibiburl
+- Bin Meng
+- bluetoe
+- Bradyn Glines
+- brhode
+- Buasfe
+- bulldogsajr22
+- bvtterbrot
+- Cal
+- cashcon57
+- cfw34683
+- Charles Crete
+- Chloe Christley
+- clayton06
+- Colin Nickerson
+- conongnang
+- cozyblaze
+- CraftyCorvid
+- cuecuemoar
+- D.
+- D. N.
+- d4nkn3ss
+- Daazed J McFarland
+- DanGM
+- DanGM96
+- Dani
+- dankman42
+- Dariel Fierro
+- DarkzGG
+- daze
+- dazemc
+- decohered
+- Diego Pena
+- Dr-Crow
+- drcrow
+- Duck912
+- duducs9
+- Dylan Martin
+- DYNMK
+- dyst
+- ebeck
+- einweisen
+- enum
+- erlo68
+- Felix Caceres
+- flashman4
+- Frizti
+- futondestroyer
+- gabrielmarx
+- gmourao
+- GrimVisage
+- Guep
+- Guilherme Bueno
+- Gummi
+- gustavogyn
+- Heliumrich
+- Hugo Claria
+- HumanBean
+- huntet123
+- i12bp8
+- ImpulsiveOrange8114
+- J
+- j64esatxzdrhfg
+- jabbaxipil
+- jackkenney
+- jcabarca
+- Jeff Aigner
+- Jer9
+- Juan Pablo
+- kafasam
+- kendo
+- kendowashere
+- Kevan LOKUBADU JAYASURIYA
+- Kirill
+- Kolkka
+- L. 3.
+- lg
+- lingo1337
+- llun
+- LNDF
+- Lucas Lebbrecht
+- lucasmazzoni45-del
+- mage_92
+- Maine774
+- Marek Vrbka
+- MARQUES Gabriel
+- Mathieu Sellier
+- midas48
+- Miguel Luna
+- Misadique
+- Mustard-Tiger
+- MustardTiger
+- nachochee3e
+- Needicla
+- NeoLoger
+- neotoxic
+- neotoxicfr
+- NitnekLeBorgne
+- nyannoying
+- omgitsgela
+- Oscar
+- pablotz
+- Panagiotis Athanasopoulos
+- Paulo
+- Paulo de Castro
+- PedroRossi
+- pepe999
+- Phishinabowl
+- Picantes Deck
+- PirateKingIsh
+- posihdun
+- rainy
+- rerum9982
+- russian.engineer
+- Sandy McArthur, Jr.
+- sandymac
+- Saul Ojeda
+- sheepbun
+- shitping56k
+- siantm
+- Simon W. Jackson
+- simonwjackson
+- sling86
+- snaildev99
+- SonnikBoom
+- SqueezyLemonade
+- Stellarznith
+- Stoom
+- Sölve Svartskogen
+- TempusEdaxRerum
+- Tevan Carrell
+- TheCherry
+- Thomas Montano
+- tiktiki
+- tobim6
+- Tomas Temprano
+- Tomiss
+- TomShafford
+- tonesi
+- Tony Malins
+- TrashPanda
+- Tung Pham
+- TunPham54
+- twisted89
+- TwoToneEddy
+- Valerio85
+- Valiantsin Dzerakh
+- Veix
+- Victor
+- vivens12345671-netizen
+- Waso
+- wertredgreen
+- Willian Krause
+- windowsarmwrestler
+- winterelfeas
+- Wollie
+- wowitsjack
+- Xarishark
+- xenovorx
+- Yeetbot90
+- YG
+- Z. O.
+
+## Claysong
+
+- Copexit

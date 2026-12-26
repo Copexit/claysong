@@ -1,0 +1,2621 @@
+# Types shared by the modules (docs/modding/api-schema.md#types), exported by "claysong" in the TypeScript types. A
+# type is one of the value model's: bool, int (a whole number within +-2^53, so every language holds it exactly),
+# number (a finite double: never NaN or an infinity; -0 may read back as 0), string (UTF-8), bytes, value (any of
+# these, for log), feature (a string naming a feature of this API version), list<T>, a unit, a record or an enum
+# below, and T? for "T or nothing". Units are the game's, written down: metres, metres a second, seconds, degrees,
+# quarter hearts.
+
+# ---- units: a number with a meaning, named so the types say it ----
+
+[[unit]]
+name = "QuarterHearts"
+of = "int"
+since = "0.1"
+doc = "Health, in quarter hearts: 4 is one heart, so a full 3 hearts read 12."
+
+[[unit]]
+name = "Seconds"
+of = "number"
+since = "0.1"
+doc = "Real time, in seconds."
+
+[[unit]]
+name = "Hours"
+of = "number"
+since = "0.1"
+doc = "The time of day in the game, in hours from 0 up to (not including) 24."
+
+# ---- enums ----
+
+[[enum]]
+name = "GameMode"
+since = "0.1"
+doc = "What the game is doing at the frame's serial point."
+values = [
+  { name = "title", doc = "The title screen and the file select. There is no Hero." },
+  { name = "loading", doc = "A map is loading." },
+  { name = "play", doc = "Hero is in a map and the game runs." },
+  { name = "paused", doc = "The pause menu is open, or a mod holds the game still (`pause()`); the map is loaded but time stands still." },
+  { name = "movie", doc = "A cutscene or a movie has control." },
+]
+
+[[record]]
+name = "SaveStart"
+since = "0.1"
+doc = """What this start of the game opens on (`storage.saves.start`): the newest save, and the slot the launcher chose \
+for this start alone, if any (its save picker). Frozen."""
+fields = [
+  { name = "newest", type = "string?", doc = "The most recent save's file, as the file list opens on it (`<saves folder>/save/<profile>/slot_NN/progress.sav`); null when the game has no save yet." },
+  { name = "kind", type = "SaveStartKind", doc = "What the start is: the newest save, a chosen slot that has a save, or a choice that cannot be followed." },
+  { name = "slot", type = "int?", doc = "The chosen slot's number (0 to 99), with `kind` `slot`; else null." },
+  { name = "asked", type = "string?", doc = "The launcher's choice as it gave it, with `kind` `slot` or `list`; null with `newest`." },
+  { name = "why", type = "string?", doc = "With `kind` `list`: why the choice cannot be followed (`slot_03 has no save`); else null." },
+]
+
+[[enum]]
+name = "SaveStartKind"
+since = "0.1"
+doc = "What a start opens on (`SaveStart.kind`)."
+values = [
+  { name = "newest", doc = "No slot chosen: the newest save, as the file list opens on it." },
+  { name = "slot", doc = "The launcher chose a slot that has a save." },
+  { name = "list", doc = "The launcher chose a slot that has no save, or a value that is no slot: the file list is left for the player." },
+]
+
+[[record]]
+name = "TitleSkip"
+since = "0.1"
+doc = """This run's title skip (`storage.saves.titleSkip`): where it is, and the save. Frozen."""
+fields = [
+  { name = "state", type = "TitleSkipState", doc = "Where the skip is." },
+  { name = "slot", type = "int?", doc = "The save's slot, once one was chosen; else null." },
+  { name = "save", type = "string?", doc = "The save's `progress.sav`, once one was chosen; else null." },
+  { name = "why", type = "string?", doc = "With `refused` or `failed`: why, for the log; else null." },
+]
+
+[[enum]]
+name = "TitleSkipState"
+since = "0.1"
+doc = "Where a title skip is (`TitleSkip.state`)."
+values = [
+  { name = "none", doc = "No skip was asked for this run." },
+  { name = "waiting", doc = "A save is chosen; the game has not read its title graph yet." },
+  { name = "changed", doc = "The title graph was served changed: the save is picked once the title has started." },
+  { name = "picked", doc = "The save is picked: the game loads it, with no title screen." },
+  { name = "refused", doc = "Nothing was changed and the title shows: no save the file list can load, a graph of another shape, or asked too late." },
+  { name = "failed", doc = "The graph was changed but the save could not be picked: the game loads the save its list last held." },
+]
+
+[[enum]]
+name = "Age"
+since = "0.1"
+doc = "Hero's age."
+values = [
+  { name = "child", doc = "Young Hero." },
+  { name = "adult", doc = "Adult Hero." },
+]
+
+[[enum]]
+name = "LiftState"
+since = "0.1"
+doc = """What a liftable actor (a pot, a rock, a bomb) is doing, in this API's own words: the host maps its liftable \
+component's state to one of these (game_core::actors). docs/modding/actors.md#lifting-and-throwing."""
+values = [
+  { name = "free", doc = "On its own: not held, thrown or falling from a hand (also while the component is not active)." },
+  { name = "lifting", doc = "Being lifted." },
+  { name = "carried", doc = "Held up, carried." },
+  { name = "thrown", doc = "Thrown, in the air." },
+  { name = "fell", doc = "Dropped by the game from the hand (a bomb that went off while held, a hit)." },
+  { name = "puttingDown", doc = "Being put down." },
+  { name = "putDown", doc = "Just put down." },
+  { name = "puttingAway", doc = "Being put away." },
+  { name = "putAway", doc = "Put away (a bomb back in the bag: the game keeps it, hidden, to use again)." },
+]
+
+[[enum]]
+name = "DropKind"
+since = "0.1"
+doc = "How a held actor left the hand, as `actors.dropped` says."
+values = [
+  { name = "put", doc = "Put down or put away." },
+  { name = "fell", doc = "Dropped by the game (the liftable's `fell`)." },
+]
+
+# ---- records ----
+# A field may name a feature: on a build without it, the field reads null (never 0). A field's feature is the path of
+# the function whose record it is, then the field's name (`player.state.life`).
+
+[[record]]
+name = "Rotation"
+since = "0.1"
+doc = """Which way something faces, in degrees: `yaw` turns it about the world's up axis (y), 0 facing +z and 90 facing +x; `pitch` tips its front up (positive) or down, from -90 to 90; `roll` turns it about its own front. Each from -180 up to 180. The game keeps a 3x3 rotation: these are made from it, and back (docs/modding/actors.md#rotation)."""
+fields = [
+  { name = "yaw", type = "Degrees", doc = "About the up axis: 0 facing +z, 90 facing +x." },
+  { name = "pitch", type = "Degrees", doc = "Its front up (positive) or down." },
+  { name = "roll", type = "Degrees", doc = "About its own front." },
+]
+
+[[record]]
+name = "Vec3"
+since = "0.1"
+doc = """A position or a velocity in the game's world, along the game's own axes: in metres for a position, in metres \
+a second for a velocity."""
+fields = [
+  { name = "x", type = "number", doc = "Along the world's x axis." },
+  { name = "y", type = "number", doc = "Along the world's y axis." },
+  { name = "z", type = "number", doc = "Along the world's z axis." },
+]
+
+[[record]]
+name = "Version"
+since = "0.1"
+doc = "Which API, which Claysong and which game build are running, so one mod can support several."
+fields = [
+  { name = "api", type = "string", doc = "The API version this Claysong implements, as `major.minor`." },
+  { name = "claysong", type = "string", doc = "The Claysong release, such as `0.9.0`." },
+  { name = "gameBuild", type = "string", doc = "The game build's id, as lower-case hex: the id the site table and emulator mods' folders use." },
+]
+
+[[record]]
+name = "Frame"
+since = "0.1"
+doc = "What `frame` and `update` carry: the same for both in one game frame."
+fields = [
+  { name = "frame", type = "int", doc = "Game frames since the game started; frames the renderer generates do not count." },
+  { name = "dt", type = "Seconds", doc = "Real time since the previous game frame (0 at the first)." },
+]
+
+[[record]]
+name = "GameState"
+since = "0.1"
+doc = "The game's state as a whole, in one game frame. Frozen."
+fields = [
+  { name = "frame", type = "int", doc = "The game frame it was read in (`Frame.frame`)." },
+  { name = "mode", type = "GameMode", doc = "What the game is doing." },
+  { name = "map", type = "string?", doc = "The current map's name: the game's own name of it until Claysong's name list exists; null on the title screen." },
+  { name = "age", type = "Age?", doc = "Hero's age; null on the title screen." },
+  { name = "timeOfDay", type = "Hours?", doc = "The time of day in the game; null on the title screen.", feature = "game.state.timeOfDay" },
+  { name = "loading", type = "bool", doc = """The game's own flag that a map loads, on the title screen too: a save's load from the file \
+select sets it while `mode` still says `title` (there is no map yet). `mode` is `loading` for a load once Hero is in a map.""" },
+]
+
+[[record]]
+name = "PlayerState"
+since = "0.1"
+doc = """Hero, in one game frame. Frozen. A field whose feature this build lacks (`has()`) reads null: name the \
+feature in the manifest's `requires` to keep the mod off such a build, and the types then drop the null."""
+fields = [
+  { name = "frame", type = "int", doc = "The game frame it was read in (`Frame.frame`)." },
+  { name = "position", type = "Vec3", doc = "Where Hero stands, in metres.", feature = "player.state.position" },
+  { name = "velocity", type = "Vec3", doc = "Hero's velocity, in metres a second.", feature = "player.state.velocity" },
+  { name = "life", type = "QuarterHearts", doc = "Hero's health.", feature = "player.state.life" },
+  { name = "maxLife", type = "QuarterHearts", doc = "Hero's heart containers.", feature = "player.state.maxLife" },
+  { name = "rupees", type = "int", doc = "The rupees Hero carries.", feature = "player.state.rupees" },
+  { name = "maxRupees", type = "int", doc = "How many rupees his wallet holds.", feature = "player.state.maxRupees" },
+  { name = "skulltulas", type = "int?", doc = """The Gold Spider tokens Hero holds, as the game's pouch counts them: read \
+on the game's thread every 2 s, so up to 2 s old; null before the first count.""", feature = "player.state.skulltulas" },
+  { name = "heartPieces", type = "int?", doc = """The pieces of heart Hero has found in all, those made into hearts too: \
+4 × (heart containers − 3 − the boss containers he took) + the pieces he holds (0 to 3), read every 2 s. The boss \
+containers taken are a mod's count (`provideStat("heartContainers", n)`: the system mod Heart containers reads where \
+they are in the game's own files, off the game's thread, and their flags), so null until one gives it, while none \
+does, and on a save whose numbers do not add up.""", feature = "player.state.heartPieces" },
+]
+
+[[record]]
+name = "PlayerChanges"
+since = "0.1"
+options = true
+doc = """What `player.set` changes: each field given is written, each left out is not. Never null: leave a field out \
+instead. A field this version does not have is an ArgumentError."""
+fields = [
+  { name = "life", type = "QuarterHearts", doc = "Hero's health, 0 to his heart containers (`maxLife`)." },
+  { name = "rupees", type = "int", doc = "The rupees he carries, 0 to 999 (not his wallet's size: `player.state().maxRupees` says it)." },
+]
+
+# ---- the game's moments (docs/modding/game-events.md; where each comes from in the game: docs/dev/reference/game-events.md) ----
+
+[[record]]
+name = "MapLoading"
+since = "0.1"
+doc = "What `mapLoading` carries: a map began to load."
+fields = [
+  { name = "frame", type = "int", doc = "The game frame it was seen at (`Frame.frame`)." },
+  { name = "from", type = "string?", doc = """The map being left, by the game's own name; null when there was none (the \
+title screen, the first load of a run, or a load already under way when the mod started listening).""" },
+]
+
+[[record]]
+name = "MapLoaded"
+since = "0.1"
+doc = "What `mapLoaded` carries: a map finished loading."
+fields = [
+  { name = "frame", type = "int", doc = "The game frame it was seen at (`Frame.frame`)." },
+  { name = "map", type = "string", doc = "The map now loaded, by the game's own name (as `state().map` gives it)." },
+  { name = "from", type = "string?", doc = "The map left for it, as `mapLoading` said; null when there was none." },
+]
+
+[[record]]
+name = "SaveWriting"
+since = "0.1"
+doc = "What `saveWriting` carries: the game asked for a save."
+fields = [
+  { name = "frame", type = "int", doc = "The game frame it was seen at (`Frame.frame`): the first serial point after the request." },
+]
+
+[[record]]
+name = "GamePaused"
+since = "0.1"
+doc = "What `paused` carries: the game was paused, or runs again."
+fields = [
+  { name = "frame", type = "int", doc = "The game frame it was seen at (`Frame.frame`)." },
+  { name = "paused", type = "bool", doc = "Paused now: `game` or `mod`." },
+  { name = "game", type = "bool", doc = "The game's own pause: its pause menu (and the screens inside it) or its game over screen." },
+  { name = "mod", type = "bool", doc = "A mod's `pause()` holds the game (this mod's or another's)." },
+]
+
+[[record]]
+name = "FlagChange"
+since = "0.1"
+doc = "What `flagChanged` carries: one watched flag's value changed."
+fields = [
+  { name = "frame", type = "int", doc = "The game frame it was seen at (`Frame.frame`)." },
+  { name = "flag", type = "string", doc = "The flag's game name: as the listener's filter gave it, or for a content flag given by its id (`\":Seen\"`), its game name (`M1a2b3c4d.Seen`)." },
+  { name = "value", type = "int", doc = "Its value now (a switch: 0 or 1), as `flags.get` reads it." },
+  { name = "previous", type = "int", doc = "Its value when it was last read, the frame before." },
+]
+
+[[record]]
+name = "FlagFilter"
+since = "0.1"
+options = true
+doc = """Which flag `flagChanged` tells a listener of. Its one field must be given; to watch several flags, subscribe \
+once for each."""
+fields = [
+  { name = "flag", type = "string", doc = "The flag's name, as `flags.get` takes it, such as `PlayerStatus.Life`, or one of your mod's content flags by its id (`\":Seen\"`)." },
+]
+
+[[enum]]
+name = "Song"
+since = "0.1"
+doc = "An clayflute song, in the game's own order (game/crates/game-core/src/clayflute.rs)."
+values = [
+  { name = "monarchsLullaby", doc = "Monarch's Lullaby." },
+  { name = "steedsSong", doc = "Steed's Song." },
+  { name = "sariasSong", doc = "ForestFriend's Song." },
+  { name = "sunsSong", doc = "The Sun's Song." },
+  { name = "songOfTime", doc = "The Song of Time." },
+  { name = "songOfStorms", doc = "The Song of Storms." },
+  { name = "minuetOfForest", doc = "The Minuet of Forest: the warp to the Sacred Forest Meadow." },
+  { name = "boleroOfFire", doc = "The Bolero of Fire: the warp to VolcanoPeak Crater." },
+  { name = "serenadeOfWater", doc = "The Serenade of Water: the warp to GreatLake." },
+  { name = "requiemOfSpirit", doc = "The Requiem of Spirit: the warp to the Desert Colossus." },
+  { name = "nocturneOfShadow", doc = "The Nocturne of Shadow: the warp to the Graveyard." },
+  { name = "preludeOfLight", doc = "The Prelude of Light: the warp to the Sanctuary." },
+  { name = "scarecrowsSong", doc = "The Scarecrow's Song: Pierre's." },
+]
+
+[[enum]]
+name = "SongSource"
+since = "0.1"
+doc = "How an clayflute song was played."
+values = [
+  { name = "buttons", doc = "On the note buttons (the controller's, the keyboard's, Claysong's note controls, or a mod's presses): at least one note of the try went down on one." },
+  { name = "microphone", doc = "Heard: sung or played on an instrument through the game's own microphone option, with no note button pressed during the try." },
+]
+
+[[record]]
+name = "SongPlayed"
+since = "0.1"
+doc = "What `songPlayed` carries: the song the clayflute recognised, and how it was played."
+fields = [
+  { name = "frame", type = "int", doc = "The game frame it was seen at (`Frame.frame`): the first serial point after the game recognised it." },
+  { name = "song", type = "Song", doc = "The song." },
+  { name = "source", type = "SongSource", doc = "How it was played." },
+]
+
+[[record]]
+name = "SongFilter"
+since = "0.1"
+options = true
+doc = "Which songs `songPlayed` tells a listener of: every field given must equal the payload's; a field left out matches every song."
+fields = [
+  { name = "song", type = "Song", doc = "One song." },
+  { name = "source", type = "SongSource", doc = "One way of playing it." },
+]
+
+[[record]]
+name = "TextShown"
+since = "0.1"
+doc = """A text the game is about to show in a message box (dialogue, a sign, GuideWisp), as `textShown`'s filters get it: \
+the draft's `text` is writable, its `frame`, `file` and `label` fixed."""
+fields = [
+  { name = "frame", type = "int", doc = "The game frame it was seen at (`Frame.frame`)." },
+  { name = "file", type = "string", doc = """The message file the game took it from, as the game names it (a path under \
+its text archive, as `content.text` and `read.text` name a file).""" },
+  { name = "label", type = "string", doc = "The message's label in that file." },
+  { name = "text", type = "string", doc = """The text as the game would show it, UTF-8, its control codes (colours, \
+button icons, page breaks, the player's name) written as tags, as `content.text` takes them: a tag Claysong names by \
+its name (`{page}`), any other by its numbers (`{tag:<group>.<type>:<hex>}`), `{{` and `}}` for braces. What the filters \
+leave here is shown in its place, its tags made the game's codes again; a text whose tags do not read is left as the \
+game had it, and the mod is told why in the log.""" },
+]
+
+[[record]]
+name = "SaveLoaded"
+since = "0.1"
+doc = "What `storage.save.loaded` carries: which slot's data is current now."
+fields = [
+  { name = "slot", type = "int?", doc = "The slot's number, from 0, or null: a new game not saved yet, or the title screen." },
+]
+
+[[record]]
+name = "SaveProfile"
+since = "0.1"
+doc = "The saves the game plays with, the player's own or a mod's own save folder (`storage.saves.current`). Frozen."
+fields = [
+  { name = "id", type = "string", doc = "`default` for the player's own saves; else the mod's own save folder's name (under the saves folder's `save/.profiles/`), made from its mods' ids and their chosen names." },
+  { name = "separate", type = "bool", doc = "True in a mod's own save folder; false in the player's own saves." },
+  { name = "vanillaCompatible", type = "bool", doc = "False when a mod of the profile adds flags to the game's own save (`save.flags`): its saves are never offered to the player's own." },
+  { name = "name", type = "string?", doc = "The name this mod chose with `profile(name)` that the game plays in now; null for its base save folder, or in the player's own saves." },
+]
+
+[[enum]]
+name = "SettingSource"
+since = "0.1"
+doc = "Who changed a setting, as `settings.changed` says."
+values = [
+  { name = "player", doc = "The player, in the mod's page of the Mods tab (or the launcher, while the game ran)." },
+  { name = "mod", doc = "The mod itself, with `settings.set` (or a SettingsPage's useSetting)." },
+  { name = "save", doc = "A setting of scope `save` took a save's value: a slot was loaded, or the game went back to the title screen." },
+]
+
+[[record]]
+name = "SettingChanged"
+since = "0.1"
+doc = "What `settings.changed` carries: which of the mod's settings changed, and who changed it. `settings.get` reads the value."
+fields = [
+  { name = "id", type = "string", doc = "The setting's id, as mod.toml declares it." },
+  { name = "by", type = "SettingSource", doc = "Who changed it." },
+]
+
+[[record]]
+name = "SettingReadChanged"
+since = "0.1"
+doc = "What `settings.readChanged` carries: which setting of another mod, one mod.toml's `reads` lists, changed, and its value now."
+fields = [
+  { name = "mod", type = "string", doc = "The mod whose setting it is (`\"mooki/text\"`)." },
+  { name = "id", type = "string", doc = "The setting's id, as that mod declares it (`get(\"<mod>:<id>\")` reads it)." },
+  { name = "value", type = "value", doc = "Its value now, as `get` reads it; null while that mod does not run." },
+]
+
+[[record]]
+name = "SettingsHostChanged"
+since = "0.1"
+doc = "What `settingsHost.changed` carries: the declarations' generation, whether the Insert menu is open, and the status."
+fields = [
+  { name = "generation", type = "int", doc = "The declarations' generation now (`state().generation`)." },
+  { name = "menuOpen", type = "bool", doc = "The Insert menu is open." },
+  { name = "status", type = "value", doc = "The status now, as `status()` returns it (a `SettingsHostStatus`)." },
+]
+
+[[record]]
+name = "SettingsHostRowsChanged"
+since = "0.1"
+doc = "What `settingsHost.rowsChanged` carries: the watched rows (read with `rows`) whose state changed."
+fields = [
+  { name = "rows", type = "value", doc = "Each changed row by its key, as `rows([key])[0]` returns it now (a `SettingsHostRow`, or null)." },
+]
+
+[[record]]
+name = "ModsHostProfileChanged"
+since = "0.1"
+doc = "What `modsHost.profileChanged` carries."
+fields = [
+  { name = "codeChanged", type = "bool", doc = "The mods whose code waits for a build changed (`tab().rebuild`)." },
+]
+
+[[record]]
+name = "ModsHostStateChanged"
+since = "0.1"
+doc = "What `modsHost.stateChanged` carries."
+fields = [
+  { name = "channel", type = "bool", doc = "The tab can be changed now (`state().channel`)." },
+]
+
+[[record]]
+name = "PermissionChanged"
+since = "0.1"
+doc = "What `permissions.changed` carries: a permission of the mod's the player granted or took back."
+fields = [
+  { name = "permission", type = "string", doc = "The permission, as the manifest names it." },
+  { name = "granted", type = "bool", doc = "Whether the mod holds it now." },
+]
+
+[[enum]]
+name = "ReloadReason"
+since = "0.1"
+doc = "Why a mod is reloaded (spec 7.6)."
+values = [
+  { name = "files", doc = "A file in its folder changed." },
+  { name = "request", doc = "Someone asked for it: the mod inspector's Reload, Shift+F8, or a tool." },
+]
+
+[[record]]
+name = "Reloading"
+since = "0.1"
+doc = "What `dev.reloading` carries: why the mod is about to be reloaded."
+fields = [
+  { name = "reason", type = "ReloadReason", doc = "Why." },
+]
+
+[[enum]]
+name = "StopReason"
+since = "0.1"
+doc = "Why a running mod is being stopped in the game (`stopping`)."
+values = [
+  { name = "disabled", doc = "The player turned it off in the Mods tab." },
+  { name = "dependency", doc = "The player turned off a mod it needs (one of its dependencies), which stops it too." },
+]
+
+[[record]]
+name = "Stopping"
+since = "0.1"
+doc = "What `stopping` carries: why the mod is about to stop."
+fields = [
+  { name = "reason", type = "StopReason", doc = "Why." },
+  { name = "mod", type = "string", doc = "The id of the mod the player turned off: this mod's own for `disabled`, its dependency's for `dependency`." },
+]
+
+[[record]]
+name = "SubscribeOptions"
+since = "0.1"
+options = true
+doc = """The options of an event's `on()`: none yet. A function that will grow takes a trailing options record from \
+the start, so what it gains later is a new field, not a new argument; a field this version does not have is an \
+ArgumentError."""
+fields = []
+
+# ---- items (docs/dev/reference/items.md has where each comes from in the game) ----
+
+[[enum]]
+name = "ItemReason"
+since = "0.1"
+doc = """Why an item reached the inventory, in this API's own words: the game gives a reason with every change of the \
+pouch, and Claysong maps each to one of these (game_core::items); `learned` for a song. A reason the API has no word \
+for reads `unknown`."""
+values = [
+  { name = "pickedUp", doc = "Hero took it: an item on the ground, a drop, a chest's item, a gift handed over." },
+  { name = "bought", doc = "Bought in a shop." },
+  { name = "sold", doc = "Sold." },
+  { name = "borrowed", doc = "Borrowed, such as a mask from the mask shop." },
+  { name = "used", doc = "Using an item." },
+  { name = "putBack", doc = "Put back, such as at an equipment change." },
+  { name = "broke", doc = "An item broke." },
+  { name = "event", doc = "A cutscene or a conversation's event gave it." },
+  { name = "script", doc = "An event's script gave it; a mod's `items.grant` uses this one too." },
+  { name = "sequence", doc = "The game's own sequence gave it, outside an event." },
+  { name = "museumTrade", doc = "An exchange at the enemy museum." },
+  { name = "museumReturn", doc = "Items the enemy museum gives back." },
+  { name = "learned", doc = "A song was learned: the game keeps songs as flags, not in the pouch." },
+  { name = "unknown", doc = "A reason this API has no word for." },
+]
+
+[[enum]]
+name = "GrantState"
+since = "0.1"
+doc = "What `items.grant` did with a grant."
+values = [
+  { name = "queued", doc = "It waits in the mod's queue and is given at the next point where the game can take an item." },
+  { name = "known", doc = "A grant with this key was made before (queued or given): nothing more is done." },
+]
+
+[[enum]]
+name = "GrantResult"
+since = "0.1"
+doc = "How a grant of `items.grant` ended, as its Promise settles."
+values = [
+  { name = "given", doc = "The item reached Hero: the game took it (`granted` fired for it at the same frame)." },
+  { name = "known", doc = "A grant with this key was made before (waiting or given): nothing more is done." },
+  { name = "dropped", doc = "The game would not take it (a name it has no pouch content of): the grant is gone." },
+]
+
+[[record]]
+name = "GrantOptions"
+since = "0.1"
+options = true
+doc = """The options of `grant`: each may be left out. Never null: leave a field out instead. A field this version does \
+not have is an ArgumentError."""
+fields = [
+  { name = "count", type = "int", doc = "How many, 1 to 999; 1 when left out." },
+  { name = "key", type = "string", doc = "A key that makes the grant once only (such as a multiworld item's index), 1 to 200 bytes; left out, the grant has none." },
+]
+
+[[record]]
+name = "ItemCheckedEvent"
+since = "0.1"
+doc = """What `items.checked` carries: a place in the game whose taken-or-opened state the save keeps (a chest, a piece \
+of heart, a heart container, a collectible) went from not done to done. A checked place and an item reaching the \
+inventory are different events: in a multiworld a check may give nothing here."""
+fields = [
+  { name = "location", type = "string", doc = "The place's name: `map/id`, the map's name and the placement id, as `ForestFolkForest/00a1b2c3d4e5f607`." },
+  { name = "map", type = "string", doc = "The map Hero was in, by the game's own name (as `game.state().map`); empty when it could not be read." },
+  { name = "id", type = "string", doc = "The game's placement id of the thing in the map's file, 16 lower-case hex digits." },
+  { name = "resets", type = "bool", doc = "The game sets it back by itself later (a pot, an enemy, grass): such a place is not a lasting check." },
+]
+
+[[record]]
+name = "ItemGrantedEvent"
+since = "0.1"
+doc = "What `items.granted` carries: an item reached Hero's inventory."
+fields = [
+  { name = "item", type = "string", doc = "The item by the game's own name of its actor, such as `Item_Bomb` or `Item_Melody_SariaSong`." },
+  { name = "count", type = "int", doc = "How many were added." },
+  { name = "reason", type = "ItemReason", doc = "Why, as the game gave it." },
+  { name = "mod", type = "string?", doc = "The mod whose `items.grant` this was; nothing when the game gave it." },
+  { name = "key", type = "string?", doc = "The key that mod gave the grant, when it gave one." },
+]
+
+# ---- handles (docs/modding/api-schema.md#handles): what a script holds by reference (an id, a generation and a type in
+# the host, never an address). A game object's has no `release`: once the game no longer has it, its methods answer
+# null or false. A mod's resource names its `release` (also its [Symbol.dispose]): released, its other members throw
+# StaleHandleError. Methods are its own ([[handle.function]]) or its module's functions that take it first
+# (method = true there) ----
+
+[[handle]]
+name = "Actor"
+since = "0.1"
+doc = """One of the game's live actors: Hero, an enemy, a character, an object with behaviour. It stays the same \
+actor for as long as the game keeps it; once the actor is gone (`actors.removed`), its methods say so (`info()` is \
+null, `alive()` false), and a handle never reaches another actor that takes its place."""
+
+[[handle]]
+name = "Rule"
+since = "0.1"
+release = "remove"
+doc = """A data rule a mod set (`rules.damageTaken.add(...)`): it applies until it is removed, with `remove()`, at the \
+end of a `using` block, or when the mod stops."""
+
+# ---- rules (docs/modding/rules.md): data, never functions, applied on the game's threads ----
+
+[[enum]]
+name = "DamageSourceKind"
+since = "0.1"
+doc = "Who dealt a hit, as far as the game says: Hero, or anything else (an enemy, a trap, a fall)."
+values = [
+  { name = "player", doc = "Hero dealt it: his sword, an arrow, a bomb he threw." },
+  { name = "other", doc = "Anything else." },
+]
+
+[[record]]
+name = "DamageRange"
+since = "0.1"
+options = true
+doc = "A range of hits, in quarter hearts, both ends included; an end left out is open."
+fields = [
+  { name = "min", type = "QuarterHearts", doc = "The smallest hit it holds, 0 or more." },
+  { name = "max", type = "QuarterHearts", doc = "The largest hit it holds, 0 or more." },
+]
+
+[[record]]
+name = "DamageSource"
+since = "0.1"
+options = true
+doc = """Who dealt a hit, by type: what hit (`type`), and who threw or shot it (`owner`). For a blow, both are the actor \
+that struck; for a rock, an arrow or a bomb, `type` is the projectile and `owner` the actor the game links it to as its \
+creator. Types are the game's own names, as `ActorInfo.type` gives them (`Player` for Hero)."""
+fields = [
+  { name = "type", type = "string", doc = "The actor that hit: the projectile, or the attacker itself for a blow." },
+  { name = "owner", type = "string", doc = "Who threw or shot it, where the game links the projectile to its creator; the attacker itself for a blow." },
+]
+
+[[record]]
+name = "DamageWhere"
+since = "0.1"
+options = true
+doc = """Which hits a rule applies to: every field given must hold (a field left out holds for every hit). The hit is \
+the game's own, before any rule changed it."""
+fields = [
+  { name = "target", type = "string", doc = "The hit actor's type, by the game's own name (an actor's `type`, such as `Enemy_Octorok`). Hero is `Player`. Its type, not its `file`: the rule is applied where the game writes a life, which has the life component, not the actor." },
+  { name = "sourceKind", type = "DamageSourceKind", doc = "Who dealt it, as the game marks the hit (read from its code, not confirmed by a run yet: docs/dev/reference/actors.md)." },
+  { name = "source", type = "DamageSource", doc = "Who dealt it, by type: `{ type }` what hit (a projectile, or the attacker), `{ owner }` who threw or shot it. A hit whose source cannot be read (a fall, a trap without an actor) never matches a rule with `source`." },
+  { name = "damage", type = "DamageRange", doc = "How big the hit is." },
+]
+
+[[record]]
+name = "DamageRule"
+since = "0.1"
+options = true
+doc = """A damage rule: data the game applies to each hit it matches, on the game's own threads, with no script \
+running then. The rules that match a hit combine in a fixed way (docs/modding/rules.md): every `scale` multiplies the \
+hit, in the mods' load order, and the result is rounded to a quarter heart; then every `add` is added; then the hit is \
+held to at least the largest `min` and at most the smallest `max`, and never below 0. A rule never heals: a hit \
+becomes at most a hit of 0."""
+fields = [
+  { name = "scale", type = "number", doc = "Multiplies the hit: 0 to 1000 (0.5 halves it, 2 doubles it)." },
+  { name = "add", type = "QuarterHearts", doc = "Added to the hit after every scale, -1000 to 1000 (negative takes off)." },
+  { name = "min", type = "QuarterHearts", doc = "The hit is at least this, 0 to 1000." },
+  { name = "max", type = "QuarterHearts", doc = "The hit is at most this, 0 to 1000." },
+  { name = "where", type = "DamageWhere", doc = "Which hits it applies to; left out, every hit of its side." },
+  { name = "last", type = "bool", doc = """A last rule: applied to the hit every other rule made (the game's when none \
+applied), after them, the last rules combining the same way among themselves (scales multiplied and rounded to a quarter \
+heart, halves up, then adds, then min and max). On Hero's side it applies at both of the game's writes of his life. \
+Left out, false.""" },
+]
+
+[[record]]
+name = "ActorLifeWhere"
+since = "0.1"
+options = true
+doc = "Which actors an actor-life rule applies to: every field given must hold (a field left out holds for every actor but Hero)."
+fields = [
+  { name = "target", type = "string", doc = "The actor's type, by the game's own name (an actor's `type`, such as `Enemy_Octorok`); its type, not its `file`, as for the damage rules." },
+  { name = "map", type = "string", doc = "Only in this map, as `state().map` names it (`ForestFolkForest`): the map the host has at the frame the actor is set up; while a map loads, the map being loaded (the change's target, the same map for a reload), and when only the map left is known, no map: such rules wait for the load's end (Preview: not confirmed by a run yet)." },
+  { name = "placement", type = "string", doc = "Only the actor of this placement, by its id: 16 hex digits, as `read.placements` and `items.checked` give it (a `0x` before them is taken too). An actor whose placement the save does not keep by id never matches (Preview: not confirmed by a run yet)." },
+]
+
+[[record]]
+name = "ActorLifeRule"
+since = "0.1"
+options = true
+doc = """An actor-life rule: data the game applies to an actor's maximum life when it sets the actor up, on its own \
+threads, with no script running then. Rules that match combine as the damage rules do: every `scale`, rounded to a \
+quarter heart, then every `add`, then the largest `min` and the smallest `max`; never below 1."""
+fields = [
+  { name = "scale", type = "number", doc = "Multiplies the maximum: 0 to 1000 (2 doubles it)." },
+  { name = "add", type = "QuarterHearts", doc = "Added after every scale, -1000 to 1000." },
+  { name = "min", type = "QuarterHearts", doc = "The maximum is at least this, 1 to 1000." },
+  { name = "max", type = "QuarterHearts", doc = "The maximum is at most this, 1 to 1000." },
+  { name = "where", type = "ActorLifeWhere", doc = "Which actors it applies to; left out, every actor with health but Hero." },
+]
+
+[[record]]
+name = "RewardWhere"
+since = "0.1"
+options = true
+doc = """Which give a reward is for: a placement's drop by its `location`, or an event's give by the item it `gives` \
+(an NPC's gift, a minigame's prize, a song taught, a shop's or a scrub's sale), narrowed by its `map` and its `giver`. \
+One of `location` and `gives` must be given, not both."""
+fields = [
+  { name = "location", type = "string", doc = "The place, as `items.checked` names it: `map/id` (`ForestFolkForest/00a1b2c3d4e5f607`), or the id alone (16 hex digits). The id names the place; the map is not compared." },
+  { name = "gives", type = "string", doc = "An event's give: the item the game would give, by its actor's name (`Item_Melody_SariaSong`, `Item_Bottle_Empty`)." },
+  { name = "map", type = "string", doc = "With `gives`: only in this map (`state().map`'s name: `LostWoods`); left out, any." },
+  { name = "giver", type = "string", doc = "With `gives`: only from this giver, by its placement's id (16 hex digits): an NPC whose own tree gives, as a shopkeeper. The gifts of an event flow are given by the game's own system actor and match no giver: name those by `map`." },
+]
+
+[[record]]
+name = "RewardGive"
+since = "0.1"
+options = true
+doc = "What a placement gives in place of its own drop, or an event in place of its give (`item` must be given)."
+fields = [
+  { name = "item", type = "string", doc = "The item, by its actor's name (`Item_Bomb`, `Obj_Heart_Piece`): what the place drops." },
+  { name = "count", type = "int", doc = "With `where.gives` only: how many the event gives, 1 to 999 (left out, the event's own count). A placement always gives one of its item (a bundle's count is the item's own): give a bundle item for more, and a `count` on a placement's reward is an ArgumentError. Preview: not confirmed by a run yet." },
+]
+
+[[record]]
+name = "RewardRule"
+since = "0.1"
+options = true
+doc = """A reward: data the game applies where it sets up a placement's drop, on its own threads, with no script \
+running then (docs/modding/rules.md#rewards). Both fields must be given: one left out is an ArgumentError."""
+fields = [
+  { name = "where", type = "RewardWhere", doc = "The place." },
+  { name = "give", type = "RewardGive", doc = "What it gives." },
+]
+
+# ---- actors (docs/modding/actors.md; what the game gives and how sure it is: docs/dev/reference/actors.md) ----
+
+[[record]]
+name = "ActorFilter"
+since = "0.1"
+options = true
+doc = "Which actors: every field given must equal the actor's; a field left out matches every actor."
+fields = [
+  { name = "type", type = "string", doc = "The actor's type, by the game's own name, such as `Enemy_Octorok`." },
+  { name = "file", type = "string", doc = "The actor's file, by the game's own name (what `actors.spawn` takes), such as `Obj_Pot_A_01`: one kind of actor where its type is shared (`Pot`, `NpcCommon`)." },
+  { name = "key", type = "string", doc = "One actor, by its key (`ActorInfo.key`): its own events only." },
+]
+
+[[record]]
+name = "ActorPoint"
+since = "0.1"
+options = true
+doc = """A point in the world, in metres, as `ActorNear.position` takes it: every field given. A position the API gave \
+(`player.state().position`, an `ActorInfo.position`) is one."""
+fields = [
+  { name = "x", type = "number", doc = "Along the game's x axis, in metres." },
+  { name = "y", type = "number", doc = "Along the game's y axis (up), in metres." },
+  { name = "z", type = "number", doc = "Along the game's z axis, in metres." },
+]
+
+[[record]]
+name = "ActorNear"
+since = "0.1"
+options = true
+doc = "The actors within a distance of a point: both fields given. An actor whose position could not be read is never near."
+fields = [
+  { name = "position", type = "ActorPoint", doc = "The point, in metres: Hero's `player.state().position`, or an actor's." },
+  { name = "within", type = "number", doc = "How far from it, in metres, the point included: 0 to 100,000." },
+]
+
+[[record]]
+name = "ActorQuery"
+since = "0.1"
+options = true
+doc = """Which actors `list()` gives, and how many: every field given must hold (a field left out holds for every \
+actor). The host does the choosing before any script object is made, so a filter costs the script nothing for each \
+actor it leaves out; and a list asked for again in the same frame, with the same fields, is the same frozen array."""
+fields = [
+  { name = "type", type = "string", doc = "The actor's type, by the game's own name, such as `Enemy_Octorok`." },
+  { name = "typePrefix", type = "string", doc = "The start of the actor's type, such as `Enemy_` for every enemy." },
+  { name = "file", type = "string", doc = "The actor's file, by the game's own name (what `actors.spawn` takes), such as `Obj_Pot_A_01`, or `:id` for the mod's own: one kind of actor where its type is shared (`Pot`, `NpcCommon`)." },
+  { name = "key", type = "string", doc = "One actor, by its key (`ActorInfo.key`)." },
+  { name = "near", type = "ActorNear", doc = "Only the actors within a distance of a point." },
+  { name = "nearest", type = "bool", doc = "True: nearest to `near`'s point first (`near` must be given). Left out or false: in the order they appeared." },
+  { name = "limit", type = "int", doc = "At most this many, 1 to 1,024: the first ones in the list's order (the nearest, with `nearest`)." },
+]
+
+[[record]]
+name = "ActorAngles"
+since = "0.1"
+options = true
+doc = """Which way a spawned actor faces, in degrees, as `Rotation` says (`yaw` about the up axis, 0 facing +z and 90 \
+facing +x; `pitch` its front up; `roll` about its front): a field left out is 0."""
+fields = [
+  { name = "yaw", type = "Degrees", doc = "About the up axis: 0 facing +z, 90 facing +x." },
+  { name = "pitch", type = "Degrees", doc = "Its front up (positive) or down." },
+  { name = "roll", type = "Degrees", doc = "About its own front." },
+]
+
+[[enum]]
+name = "AttachMode"
+since = "0.1"
+doc = """How an attached actor follows its parent's bone, in this API's own words: Claysong maps each to one of the \
+game's bind types (game_core::attach). The game's bind of several bones is not offered."""
+values = [
+  { name = "follow", doc = "The bone's position and rotation (what the game's own bind action uses)." },
+  { name = "upright", doc = "The bone's position, and only its turn about the up axis." },
+  { name = "position", doc = "The bone's position only: the child keeps its own rotation (how the game binds a carried pot)." },
+  { name = "modelTurn", doc = "The bone's position, the parent model's rotation." },
+  { name = "scaled", doc = "The bone's position, rotation and scale." },
+  { name = "positionScaled", doc = "The bone's position and scale." },
+]
+
+[[record]]
+name = "AttachOptions"
+since = "0.1"
+options = true
+doc = """Where `attach` puts the child: on a bone of the parent's model, by the bone's name in the game's model (the \
+game's data names them; a name the model lacks leaves the child unplaced), moved and turned from it."""
+fields = [
+  { name = "bone", type = "string", doc = "The bone's name, 1 to 63 bytes of printable ASCII: it must be given." },
+  { name = "offset", type = "ActorPoint", doc = "From the bone, in metres in the bone's own space; left out, none." },
+  { name = "rotation", type = "ActorAngles", doc = "Turned from the bone, in degrees; left out, none." },
+  { name = "mode", type = "AttachMode", doc = "How it follows the bone; left out, `follow`." },
+]
+
+[[record]]
+name = "BoneState"
+since = "0.1"
+doc = """One bone of an actor's model as `pose` reads it: its name, where it is in the skeleton, and its local \
+transform this frame, in its parent bone's space (a root's: in the model's)."""
+fields = [
+  { name = "name", type = "string", doc = "Its name in the game's model (\"\" when the model's record could not be read)." },
+  { name = "alias", type = "string?", doc = "For Hero's main bones, the API's stable name for it (`head`, `handR`, `weapon`: docs/modding/actors.md#links-bones), which `poseBone` and `setPose` take too; null for any other." },
+  { name = "index", type = "int", doc = "Its index in the skeleton, from 0." },
+  { name = "parent", type = "int", doc = "Its parent's index; -1 for a root." },
+  { name = "rotation", type = "Rotation", doc = "Its rotation in its parent's space: `yaw` about the parent's y axis, `pitch` up about its x, `roll` about its z (as `Rotation` makes a 3x3 from the three)." },
+  { name = "translation", type = "Vec3", doc = "Its place in its parent's space, in the model's units (metres for the game's models)." },
+  { name = "scale", type = "Vec3", doc = "Its scale along its own axes (1, 1, 1: none)." },
+]
+
+[[enum]]
+name = "PoseMode"
+since = "0.1"
+doc = "How a bone's pose meets the game's own animation for the frame (`BonePose.mode`)."
+values = [
+  { name = "add", doc = "On top of it: turned by `rotation` in the bone's own axes, moved by `translation`, its scale multiplied by `scale`." },
+  { name = "set", doc = "In its place: `rotation`, `translation` and `scale` as given, in the parent's space; each one left out stays the game's." },
+]
+
+[[record]]
+name = "BonePose"
+since = "0.1"
+options = true
+doc = """One bone's pose (`poseBone`): which bone, by name or index (one of the two), and what to do to it; a field \
+left out leaves that part of the bone as the game has it."""
+fields = [
+  { name = "bone", type = "string", doc = "The bone's name, 1 to 63 bytes of printable ASCII, as `pose` names it; for Hero one of his aliases too (`head`)." },
+  { name = "index", type = "int", doc = "Or the bone's index, as `pose` gives it." },
+  { name = "rotation", type = "ActorAngles", doc = "A turn, in degrees: in the bone's own axes for `add`, in the parent's for `set`." },
+  { name = "translation", type = "ActorPoint", doc = "A move in the parent's space, in the model's units: added for `add`, the place for `set`." },
+  { name = "scale", type = "ActorPoint", doc = "A scale along the bone's axes: multiplied for `add`, the scale for `set`; each 0.01 to 100." },
+  { name = "mode", type = "PoseMode", doc = "How it meets the game's animation; left out, `add`." },
+]
+
+[[record]]
+name = "AnimSlots"
+since = "0.1"
+doc = """The animation slots' stable names, each its index (`animSlots`): an actor's animations play in layers, each layer \
+a slot of its animation controller, the body's in one, its face's in another. These are Hero's (another actor has \
+fewer slots, its body's the first: `animation` lists the slots an actor has); any other index is taken as it is."""
+fields = [
+  { name = "body", type = "int", doc = "The body: what the actor does (wait, walk, jump, roll). Slot 0, every actor's first." },
+  { name = "face", type = "int", doc = "The face: the expression layer: the face's animations, which the game changes with what the actor does. Slot 4 on Hero." },
+  { name = "voice", type = "int", doc = "The voice layer: the animations of the actor's own effort sounds. Slot 6 on Hero." },
+  { name = "mask", type = "int", doc = "The mask layer. Slot 8 on Hero." },
+]
+
+[[record]]
+name = "AnimationSlot"
+since = "0.1"
+doc = "One slot of an actor's animation controller as `animation` reads it."
+fields = [
+  { name = "slot", type = "int", doc = "Its index, from 0." },
+  { name = "label", type = "string?", doc = "Its stable name (`body`, `face`, `voice`, `mask`, as `animSlots` has them) on Hero; null on another actor's slots." },
+  { name = "name", type = "string?", doc = "The animation state playing in it now, by the game's own name; null while it has none." },
+  { name = "rate", type = "number?", doc = "Its speed now (1 normal) as the controller holds it when `animation` reads it; null when it could not be read." },
+]
+
+[[record]]
+name = "AnimPlayOptions"
+since = "0.1"
+options = true
+doc = "How `play` and `expression` start an animation: a field left out is the game's own default."
+fields = [
+  { name = "blend", type = "number", doc = "The cross-fade from what played before, in **game frames** (the game's own unit: its frame step is 1 at full speed and more in a slow run, so it has no fixed length in seconds); 0 to 600." },
+  { name = "rate", type = "number", doc = "The speed the slot starts at (1 normal), 0 to 16. The game puts Hero's first five slots' back to 1 at his next update unless it is below 0.1, and leaves other actors': `setAnimRate` holds one." },
+]
+
+[[record]]
+name = "AnimRateOptions"
+since = "0.1"
+options = true
+doc = "Which slot `clearAnimRate` ends the speed of."
+fields = [
+  { name = "slot", type = "int", doc = "The slot; left out, every slot this mod set a speed for on the actor." },
+]
+
+[[record]]
+name = "AnimationRule"
+since = "0.1"
+options = true
+doc = """One rule of `setAnimationRules`: which of the game's animation plays it applies to (every field given must \
+match; one left out matches every play) and what it does to them: `cancel` the play, or change its animation \
+(`replace`), its `blend` or its `rate`. A cancel wins over the changes."""
+fields = [
+  { name = "type", type = "string", doc = "Only the actors of that type, by the game's own name, as `ActorFilter.type`." },
+  { name = "file", type = "string", doc = "Only the actors of that file, as `ActorFilter.file`." },
+  { name = "key", type = "string", doc = "Only that one actor, by its key (`ActorInfo.key`)." },
+  { name = "slot", type = "int", doc = "Only plays in that slot." },
+  { name = "name", type = "string", doc = "Only plays of that animation state, by the game's own name (exact)." },
+  { name = "cancel", type = "bool", doc = "True: the play is not made (the slot keeps what it was playing)." },
+  { name = "replace", type = "string", doc = "Play this animation state instead: a name the actor has (1 to 63 bytes of printable ASCII, no space)." },
+  { name = "blend", type = "number", doc = "The play's cross-fade in game frames, 0 to 600." },
+  { name = "rate", type = "number", doc = "The slot's speed as the play starts it, 0 to 16: written once as the play starts; the game puts it back at Hero's next update (his first five slots, unless below 0.1) and leaves it for other actors; `setAnimRate` holds one." },
+]
+
+[[record]]
+name = "DespawnOptions"
+since = "0.1"
+options = true
+doc = """How `despawn` takes an actor away: at once or fading, and whether the game is to bring it back, each as the \
+game's own event actions ask it."""
+fields = [
+  { name = "fade", type = "bool", doc = "True: it fades out first, as the game's own delete with a fade (the plain delete when the game does not fade it); left out or false, it goes at once." },
+  { name = "respawn", type = "bool", doc = "For an actor the map placed with a rule for coming back: true asks the game to bring it back as its placement does, false asks it not to, as the game's own action that sets it: a write of the game's saved flag for that placement (turning the mod off puts it back while it is not in a save). Left out, the placement's own rule stands and nothing is written. An actor without such a rule (one spawned, most objects) ignores it." },
+]
+
+[[enum]]
+name = "BehaviourQuery"
+since = "0.1"
+doc = """A question an actor's behaviour tree asks the game, which `answer` can answer in place of the game: each is \
+one of the game's own queries, named in docs/dev/reference/actors.md with what it reads."""
+values = [
+  { name = "isDead", doc = "Whether it is dead (the game's `QueryDeathIsDead`, from its death component): for actors with one." },
+  { name = "isThrown", doc = "Whether it is in the air, thrown (`QueryLiftableIsThrownState`): for actors Hero can lift." },
+  { name = "isPutAway", doc = "Whether it is being put away or is put away (`QueryLiftableIsPutState`): a bomb back in the bag." },
+]
+
+[[record]]
+name = "AnswerFilter"
+since = "0.1"
+options = true
+doc = """Which actors `answer` answers for: every field given must hold, and at least one (a type, a type prefix, a \
+file or a key) is given, so that a hook is called only for the actors it is about."""
+fields = [
+  { name = "type", type = "string", doc = "The actor's type, by the game's own name, such as `Enemy_Octorok`, or `:id` for the mod's own." },
+  { name = "typePrefix", type = "string", doc = "The start of the actor's type, such as `Enemy_`." },
+  { name = "file", type = "string", doc = "The actor's file, by the game's own name (what `actors.spawn` takes), such as `Obj_Pot_A_01`, or `:id` for the mod's own." },
+  { name = "key", type = "string", doc = "One actor, by its key (`ActorInfo.key`)." },
+]
+
+[[record]]
+name = "ActorSpawn"
+since = "0.1"
+options = true
+doc = """The actor `actors.spawn` asks the game for: its type (the game's own name of its actor file, `Obj_Pot_Middle`, \
+as an actor's `ActorInfo.file` gives it, or the mod's own actor by its id, `:id`) and where it appears. `type` and \
+`position` must be given."""
+fields = [
+  { name = "type", type = "string", doc = "The actor's type: 1 to 63 letters, digits and `_` (the game loads `Pack/Actor/<type>.pack`), or `:id` for the mod's own." },
+  { name = "position", type = "ActorPoint", doc = "Where it appears, in metres: every field given." },
+  { name = "rotation", type = "ActorAngles", doc = "Which way it faces; left out, yaw, pitch and roll 0 (facing +z)." },
+]
+
+[[record]]
+name = "ActorInfo"
+since = "0.1"
+doc = """One actor as it was at this frame's serial point: a snapshot, frozen. Reading it again later gives the same \
+values; ask `info()` or `actors.list()` in a later frame for new ones."""
+fields = [
+  { name = "actor", type = "Actor", doc = "The actor, to ask again later (`info()`, `alive()`)." },
+  { name = "key", type = "string", doc = "A text naming this actor, the same in each of its snapshots and events and never another actor's: to keep things by actor (a Map's key, a list's key). A handle itself is not compared." },
+  { name = "type", type = "string", doc = "Its type, by the game's own name: its life parameters' (`Player` for Hero, `Enemy_Octorok`, `Pot` for a pot of any file, `NpcCommon` for every character), or its file's for an actor without health; empty when it could not be read." },
+  { name = "file", type = "string", doc = "Its actor file's name, as the game names it (`Obj_Pot_A_01`): what `actors.spawn` takes to make another, and what tells apart actors that share a type; empty when it could not be read." },
+  { name = "position", type = "Vec3?", doc = "Where it is, in metres; null when it could not be read." },
+  { name = "life", type = "QuarterHearts?", doc = "Its health; null for an actor that has none, or when it could not be read." },
+  { name = "maxLife", type = "QuarterHearts?", doc = "Its most health; null as for life." },
+  { name = "rotation", type = "Rotation?", doc = "Which way it faces (its transform's rotation); null when it could not be read." },
+  { name = "scale", type = "Vec3?", doc = "Its size along its own axes, 1 the resource's own; null when it could not be read." },
+  { name = "velocity", type = "Vec3?", doc = "How it moves, in metres a second: its physics body's linear velocity. Null for an actor without one." },
+  { name = "speed", type = "number?", doc = "The length of `velocity`, in metres a second; null with it." },
+  { name = "onGround", type = "bool?", doc = "Whether its character controller stands on the ground; null for an actor without one." },
+  { name = "visible", type = "bool?", doc = "Whether its model is shown (the flag `setVisible` sets); null for an actor without a model." },
+  { name = "lift", type = "LiftState?", doc = "What it is doing as a liftable thing; null for an actor that cannot be lifted." },
+  { name = "target", type = "Actor?", feature = "actors.info.target", doc = "Who it has in its sights (an enemy's battle target, likely Hero once he is near): its target component's first slot, while the game marks that slot as holding one; null for an actor without one, with an empty slot, or whose target the list does not have. Preview: read from the game's code, not confirmed by a run yet (whether the first slot is the battle target is a run's)." },
+  { name = "behaviour", type = "string?", feature = "actors.info.behaviour", doc = "What its behaviour is doing now: the action its behaviour state machine runs, by the game's own name for it (asked of the game while it runs, never a list of Claysong's); null for an actor without one. Names are the game's and may differ between game builds: compare them with what a run shows, not with a list. Preview: read from the game's code, not confirmed by a run yet." },
+  { name = "frame", type = "int", doc = "The game frame this snapshot is of." },
+]
+
+[[record]]
+name = "ActorLiftEvent"
+since = "0.1"
+doc = "What `actors.lifted`, `actors.thrown` and `actors.dropped` carry."
+fields = [
+  { name = "actor", type = "Actor", doc = "The actor lifted, thrown or dropped." },
+  { name = "key", type = "string", doc = "The actor's key, as its snapshots (`ActorInfo.key`) have it." },
+  { name = "type", type = "string", doc = "Its type, by the game's own name (`Weapon_Bomb`); empty when it could not be read." },
+  { name = "file", type = "string", doc = "Its actor file's name (`ActorInfo.file`); empty when it could not be read." },
+  { name = "lift", type = "LiftState", doc = "Its liftable state now." },
+  { name = "velocity", type = "Vec3?", doc = "For `thrown`: the velocity the game threw it with, in metres a second; null otherwise or when it could not be read." },
+  { name = "how", type = "DropKind?", doc = "For `dropped`: put down or away, or dropped by the game; null otherwise." },
+  { name = "lifter", type = "Actor?", feature = "actors.lifted.lifter", doc = "Who lifted it (in practice Hero), as its liftable's own hero to its lifter names him at the frame it was seen; null when the hero names no actor the list has (on `thrown` and `dropped` the game may have let go of it already). Preview: read from the game's code, not confirmed by a run yet." },
+  { name = "position", type = "Vec3?", doc = "Where it is, in metres; null when it could not be read." },
+  { name = "frame", type = "int", doc = "The game frame it was seen at." },
+]
+
+[[record]]
+name = "ActorDamage"
+since = "0.1"
+doc = """What `actors.damaged` carries: one hit, as the game wrote it after the mods' damage rules."""
+fields = [
+  { name = "actor", type = "Actor", doc = "The actor hit." },
+  { name = "key", type = "string", doc = "The actor's key, as its snapshots (`ActorInfo.key`) have it." },
+  { name = "type", type = "string", doc = "Its type, by the game's own name; empty when it could not be read." },
+  { name = "file", type = "string", doc = "Its actor file's name (`ActorInfo.file`); empty when it could not be read." },
+  { name = "amount", type = "QuarterHearts", doc = "The hit, after the mods' damage rules: the whole hit, even past the life it had left. For Hero, before the Insert menu's Damage taken scales it." },
+  { name = "life", type = "QuarterHearts", doc = "Its life after the hit, as the rules left it (0 when the hit was lethal)." },
+  { name = "sourceKind", type = "DamageSourceKind?", doc = "Who dealt it, as the game marks the hit (read from its code, not confirmed by a run yet); null when it could not be read." },
+  { name = "sourceKey", type = "string?", doc = "The key of the actor that hit (`list({ key })` gives it): the projectile (a rock, an arrow, a bomb) or the attacker itself for a blow; null when the hit has none the list has (a fall), or it could not be read." },
+  { name = "sourceType", type = "string?", doc = "That actor's type, by the game's own name; null with it." },
+  { name = "ownerKey", type = "string?", doc = "The key of who threw or shot it, where the game links the projectile to its creator; the attacker itself for a blow; null when unknown." },
+  { name = "ownerType", type = "string?", doc = "The owner's type; null with it." },
+  { name = "frame", type = "int", doc = "The game frame it was seen at." },
+]
+
+[[enum]]
+name = "AnimationResult"
+since = "0.1"
+doc = "What the rules of `setAnimationRules` did to an animation play (`ActorAnimation.result`)."
+values = [
+  { name = "played", doc = "Nothing: the game's play was made as it asked." },
+  { name = "changed", doc = "A rule changed its animation, blend or rate; the change is what the game made." },
+  { name = "cancelled", doc = "A rule cancelled it: it was not made." },
+]
+
+[[record]]
+name = "ActorAnimation"
+since = "0.1"
+doc = """What `actors.animated` carries: one animation play the game asked of an actor's controller, as it was asked \
+(before `setAnimationRules` changed it) and what the rules did to it."""
+fields = [
+  { name = "actor", type = "Actor", doc = "The actor." },
+  { name = "key", type = "string", doc = "The actor's key, as its snapshots (`ActorInfo.key`) have it." },
+  { name = "type", type = "string", doc = "Its type, by the game's own name; empty when it could not be read." },
+  { name = "file", type = "string", doc = "Its actor file's name (`ActorInfo.file`); empty when it could not be read." },
+  { name = "slot", type = "int", doc = "The slot the animation is played in." },
+  { name = "label", type = "string?", doc = "The slot's stable name (`body`, `face`, `voice`, `mask`) on Hero; null on another actor." },
+  { name = "name", type = "string", doc = "The animation state asked for, by the game's own name; empty when it could not be read." },
+  { name = "blend", type = "number?", doc = "The cross-fade asked for in game frames; null when the game left it to the default." },
+  { name = "rate", type = "number", doc = "The slot's speed when the play was asked (the game's own requests set it as they ask)." },
+  { name = "flags", type = "int", doc = "The play's flags as the game gave them: bit 0, 1 and 2 are its three flag arguments, in order (their meaning is not known beyond that). **Preview**." },
+  { name = "result", type = "AnimationResult", doc = "What the mods' rules did to it." },
+  { name = "frame", type = "int", doc = "The game frame it was seen at." },
+]
+
+[[record]]
+name = "ActorEvent"
+since = "0.1"
+doc = "What `actors.spawned`, `actors.removed` and `actors.died` carry."
+fields = [
+  { name = "actor", type = "Actor", doc = "The actor. After `removed`, its methods say it is gone." },
+  { name = "key", type = "string", doc = "The actor's key, as its snapshots (`ActorInfo.key`) have it." },
+  { name = "type", type = "string", doc = "Its type, by the game's own name; empty when it could not be read." },
+  { name = "file", type = "string", doc = "Its actor file's name (`ActorInfo.file`); empty when it could not be read." },
+  { name = "frame", type = "int", doc = "The game frame it was seen at." },
+]
+
+# ---- interfaces ----
+# Functions written once and bound by each namespace that says `implements = "<Name>"`: each binding is an object
+# (in Lua, a table) with the same members, every one a plain function that needs no `this` (no `self` in Lua), and
+# each has its own path and feature ("storage.global.get"). The bindings have one service method a function, told
+# which binding was called (StoreApi's get(cx, binding, ...)); TypeScript gets one interface.
+
+[[interface]]
+name = "Store"
+since = "0.1"
+doc = """A key-value store of the mod's own data: string keys, [structured values](#values). Every change is kept at \
+once (a later `get` sees it) and goes to the disk as its scope says. The data carries a version number of the mod's \
+own for its shape (`dataVersion`), to migrate from."""
+
+[[interface.function]]
+name = "get"
+since = "0.1"
+permission = "storage"
+contexts = ["mod"]
+doc = "A key's value, as a fresh copy (changing it changes nothing stored)."
+params = [{ name = "key", type = "string", doc = "The key: 1 to 256 bytes of UTF-8 text." }]
+returns = { type = "value", doc = "Its value, or `null` when the key has none." }
+throws = ["NewerDataError"]
+
+[[interface.function]]
+name = "has"
+since = "0.1"
+permission = "storage"
+contexts = ["mod"]
+doc = "Whether a key has a value."
+params = [{ name = "key", type = "string", doc = "The key: 1 to 256 bytes of UTF-8 text." }]
+returns = { type = "bool", doc = "True when `get` would not give `null`." }
+throws = ["NewerDataError"]
+
+[[interface.function]]
+name = "set"
+since = "0.1"
+permission = "storage"
+contexts = ["mod"]
+doc = """Gives a key a value (a copy of it). Setting `null` removes the key. Refused with QuotaError, nothing changed, \
+when the scope's quota of bytes or of keys would be passed."""
+params = [
+  { name = "key", type = "string", doc = "The key: 1 to 256 bytes of UTF-8 text." },
+  { name = "value", type = "value", doc = "The value to keep." },
+]
+throws = ["QuotaError", "NewerDataError"]
+
+[[interface.function]]
+name = "remove"
+since = "0.1"
+permission = "storage"
+contexts = ["mod"]
+doc = "Removes a key and its value. A key that has none is no error."
+params = [{ name = "key", type = "string", doc = "The key: 1 to 256 bytes of UTF-8 text." }]
+throws = ["NewerDataError"]
+
+[[interface.function]]
+name = "keys"
+since = "0.1"
+permission = "storage"
+contexts = ["mod"]
+doc = "Every key that has a value, in byte order of their UTF-8 text."
+returns = { type = "list<string>", doc = "The keys, a fresh list." }
+throws = ["NewerDataError"]
+
+[[interface.function]]
+name = "usedBytes"
+since = "0.1"
+permission = "storage"
+contexts = ["mod"]
+doc = """How much of the scope's quota the data takes: each key's bytes and its value's JSON text, added up (the quota \
+is the scope's: 16 MB for `global`, 4 MB for `profile` and `save`)."""
+returns = { type = "int", doc = "Bytes." }
+throws = ["NewerDataError"]
+
+[[interface.function]]
+name = "dataVersion"
+since = "0.1"
+permission = "storage"
+contexts = ["mod"]
+doc = """The data's version number, stored with it: the mod's own number for the shape of its data, 0 until the mod \
+sets one. A mod whose data changes shape compares it with its current one and migrates (see the storage guide)."""
+returns = { type = "int", doc = "The number, from 0." }
+throws = ["NewerDataError"]
+
+[[interface.function]]
+name = "setDataVersion"
+since = "0.1"
+permission = "storage"
+contexts = ["mod"]
+doc = "Sets the data's version number, once the mod has migrated its data to that shape."
+params = [{ name = "version", type = "int", doc = "The number, from 0 to 2^31 - 1." }]
+throws = ["NewerDataError"]
+
+# ---- input (docs/modding/input.md; docs/dev/reference/mods-input.md has where each comes from in the host) ----
+
+[[unit]]
+name = "Degrees"
+of = "number"
+since = "0.1"
+doc = "An angle, in degrees."
+
+[[enum]]
+name = "PadButton"
+since = "0.1"
+doc = """A button of the game's controller (a Switch Pro Controller's, whatever the player holds: the player's own \
+bindings map their device onto these)."""
+values = [
+  { name = "a", doc = "A." },
+  { name = "b", doc = "B." },
+  { name = "x", doc = "X." },
+  { name = "y", doc = "Y." },
+  { name = "l", doc = "L." },
+  { name = "r", doc = "R." },
+  { name = "zl", doc = "ZL." },
+  { name = "zr", doc = "ZR." },
+  { name = "plus", doc = "Plus (+)." },
+  { name = "minus", doc = "Minus (-)." },
+  { name = "ls", doc = "The left stick pressed in." },
+  { name = "rs", doc = "The right stick pressed in." },
+  { name = "dpadLeft", doc = "The D-pad's left." },
+  { name = "dpadUp", doc = "The D-pad's up." },
+  { name = "dpadRight", doc = "The D-pad's right." },
+  { name = "dpadDown", doc = "The D-pad's down." },
+]
+
+[[record]]
+name = "PadButtons"
+since = "0.1"
+doc = "Each button of the controller: true while it is down. The names are `PadButton`'s."
+fields = [
+  { name = "a", type = "bool", doc = "A." },
+  { name = "b", type = "bool", doc = "B." },
+  { name = "x", type = "bool", doc = "X." },
+  { name = "y", type = "bool", doc = "Y." },
+  { name = "l", type = "bool", doc = "L." },
+  { name = "r", type = "bool", doc = "R." },
+  { name = "zl", type = "bool", doc = "ZL." },
+  { name = "zr", type = "bool", doc = "ZR." },
+  { name = "plus", type = "bool", doc = "Plus (+)." },
+  { name = "minus", type = "bool", doc = "Minus (-)." },
+  { name = "ls", type = "bool", doc = "The left stick pressed in." },
+  { name = "rs", type = "bool", doc = "The right stick pressed in." },
+  { name = "dpadLeft", type = "bool", doc = "The D-pad's left." },
+  { name = "dpadUp", type = "bool", doc = "The D-pad's up." },
+  { name = "dpadRight", type = "bool", doc = "The D-pad's right." },
+  { name = "dpadDown", type = "bool", doc = "The D-pad's down." },
+]
+
+[[record]]
+name = "Stick"
+since = "0.1"
+doc = """A stick's deflection, each axis from -1 to 1 (0 at rest; up and right are positive). A filter that sets a value \
+outside that range has it clamped where the game reads it."""
+fields = [
+  { name = "x", type = "number", doc = "Left (-1) to right (1)." },
+  { name = "y", type = "number", doc = "Down (-1) to up (1)." },
+]
+
+[[enum]]
+name = "PadDevice"
+since = "0.1"
+doc = """The kind of controller the player plays with: which glyphs its buttons have. A controller the game does not \
+know by its name or type is `xbox` (most copy its layout)."""
+values = [
+  { name = "console", doc = "A Switch controller: a Pro Controller, Joy-Con, or one that names itself a Switch's." },
+  { name = "xbox", doc = "An Xbox controller, or one laid out as one." },
+  { name = "ps4", doc = "A PlayStation 4 controller (DualShock 4)." },
+  { name = "ps5", doc = "A PlayStation 5 controller (DualSense)." },
+  { name = "steamDeck", doc = "A Steam Deck's controls, or a Steam Controller." },
+  { name = "keyboard", doc = "No controller: the keyboard and mouse." },
+]
+
+[[record]]
+name = "PadGyro"
+since = "0.1"
+doc = """A controller's motion, as the game is given it for aiming: in the controller's own frame, `x` to its right, \
+`y` away from the player (toward its top edge), `z` out of its face, after the player's Motion sensitivity and \
+Invert motion settings. Frozen with the `PadState` it is in."""
+fields = [
+  { name = "rate", type = "Vec3", doc = "How fast it turns about each axis, in degrees a second, signed as the Switch's own motion sensor reports it (the game aims with that)." },
+  { name = "accel", type = "Vec3", doc = "The acceleration it feels, in G: gravity's pull and its own movement. Lying face up and still, (0, 0, -1)." },
+]
+
+[[record]]
+name = "PadState"
+since = "0.1"
+doc = """The controller as the game reads it, in one game frame: the player's devices through their bindings (keyboard \
+and mouse included, as the game sees them), before any mod's filter or press. Frozen when `pad.state()` gives it; a \
+filter's draft is this record with `buttons`, `left` and `right` writable (the rest is what the player holds, and \
+read-only)."""
+fields = [
+  { name = "frame", type = "int", doc = "The game frame it was read in (`Frame.frame`)." },
+  { name = "connected", type = "bool", doc = "Whether the game sees a controller at all (false: every button up, the sticks at rest)." },
+  { name = "buttons", type = "PadButtons", doc = "The buttons." },
+  { name = "left", type = "Stick", doc = "The left stick: Hero's movement." },
+  { name = "right", type = "Stick", doc = "The right stick: the camera." },
+  { name = "device", type = "PadDevice", doc = "The kind of controller the player plays with, as the game's Auto button prompts tell it (whatever the player's Button prompts setting shows): `keyboard` with no controller." },
+  { name = "gyro", type = "PadGyro?", doc = "The controller's motion as the game is given it, for aiming; null while the game is given a controller lying still (Motion controls off, no controller with a gyroscope, or the game's window behind another)." },
+]
+
+[[record]]
+name = "PressOptions"
+since = "0.1"
+options = true
+doc = "The options of `input.press`: each may be left out. A field this version does not have is an ArgumentError."
+fields = [
+  { name = "seconds", type = "Seconds", doc = "How long the button is held, 0.01 to 60; left out, 0.1 (a tap the game sees for a few frames)." },
+]
+
+[[record]]
+name = "RumbleOptions"
+since = "0.1"
+options = true
+doc = "The options of `input.rumble`: each may be left out. A field this version does not have is an ArgumentError."
+fields = [
+  { name = "strength", type = "number", doc = "0 (nothing) to 1 (the player's strongest, after their Vibration setting); left out, 0.5." },
+  { name = "seconds", type = "Seconds", doc = "How long, 0.01 to 2; left out, 0.2." },
+]
+
+[[record]]
+name = "ActionOptions"
+since = "0.1"
+options = true
+doc = "The options of `input.action`: each may be left out. A field this version does not have is an ArgumentError."
+fields = [
+  { name = "consume", type = "bool", doc = """While the action's controller buttons are held, the game does not see them \
+(needs `input.write`); left out, false: the game sees them too. Its key is never the game's either way.""" },
+]
+
+[[record]]
+name = "ActionEvent"
+since = "0.1"
+doc = "What an action's `pressed` and `released` carry."
+fields = [
+  { name = "frame", type = "int", doc = "The game frame it happened in (`Frame.frame`)." },
+]
+
+[[record]]
+name = "PointerMoved"
+since = "0.1"
+doc = "What a pointer capture's `moved` carries: how far the mouse moved since the last frame, in its own counts."
+fields = [
+  { name = "frame", type = "int", doc = "The game frame (`Frame.frame`)." },
+  { name = "dx", type = "number", doc = "To the right (positive) or left, in the mouse's counts, after the player's mouse sensitivity." },
+  { name = "dy", type = "number", doc = "Down (positive) or up, in the same counts." },
+]
+
+[[record]]
+name = "FilterOptions"
+since = "0.1"
+options = true
+doc = """The options of a filter (`input.pad.intercept`): each may be left out. A field this version does not have is an \
+ArgumentError."""
+fields = [
+  { name = "exclusive", type = "bool", doc = """Take the filter's claim (`input.pad`): this filter runs after every other \
+mod's and has the last word, and no other mod may take the claim while it is on. Left out, false.""" },
+]
+
+# ---- camera (docs/modding/camera.md; docs/dev/reference/camera.md has the host's side) ----
+
+[[record]]
+name = "CameraState"
+since = "0.1"
+doc = """The camera the game draws with, in one game frame: where it is, what it looks at, and its field of view. With a \
+mod's override on, it is the overriding view. Frozen, the same object for every call within one game frame."""
+fields = [
+  { name = "frame", type = "int", doc = "The game frame it was read in (`Frame.frame`)." },
+  { name = "position", type = "Vec3", doc = "The eye, in metres." },
+  { name = "target", type = "Vec3", doc = "The point it looks at, in metres." },
+  { name = "fov", type = "Degrees?", doc = "The vertical field of view, after the player's field-of-view setting; null until the game has built a projection since the camera was watched (or on a build without it).", feature = "camera.state.fov" },
+  { name = "overridden", type = "bool", doc = "True while a mod's `camera.override` sets the view." },
+]
+
+[[enum]]
+name = "CameraAttach"
+since = "0.1"
+doc = "Where a camera override's eye is (`CameraRig.attach`)."
+values = [
+  { name = "world", doc = "A point of the world, which `setPosition` moves." },
+  { name = "player", doc = "On Hero: his feet plus the rig's `offset`, turned with his facing, each time the game builds its view. While Hero is not in play (a load, the title screen), the game's own view is drawn." },
+]
+
+[[enum]]
+name = "CameraLook"
+since = "0.1"
+doc = "Which way a camera override looks (`CameraRig.look`)."
+values = [
+  { name = "target", doc = "At a point of the world, which `setTarget` moves; it starts where the game's camera looks." },
+  { name = "input", doc = "Along its yaw and pitch, which the right stick turns each frame (as the player holds it, before any mod's filter: 120 degrees a second across, 90 up and down, at full tilt; up looks up), and `setAngles` sets. They start where the game's camera looks." },
+  { name = "fixed", doc = "Along its yaw and pitch, which only `setAngles` changes. They start where the game's camera looks." },
+]
+
+[[record]]
+name = "CameraOffset"
+since = "0.1"
+options = true
+doc = "Where a camera rig's eye is from Hero's feet (`CameraRig.offset`), in metres, each part within 100 either way and 0 when left out."
+fields = [
+  { name = "x", type = "number", doc = "To his right." },
+  { name = "y", type = "number", doc = "Up." },
+  { name = "z", type = "number", doc = "Ahead of him." },
+]
+
+[[record]]
+name = "ScreenshotOptions"
+since = "0.1"
+options = true
+doc = "The options of `gfx.screenshot`."
+fields = [
+  { name = "name", type = "string", doc = "The file's name without `.png`: 1 to 64 of `A-Z a-z 0-9 _ -`; left out, the time it was asked, UTC (`20261130-142501-123`)." },
+]
+
+[[record]]
+name = "CameraTile"
+since = "0.1"
+options = true
+doc = """One tile of a picture cut in `grid` by `grid` tiles (`CameraLens.tile`): each tile is drawn at the screen's \
+size, so the tiles put side by side make a picture `grid` times as wide and as high."""
+fields = [
+  { name = "grid", type = "int", doc = "Tiles across and down, 1 to 16." },
+  { name = "col", type = "int", doc = "The tile's column, 0 (left) to `grid` - 1." },
+  { name = "row", type = "int", doc = "The tile's row, 0 (top) to `grid` - 1." },
+]
+
+[[record]]
+name = "CameraLens"
+since = "0.1"
+options = true
+doc = """An off-centre lens (`CameraRig.lens`, `CameraOverride.setLens`): the picture magnified `zoom` times about the \
+point (`x`, `y`) of the game's picture, which is drawn in the middle. Either `tile`, or `zoom` with `x` and `y`: both \
+is an ArgumentError. The game's culling keeps its whole view. A temporal upscaler or anti-aliasing blends the frames \
+before a change of lens: hold the game still (`game.pause`) and wait a few frames after each change before taking \
+the picture (docs/modding/camera.md#tiled-photos)."""
+fields = [
+  { name = "zoom", type = "number", doc = "How many times the picture is magnified, 1 to 16; left out, 1." },
+  { name = "x", type = "number", doc = "The point drawn in the middle, from the game picture's middle (0) toward its right edge (0.5; -0.5 its left edge); left out, 0. The lens's window stays inside the game's picture (what the game culled with): at most 0.5 * (1 - 1 / zoom) either way, an ArgumentError past it." },
+  { name = "y", type = "number", doc = "Likewise up: 0.5 is its top edge; left out, 0, and within the same bound." },
+  { name = "tile", type = "CameraTile", doc = "One tile of a larger picture: the zoom and the point worked out from it." },
+]
+
+[[record]]
+name = "CameraRig"
+since = "0.1"
+options = true
+doc = """The options of `camera.override`, its rig: each may be left out (the view then starts where the game's camera \
+is, and looks where it looks). A rig is data the game works out where it builds its view each frame, so a view \
+attached to Hero follows him with no frame of delay and runs no script there. A field this version does not have is \
+an ArgumentError, and one this game build does not have (`has("camera.override.<field>")` false) a NotAvailableError. \
+(Spec 9.10's rig also has `bone` and a part of Hero's model hidden: not in this version.)"""
+fields = [
+  { name = "fov", type = "Degrees", doc = "The vertical field of view, 5 to 140; left out, the game's." },
+  { name = "attach", type = "CameraAttach", doc = "Where the eye is: `world` (left out: where `setPosition` puts it) or `player` (Hero's feet plus `offset`, turned with him)." },
+  { name = "offset", type = "CameraOffset", doc = "With `attach: \"player\"`, the eye from Hero's feet in metres: `x` to his right, `y` up, `z` ahead of him (a part left out, 0). Left out, (0, 1.5, 0): about an adult's eyes." },
+  { name = "look", type = "CameraLook", doc = "Which way it looks: left out, `input` when attached to Hero, else `target`." },
+  { name = "pitchMin", type = "Degrees", doc = "With `look` `input` or `fixed`, the lowest pitch, -89 to 89 and not above `pitchMax`. Left out, -80." },
+  { name = "pitchMax", type = "Degrees", doc = "With `look` `input` or `fixed`, the highest pitch, -89 to 89. Left out, 80." },
+  { name = "blendSeconds", type = "Seconds", doc = "How long the view takes to move from the game's to the rig's when the override begins, 0 to 5 (smoothly, eased at both ends); left out, 0: at once." },
+  { name = "near", type = "Metres", doc = "The near plane: nothing closer to the eye than this is drawn, 0.01 to 10. A view inside Hero's head wants it a little beyond the head (about 0.2); left out, the game's. The game's is back once the override ends. Feature `camera.override.near`; Preview: read from the game's code, not confirmed by a run yet." },
+  { name = "drivePlayerFacing", type = "bool", doc = "True: the game's own camera turns with the view (its yaw set to the view's each time it updates), so the left stick walks Hero where the view looks and the game's camera is behind him when the override ends. The mouse look leaves the game's camera alone meanwhile. It takes hold once the game has built one view of its own while the mod's camera is on (the first frames). Left out, false: the game's camera turns by itself and Hero walks by its direction. Feature `camera.override.drivePlayerFacing`; Preview: read from the game's code, not confirmed by a run yet." },
+  { name = "roll", type = "Degrees", doc = "Turns the view about the way it looks, -180 to 180: positive turns its up toward its right, so the picture's horizon tilts the other way (a Dutch angle). Left out, 0: level, as the game's. Applied at once, not blended by `blendSeconds`. Feature `camera.override.roll`." },
+  { name = "lens", type = "CameraLens", doc = "Magnifies the picture about a point of it and moves that point to the middle: an off-centre lens, for tiled photos larger than the screen (`CameraLens.tile`). Culling keeps the game's whole view, so nothing at a tile's edges is missing. Left out, none. Feature `camera.override.lens`." },
+  { name = "collide", type = "bool", doc = "True: the eye is kept out of the walls between it and its pivot (Hero at the offset's height with `attach: \"player\"`, else the target with `look: \"target\"`; another rig is an ArgumentError), 0.2 m in front of what a ray from the pivot hits, as `world.ray` casts it. The ray is cast each frame and its answer used from the next, so a wall is felt a frame or two after the eye reaches it. Left out, false. Feature `camera.override.collide`: absent while `world.ray` is (Preview: no run has shown the game's answers yet)." },
+]
+
+[[record]]
+name = "CameraAngles"
+since = "0.1"
+doc = "Which way a camera override looks, as its yaw, pitch and roll (`CameraOverride.angles`). Frozen."
+fields = [
+  { name = "yaw", type = "Degrees", doc = "About the world's up, from +z toward +x (as an actor's yaw), -180 up to 180." },
+  { name = "pitch", type = "Degrees", doc = "Up from level, within the rig's `pitchMin` and `pitchMax`." },
+  { name = "roll", type = "Degrees", doc = "About the way it looks (`CameraRig.roll`), -180 to 180; 0 level." },
+]
+
+[[record]]
+name = "RayHit"
+since = "0.1"
+doc = "Where a ray against the game's collision hit (`world.ray`, `world.rayAll`), and what. Frozen."
+fields = [
+  { name = "hit", type = "bool", doc = "True when the ray hit something before its end." },
+  { name = "position", type = "Vec3", doc = "Where it hit, in metres; the ray's end when it hit nothing." },
+  { name = "normal", type = "Vec3?", doc = "The surface's direction there (unit length, away from the surface); null when it hit nothing." },
+  { name = "distance", type = "number", doc = "Metres from the ray's start to `position`." },
+  { name = "kind", type = "RayKind?", doc = "What it hit; null when it hit nothing." },
+  { name = "actorKey", type = "string?", doc = "The key of the actor whose body it hit (as `actors.list` gives it), for a mod that holds `actors.read`; null for the ground, water, a body of no listed actor, or without the permission." },
+  { name = "inside", type = "bool", doc = "The ray started inside what it hit (its distance 0)." },
+]
+
+[[record]]
+name = "ShapeHit"
+since = "0.1"
+doc = "Where a swept or placed shape touched the game's collision, and what (`world.sphereCast` and the other shape casts and overlaps). Frozen."
+fields = [
+  { name = "hit", type = "bool", doc = "True when the shape touched something." },
+  { name = "position", type = "Vec3", doc = "Where it touched, on the surface of what it touched, in metres; the sweep's end when it touched nothing." },
+  { name = "normal", type = "Vec3?", doc = "The surface's direction there (unit length, away from the surface, toward the shape); null when it touched nothing." },
+  { name = "center", type = "Vec3", doc = "Where the shape's centre was when it touched (the place it can go to and no further); the sweep's end when it touched nothing." },
+  { name = "distance", type = "number", doc = "Metres the shape's centre went from the sweep's start to `center`: 0 for an overlap." },
+  { name = "kind", type = "RayKind?", doc = "What it touched; null when it touched nothing." },
+  { name = "actorKey", type = "string?", doc = "The key of the actor whose body it touched, as `RayHit.actorKey`." },
+  { name = "inside", type = "bool", doc = "True when the shape already touched it where it started (distance 0), and for every hit of an overlap." },
+]
+
+[[enum]]
+name = "RayKind"
+since = "0.1"
+doc = "What a ray hits, by kind: each the game's own collision layers of that kind."
+values = [
+  { name = "ground", doc = "The ground, floors, walls, buildings, trees and fixed furniture." },
+  { name = "object", doc = "Doors, chests, pots, rocks." },
+  { name = "character", doc = "Enemies and people." },
+  { name = "player", doc = "Hero." },
+  { name = "water", doc = "Water's surface." },
+]
+
+[[record]]
+name = "RayOptions"
+since = "0.1"
+options = true
+doc = "What a ray or a shape hits (`world.ray`, `world.rayAll`, the shape casts and overlaps): each kind on or off, and an actor whose bodies it passes through."
+fields = [
+  { name = "ground", type = "bool", doc = "The ground, floors, walls, trees; left out, true." },
+  { name = "objects", type = "bool", doc = "Doors, chests, pots, rocks; left out, true." },
+  { name = "characters", type = "bool", doc = "Enemies and people; left out, true." },
+  { name = "water", type = "bool", doc = "Water's surface; left out, true." },
+  { name = "player", type = "bool", doc = "Hero; left out, false (a ray cast from him would stop on him at once)." },
+  { name = "ignore", type = "string", doc = "An actor's key (`ActorInfo.key`): the ray passes through its bodies, as through the actor it is cast from. A key of no listed actor passes through nothing." },
+]
+
+[[record]]
+name = "NavPoint"
+since = "0.1"
+doc = "A point on the game's navmesh (`nav.closest`). Frozen."
+fields = [
+  { name = "position", type = "Vec3", doc = "The point, in metres: on the navmesh's surface." },
+  { name = "distance", type = "number", doc = "Metres from the position asked about to the point." },
+]
+
+[[record]]
+name = "NavOptions"
+since = "0.1"
+options = true
+doc = "How a navmesh query looks (`nav.closest`)."
+fields = [
+  { name = "radius", type = "number", doc = "How far from the position to look, in metres, along the ground and up and down alike: more than 0, at most 50; left out, 2." },
+]
+
+# ---- handles a call gives that the mod releases (the grammar: the handles above) ----
+
+[[handle]]
+name = "Action"
+since = "0.1"
+release = "release"
+doc = """One of the mod's actions: a keybind setting of its manifest, held while its key, or its controller buttons, are \
+down. The player rebinds the key in the mod's settings page. Released (its `release()`, a `using` block's end, the \
+mod's stop), it no longer fires."""
+
+[[handle.function]]
+name = "held"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = "Whether the action is held in this game frame."
+returns = { type = "bool", doc = "True while its key or its buttons are down." }
+
+[[handle.function]]
+name = "release"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = "Ends the action: its events no longer fire, and a consumed button goes back to the game. A second release does nothing."
+
+[[handle.event]]
+name = "pressed"
+since = "0.1"
+permission = "none"
+phase = "acquire"
+order = 15
+payload = "ActionEvent"
+doc = "The action went down this frame (its key or its buttons, whichever came first)."
+
+[[handle.event]]
+name = "released"
+since = "0.1"
+permission = "none"
+phase = "acquire"
+order = 16
+payload = "ActionEvent"
+doc = "The action went up this frame."
+
+[[handle]]
+name = "PointerCapture"
+since = "0.1"
+release = "release"
+doc = """The mouse's movement, given to the mod instead of the game's mouse look while the mod's own window has the \
+focus or the mod holds the camera (spec 9.9). The mouse's position on the screen is never given."""
+
+[[handle.function]]
+name = "release"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = "Gives the mouse back to the game. A second release does nothing."
+
+[[handle.event]]
+name = "moved"
+since = "0.1"
+permission = "none"
+phase = "acquire"
+order = 17
+payload = "PointerMoved"
+doc = "The mouse moved since the last frame, while the capture applies (not while the Insert menu is open)."
+
+[[handle]]
+name = "CameraOverride"
+since = "0.1"
+release = "release"
+doc = """A view the mod sets in place of the game's camera, under the claim `camera`. It is applied where the game builds \
+its view each frame, after the game's own camera update, so culling and the picture follow it; the game's camera keeps \
+running underneath and is back the frame after the release."""
+
+[[handle.function]]
+name = "setPosition"
+since = "0.1"
+permission = "camera.write"
+contexts = ["mod"]
+doc = """Moves the eye. Takes effect at the next view the game builds. A ContextError on a rig attached to Hero \
+(`setOffset` moves that one)."""
+params = [{ name = "position", type = "Vec3", doc = "The eye, in metres." }]
+throws = ["ContextError"]
+
+[[handle.function]]
+name = "setTarget"
+since = "0.1"
+permission = "camera.write"
+contexts = ["mod"]
+doc = """Turns the view to look at a point (at least a centimetre from the eye; up is the world's up). A ContextError \
+on a rig that looks by its angles (`look` `input` or `fixed`: `setAngles` turns that one)."""
+params = [{ name = "target", type = "Vec3", doc = "The point, in metres." }]
+throws = ["ContextError"]
+
+[[handle.function]]
+name = "setOffset"
+since = "0.1"
+permission = "camera.write"
+contexts = ["mod"]
+doc = """Moves the eye of a rig attached to Hero (`attach: "player"`), from his feet: `x` to his right, `y` up, `z` \
+ahead, in metres (each within 100). A ContextError on another."""
+params = [{ name = "offset", type = "Vec3", doc = "The eye from Hero's feet, in metres." }]
+throws = ["ContextError"]
+
+[[handle.function]]
+name = "setAngles"
+since = "0.1"
+permission = "camera.write"
+contexts = ["mod"]
+doc = """Turns a rig that looks by its angles (`look` `input` or `fixed`): a yaw (any number of degrees, kept from -180 \
+up to 180) and a pitch, held to its `pitchMin` and `pitchMax`. Mouse look is `pointer.capture()`'s movement added here. A \
+ContextError on a rig that looks at a point."""
+params = [
+  { name = "yaw", type = "Degrees", doc = "About the world's up, from +z toward +x." },
+  { name = "pitch", type = "Degrees", doc = "Up from level." },
+]
+throws = ["ContextError"]
+
+[[handle.function]]
+name = "angles"
+since = "0.1"
+permission = "camera.write"
+contexts = ["mod"]
+doc = """Which way the view looks now, as a yaw and a pitch: a rig's own angles (after this frame's stick), or for one \
+that looks at a point, the direction from its eye to it (its eye on Hero: as of the last view the game built)."""
+returns = { type = "CameraAngles", doc = "The yaw and pitch, a fresh record." }
+
+[[handle.function]]
+name = "setFov"
+since = "0.1"
+permission = "camera.write"
+contexts = ["mod"]
+doc = "Sets the vertical field of view."
+params = [{ name = "fov", type = "Degrees", doc = "5 to 140." }]
+
+[[handle.function]]
+name = "setRoll"
+since = "0.1"
+permission = "camera.write"
+contexts = ["mod"]
+doc = "Turns the view about the way it looks (`CameraRig.roll`), from the next view the game builds."
+params = [{ name = "roll", type = "Degrees", doc = "-180 to 180; positive turns the view's up toward its right." }]
+
+[[handle.function]]
+name = "setLens"
+since = "0.1"
+permission = "camera.write"
+contexts = ["mod"]
+doc = """Sets the view's off-centre lens (`CameraRig.lens`) from the next frame the game draws; `{}` takes it away. \
+For a tiled photo: one tile a step, the game held still, a few frames' wait, then `gfx.screenshot`."""
+params = [{ name = "lens", type = "CameraLens", doc = "The lens." }]
+
+[[handle.function]]
+name = "release"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = "Gives the view back to the game and lets go of the claim `camera`. A second release does nothing."
+
+[[handle]]
+name = "GamePause"
+since = "0.1"
+release = "release"
+doc = "The game held still by the mod. The game runs again when every mod's pause is released."
+
+[[handle.function]]
+name = "release"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = "Lets the game run again (when no other mod holds it still). A second release does nothing."
+
+# ---- graphics (docs/modding/gfx.md; the renderer's side: docs/dev/reference/architecture.md#screen-effects) ----
+
+[[enum]]
+name = "EffectPoint"
+since = "0.1"
+doc = "Where in the frame a screen effect runs (`gfx.effect`'s `at`)."
+values = [
+  { name = "beforeUpscale", doc = "On the 3D scene at the render size, before the upscaler (DLSS, FSR, XeSS, the game's own) takes it: what the upscaler then sharpens and keeps from frame to frame. Not reached where the scene is kept in a format the renderer cannot write back (some Render resolution shares, a GPU whose upscale network does not translate): `info()` says so." },
+  { name = "afterUpscale", doc = "On the upscaled picture at the output size, before the game draws its HUD over it. The default." },
+  { name = "beforeHud", doc = "The last moment before the game's HUD: in this game the HUD is drawn right after the upscale, so this is afterUpscale's moment, after the afterUpscale effects." },
+  { name = "output", doc = "At present, on the finished picture with the HUD and frame generation's made frames, before Claysong's overlays: an output effect's (`gfx.outputEffect`). `gfx.effect` does not take it." },
+  { name = "afterDraw", doc = "On a program's colour target after each of its draws: an effect of `gfx.programs.afterDraw`'s. `gfx.effect` does not take it." },
+]
+
+[[enum]]
+name = "EffectState"
+since = "0.1"
+doc = "What became of a screen effect, as the renderer last said."
+values = [
+  { name = "waiting", doc = "Not drawn yet: made this frame, switched off, or no 3D scene is drawn now (menus, movies)." },
+  { name = "running", doc = "Drawn in the last frames." },
+  { name = "stopped", doc = "Stopped for this session: `reason` says why (over its GPU time budget, or the renderer refused it). Make a new effect to try again." },
+  { name = "unsupported", doc = "Its point is not reached on this PC's path (see `beforeUpscale`; an output effect without `hdr` while the game presents its own HDR); it runs when the path changes." },
+]
+
+[[record]]
+name = "EffectInfo"
+since = "0.1"
+doc = "A screen effect as the renderer last reported it, read at the frame's serial point."
+fields = [
+  { name = "at", type = "EffectPoint", doc = "Where it runs." },
+  { name = "enabled", type = "bool", doc = "Whether the mod has it switched on (`setEnabled`)." },
+  { name = "state", type = "EffectState", doc = "What the renderer last did with it." },
+  { name = "reason", type = "string?", doc = "Why it stopped or is not reached, in words; null otherwise." },
+  { name = "gpuMs", type = "number?", doc = "Its GPU time, in milliseconds a frame, averaged over the last frames; null before it was measured, or where the GPU has no timestamps." },
+]
+
+[[record]]
+name = "RendererState"
+since = "0.1"
+doc = "The renderer's state, as `gfx.renderer()` reads it."
+fields = [
+  { name = "tier", type = "int?", doc = "The memory and quality tier the Quality preset or Auto picked: 1 Minimum, 2 Low, 3 Medium, 4 High, 5 Ultra; null before it is known." },
+  { name = "hdr", type = "bool", doc = "It presents HDR10 (the Insert menu's HDR on, on a display that takes it)." },
+  { name = "nativeHdr", type = "bool", doc = "It presents the game's own HDR10 picture (the HDR row's Native): an output effect without `hdr` is bypassed." },
+  { name = "menuOpen", type = "bool", doc = "The Insert menu is open." },
+]
+
+[[handle]]
+name = "Effect"
+since = "0.1"
+release = "release"
+doc = """A screen effect of the mod's (`gfx.effect`): its shader drawn over the picture each frame at its point, until it is \
+released or the mod stops. An effect over its GPU time budget (2 ms a frame) is stopped by the renderer: `info()` says \
+so."""
+
+[[handle.function]]
+name = "set"
+since = "0.1"
+permission = "gfx.shader"
+contexts = ["mod"]
+doc = """Changes some of the shader's params, by name, from the next frame (the others keep their values); an output \
+effect's in every pass that has the name. A name no pass's params block has, one the renderer fills (`OutputSize`...), \
+or a value of the wrong size, is an ArgumentError."""
+ts = "set(params: EffectParams): void"
+params = [{ name = "params", type = "value", doc = "`{ name: number | number[] }`." }]
+
+[[handle.function]]
+name = "setEnabled"
+since = "0.1"
+permission = "gfx.shader"
+contexts = ["mod"]
+doc = "Switches the effect off (it costs nothing then) or on again, from the next frame."
+params = [{ name = "enabled", type = "bool", doc = "True to draw it." }]
+
+[[handle.function]]
+name = "setSplit"
+since = "0.1"
+permission = "gfx.shader"
+contexts = ["mod"]
+doc = """An output effect's before/after on the live frame, from the next frame: with a share of the width (0 to 1), \
+the picture is shown as it was given to the effect left of that line and with the effect right of it; null shows \
+the effect over the whole picture again (the default). Costs nothing more than the effect: its last pass is drawn \
+right of the line, a copy of the picture left of it. The `claysong/ui` `Compare` divider drives it (docs/modding/ui.md). \
+An ArgumentError for an effect of `gfx.effect`, or a value outside 0 to 1."""
+ts = "setSplit(split: number | null): void"
+params = [{ name = "split", type = "value", doc = "The line, a share of the width from the left; null: none." }]
+
+[[handle.function]]
+name = "info"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = "What the renderer last did with the effect, and its GPU time."
+returns = { type = "EffectInfo", doc = "Its state." }
+
+[[handle.function]]
+name = "release"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = "Takes the effect off the picture from the next frame. A second release does nothing."
+
+[[handle]]
+name = "ProgramHook"
+since = "0.1"
+release = "release"
+doc = """A hook of the mod's on one of the game's graphics programs (`gfx.programs`): applied from the next frame until it is released or the mod stops."""
+
+[[handle.function]]
+name = "setFactor"
+since = "0.1"
+permission = "gfx.constants"
+contexts = ["mod"]
+doc = """A `scaleConstant` hook's factor (1/1024 to 1024), from the next frame. An ArgumentError for another kind of hook, or a factor out of range."""
+params = [{ name = "factor", type = "number", doc = "The new factor." }]
+
+[[handle.function]]
+name = "release"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = "Takes the hook off from the next frame. A second release does nothing."
+
+# ---- the world layer (gfx.world; docs/modding/world.md; the renderer's side: docs/dev/reference/architecture.md#the-world-layer) ----
+
+[[enum]]
+name = "WorldOcclude"
+since = "0.1"
+doc = "What a world-layer shape does where the game's scene is in front of it (its `occlude` style)."
+values = [
+  { name = "hide", doc = "Not drawn there: cut by a wall's edge, as the scene's own objects are. The default." },
+  { name = "fade", doc = "Drawn dimmed there (a third of its alpha): a debug drawing seen through walls." },
+  { name = "none", doc = "Never tested: drawn over the scene." },
+]
+
+[[record]]
+name = "WorldStyle"
+since = "0.1"
+options = true
+doc = """How a line, a box or a circle of the world layer is drawn: each field may be left out. A field this version does \
+not have is an ArgumentError."""
+fields = [
+  { name = "color", type = "string", doc = "`#rrggbb` or `#rrggbbaa` (the last two its alpha); left out, `#ffcc00`." },
+  { name = "width", type = "number", doc = "The line's width in pixels at 1080 lines, the same whatever its distance: 0.5 to 16; left out, 2." },
+  { name = "occlude", type = "WorldOcclude", doc = "Where the scene is in front of it; left out, hidden there." },
+  { name = "maxDistance", type = "Metres", doc = "Not drawn farther from the camera (along its view) than this: 1 to 2,000; left out, 60." },
+  { name = "fade", type = "Metres", doc = "Faded out over this much before maxDistance: 0 to maxDistance; left out, a fifth of it." },
+]
+
+[[record]]
+name = "BillboardOptions"
+since = "0.1"
+options = true
+doc = """What a billboard of the world layer shows and how large: each field may be left out. A field this version does not \
+have is an ArgumentError."""
+fields = [
+  { name = "image", type = "string", doc = "A PNG of the mod's folder (`icons/marker.png`; as an `Image`'s `src`: at most 2048 a side), drawn tinted by `color`, its width from its own shape. Left out: no image." },
+  { name = "text", type = "string", doc = "A line of text in `color` (at most 128 bytes; letters past Latin-1 are drawn as `?`), its height `size`. Left out: no text." },
+  { name = "background", type = "string", doc = "A text's box behind its letters, `#rrggbb` or `#rrggbbaa`; left out, none." },
+  { name = "color", type = "string", doc = "`#rrggbb` or `#rrggbbaa`: a text's letters, an image's tint, a square's colour; left out, white." },
+  { name = "size", type = "Metres", doc = "Its height in the world, 0.02 to 50: smaller the farther it is; left out, 0.5." },
+  { name = "pixels", type = "number", doc = "Its height on the screen instead, in pixels at 1080 lines, whatever its distance: 4 to 540." },
+  { name = "occlude", type = "WorldOcclude", doc = "Where the scene is in front of it; left out, hidden there." },
+  { name = "maxDistance", type = "Metres", doc = "Not drawn farther from the camera than this: 1 to 2,000; left out, 60." },
+  { name = "fade", type = "Metres", doc = "Faded out over this much before maxDistance; left out, a fifth of it." },
+]
+
+[[record]]
+name = "ModelOptions"
+since = "0.1"
+options = true
+doc = """How a model of the world layer is turned, sized and drawn (`gfx.world.model`): each field may be left out. A \
+field this version does not have is an ArgumentError."""
+fields = [
+  { name = "yaw", type = "Degrees", doc = "Turned about the up axis, as an actor's yaw: its own +z forward faces +x at 90; left out, 0." },
+  { name = "pitch", type = "Degrees", doc = "Its front tipped up (positive) or down; left out, 0." },
+  { name = "roll", type = "Degrees", doc = "Turned about its own front; left out, 0." },
+  { name = "scale", type = "number", doc = "Its size, its own metres times this: 0.001 to 1,000; left out, 1." },
+  { name = "color", type = "string", doc = "A tint its base colour is multiplied by, `#rrggbb` or `#rrggbbaa` (the alpha its opacity); left out, white." },
+  { name = "occlude", type = "WorldOcclude", doc = "Where the scene is in front of it; left out, hidden there." },
+  { name = "maxDistance", type = "Metres", doc = "Not drawn farther from the camera than this: 1 to 2,000; left out, 60." },
+  { name = "fade", type = "Metres", doc = "Faded out over this much before maxDistance; left out, a fifth of it." },
+]
+
+[[record]]
+name = "ModelInfo"
+since = "0.1"
+doc = "A loaded model's size, as `gfx.model` read it."
+fields = [
+  { name = "triangles", type = "int", doc = "Its triangles (what each `world.model` of it counts against the 200,000 a mod may draw)." },
+  { name = "vertices", type = "int", doc = "Its vertices." },
+  { name = "textures", type = "int", doc = "Its base colour textures." },
+  { name = "bytes", type = "int", doc = "What it holds once read, its meshes and textures (against the 64 MB a mod's models may hold)." },
+  { name = "min", type = "Vec3", doc = "The least corner of its bounds, in its own metres." },
+  { name = "max", type = "Vec3", doc = "The greatest corner." },
+]
+
+[[handle]]
+name = "Model"
+since = "0.1"
+release = "release"
+doc = """A glTF model of the mod's, read whole (`gfx.model`): drawn in the scene by `gfx.world.model`, as often as the \
+mod likes. It holds its meshes and textures until it is released and no world shape draws it, or the mod stops."""
+
+[[handle.function]]
+name = "info"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = "Its size: triangles, vertices, textures, bytes and bounds."
+returns = { type = "ModelInfo", doc = "Its size." }
+
+[[handle.function]]
+name = "release"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = """Lets the model go: no new `world.model` of it; the world shapes that draw it keep it until they are released. \
+A second release does nothing."""
+
+[[handle]]
+name = "WorldShape"
+since = "0.1"
+release = "release"
+doc = """A shape of the world layer (`gfx.world.line`, `box`, `circle`, `billboard`, `model`): drawn in the scene each frame until it \
+is released or the mod stops. Its methods change it from the next frame; a released shape's methods throw \
+StaleHandleError."""
+
+[[handle.function]]
+name = "moveTo"
+since = "0.1"
+permission = "gfx.world"
+contexts = ["mod"]
+doc = """Moves the shape, keeping its shape: a circle's centre or a billboard's point to `at`, a line's `from` or a box's \
+`min` to `at` with the rest following. While it follows an actor, `at` is an offset from the actor's position."""
+params = [{ name = "at", type = "Vec3", doc = "Where, in metres." }]
+
+[[handle.function]]
+name = "setPoints"
+since = "0.1"
+permission = "gfx.world"
+contexts = ["mod"]
+doc = """A line's two ends (`from`, `to`) or a box's two corners (`min`, `max`) at once; an ArgumentError for a circle or a \
+billboard (`moveTo`). While it follows an actor, they are offsets from the actor's position."""
+params = [
+  { name = "a", type = "Vec3", doc = "A line's `from`, a box's `min`." },
+  { name = "b", type = "Vec3", doc = "A line's `to`, a box's `max`." },
+]
+
+[[handle.function]]
+name = "setStyle"
+since = "0.1"
+permission = "gfx.world"
+contexts = ["mod"]
+doc = """Changes some of the shape's style: the fields given (a billboard and a model take `color`, `occlude`, \
+`maxDistance` and `fade`; a model's colour is its tint), the others as they were."""
+params = [{ name = "style", type = "WorldStyle", doc = "The fields to change." }]
+
+[[handle.function]]
+name = "setRotation"
+since = "0.1"
+permission = "gfx.world"
+contexts = ["mod"]
+doc = """A model's facing (as `ModelOptions`' yaw, pitch and roll; while it follows an actor, from the actor's facing). \
+An ArgumentError for another shape."""
+params = [{ name = "rotation", type = "Rotation", doc = "Its yaw, pitch and roll, in degrees." }]
+
+[[handle.function]]
+name = "setScale"
+since = "0.1"
+permission = "gfx.world"
+contexts = ["mod"]
+doc = "A model's size, its own metres times this (0.001 to 1,000). An ArgumentError for another shape."
+params = [{ name = "scale", type = "number", doc = "Its new scale." }]
+
+[[handle.function]]
+name = "setText"
+since = "0.1"
+permission = "gfx.world"
+contexts = ["mod"]
+doc = "A text billboard's text (at most 128 bytes; an empty one shows nothing). An ArgumentError for another shape."
+params = [{ name = "text", type = "string", doc = "Its new text." }]
+
+[[handle.function]]
+name = "follow"
+since = "0.1"
+permission = "gfx.world"
+contexts = ["mod"]
+doc = """Makes the shape follow an actor: from the next frame its points are offsets from where the actor is, and the game \
+moves it every frame with no script running (a box around an enemy: points from -0.5 to 0.5). A model turns with the \
+actor too: its offset and its rotation are from the actor's own facing (a hat on Hero). While the actor is gone, or \
+before it was ever seen, the shape is not drawn."""
+params = [{ name = "actor", type = "Actor", doc = "The actor (from `claysong/actors`)." }]
+
+[[handle.function]]
+name = "unfollow"
+since = "0.1"
+permission = "gfx.world"
+contexts = ["mod"]
+doc = "Stops following: its points are the world's again, as they are."
+
+[[handle.function]]
+name = "setVisible"
+since = "0.1"
+permission = "gfx.world"
+contexts = ["mod"]
+doc = "Hides the shape (it keeps its place in the limits) or shows it again."
+params = [{ name = "visible", type = "bool", doc = "False to hide it." }]
+
+[[handle.function]]
+name = "release"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = "Takes the shape out of the scene from the next frame. A second release does nothing."
+
+[[interface]]
+name = "DamageRules"
+since = "0.1"
+doc = """A side of the damage rules: the hits Hero takes (`rules.damageTaken`) or those every other actor takes \
+(`rules.damageDealt`). Rules are data (docs/modding/rules.md): set ahead of time, applied by the game to each hit on its \
+own threads; a rule never calls the mod."""
+
+[[interface.function]]
+name = "add"
+since = "0.1"
+permission = "state.write"
+contexts = ["mod"]
+doc = """Adds a rule on this side. It applies from the next frame (the rules are handed to the game at the frame's serial \
+point, after `update`) until it is removed or the mod stops. A mod has at most 64 rules at once."""
+params = [{ name = "rule", type = "DamageRule", doc = "The rule: what it does to a hit, and which hits." }]
+returns = { type = "Rule", doc = "The rule, to remove later (`remove()`, or `using`)." }
+throws = ["LimitError"]
+
+# ---- the unsafe tier: claysong/memory, claysong/romfs, claysong/hooks (docs/modding/unsafe.md) ----
+
+[[enum]]
+name = "MemoryKind"
+since = "0.1"
+doc = "What a range of the game's memory is, as `memory.regions()` lists it."
+values = [
+  { name = "code", doc = "A module's code: compiled ahead of time, so reading it gives the instructions the game shipped and writing it is refused." },
+  { name = "readOnly", doc = "A module's read-only data (its constants): read, never written." },
+  { name = "data", doc = "A module's data and zeroed data: its globals." },
+  { name = "heap", doc = "The game's heap, as far as it has grown." },
+  { name = "region", doc = "An address region the game mapped (its resources, its stacks, its own memory pools)." },
+]
+
+[[record]]
+name = "MemoryRegion"
+since = "0.1"
+doc = "One range of the game's memory a mod may read: a snapshot of the map when it was asked."
+fields = [
+  { name = "start", type = "int", doc = "Its first address." },
+  { name = "size", type = "int", doc = "Its length in bytes." },
+  { name = "kind", type = "MemoryKind", doc = "What it is." },
+  { name = "writable", type = "bool", doc = "Whether `memory.write` may write into it (not code, not read-only data)." },
+]
+
+[[record]]
+name = "RomfsRead"
+since = "0.1"
+options = true
+doc = "Which part of a file `romfs.read` reads."
+fields = [
+  { name = "offset", type = "int", doc = "Where to start, in bytes from the file's start (0 when left out)." },
+  { name = "length", type = "int", doc = "How many bytes at most (to the file's end when left out; at most 4 MiB either way)." },
+]
+
+[[enum]]
+name = "PlayerStat"
+since = "0.1"
+doc = "A number about Hero a mod gives Claysong (`player.provideStat`), for what Claysong cannot read from the game alone."
+values = [
+  { name = "heartContainers", doc = "The boss heart containers Hero has taken, 0 to 8: with his most life and the pieces he holds it makes `state()`'s `heartPieces` (the system mod Heart containers gives it, from the containers' placement flags)." },
+]
+
+[[record]]
+name = "RomfsLoad"
+since = "0.1"
+options = true
+doc = "How `romfs.load` reads a file."
+fields = [
+  { name = "zstd", type = "bool", doc = "The file is a zstd frame: its decoded bytes are given (false when left out: the bytes as they are)." },
+  { name = "dictionary", type = "string", doc = "With `zstd`: the dictionary of the game's a frame that names none is decoded with, by its name in `Pack/ZsDic.pack.zs` (`bcett.byml.zsdic` for a map file); 1 to 64 bytes of letters, digits, `.`, `_` and `-`. Left out, such a frame is decoded with none." },
+]
+
+[[enum]]
+name = "SiteThread"
+since = "0.1"
+doc = "Where a mod's site is reached, as its `sites.toml` says."
+values = [
+  { name = "serial", doc = "The game's main thread: the listener is called there and then, inside the game's code." },
+  { name = "worker", doc = "Any of the game's threads: what the site saw is recorded and the listener is called at the next frame's serial point." },
+]
+
+[[enum]]
+name = "SiteShape"
+since = "0.1"
+doc = "What a mod's site may do (spec 8.2)."
+values = [
+  { name = "event", doc = "Tells the listener the site was reached, with its arguments; changes nothing." },
+  { name = "filter", doc = "A serial site only: the listener may change the arguments and answer (take the branch, return early)." },
+  { name = "data", doc = "An inline data rule: no listener; the game applies the value `hooks.setValue` sets, in C, on any thread." },
+]
+
+[[record]]
+name = "SiteInfo"
+since = "0.1"
+doc = "One of the mod's sites, as the game was built with it (its rows of `sites.toml`, then the sites its rules use), with its last frame's hits and time."
+fields = [
+  { name = "name", type = "string", doc = "Its name in the mod's `sites.toml`." },
+  { name = "thread", type = "SiteThread", doc = "Where it is reached." },
+  { name = "shape", type = "SiteShape", doc = "What it may do." },
+  { name = "built", type = "bool", doc = "Whether this game was built with it (false: the build found it in none or several places, or has not run since)." },
+  { name = "why", type = "string", doc = "When not built, why, in the build's words; empty when built." },
+  { name = "engine", type = "string", doc = "The game's own site it hooks by name (`site = \"items.pouchAdd\"` in `sites.toml`); empty for a site of its own signature." },
+  { name = "place", type = "int", doc = "Its place in the chain of the mods' handlers at its point, 1 first (mods in load order); 0 when not built." },
+  { name = "chain", type = "int", doc = "How many mods' sites are in that chain: 1 when it is alone there; 0 when not built." },
+  { name = "hits", type = "int", doc = "Hits in the last frame (counted while something of a mod's is on the site; 0 otherwise)." },
+  { name = "timeUs", type = "number", doc = "Time the site's handlers, rules and listeners took in the last frame, in microseconds (one hit in 16 a thread is timed)." },
+  { name = "overBudget", type = "bool", doc = "Whether that time has been over the site's budget (0.5 ms a frame) for 30 frames in a row." },
+]
+
+
+# ---- audio (docs/modding/audio.md; api::services::audio and api::services::audio_mix are the game side's) ----
+
+[[unit]]
+name = "Metres"
+of = "number"
+since = "0.1"
+doc = "A distance in the game's world, in metres."
+
+[[enum]]
+name = "SoundState"
+since = "0.1"
+doc = "Where a sound's file is on its way to being played: it is decoded off the game's thread, so it is ready a little later."
+values = [
+  { name = "loading", doc = "Read and decoded on Claysong's audio thread now. A voice played now starts when it is ready." },
+  { name = "ready", doc = "Decoded: it plays at once." },
+  { name = "failed", doc = "It could not be read or decoded, or it is over the mod's limits: `failure()` says why. It plays nothing." },
+]
+
+[[unit]]
+name = "Hertz"
+of = "number"
+since = "0.1"
+doc = "A frequency, in cycles a second."
+
+[[record]]
+name = "SoundReverb"
+since = "0.1"
+options = true
+doc = """A voice's send to its mod's reverb (`SoundEffects.reverb`): each may be left out."""
+fields = [
+  { name = "room", type = "number", doc = "How big the room sounds: 0 (a small room, its tail gone in half a second) to 1 (a hall, ringing on for 5 s); left out, 0.5. The mod has one reverb, which every voice of it sending to it shares: its room is the last a voice gave." },
+  { name = "wet", type = "number", doc = "How much of the voice goes into the reverb, 0 to 1; left out, 0.3. The voice itself is heard as it is beside it." },
+]
+
+[[record]]
+name = "SoundEffects"
+since = "0.1"
+options = true
+doc = """A voice's effects (`PlayOptions.effects`, `voice.setEffects`), on the mods' own bus: the game's own sounds are never \
+filtered. Each may be left out: an effect left out is off."""
+fields = [
+  { name = "lowpass", type = "Hertz", doc = "A low pass at this cutoff, 20 to 20,000 Hz: the sound above it quieter (-3 dB at it, -12 dB an octave above), as through a wall or under water. The game's mixer's own filter." },
+  { name = "reverb", type = "SoundReverb", doc = "Its send to the mod's reverb: the game's mixer's own reverb, run on the mods' bus." },
+]
+
+[[record]]
+name = "PlayOptions"
+since = "0.1"
+options = true
+doc = """The options of a sound's `play`, `playAt` and `playOn`: each may be left out. A field this version does not have \
+is an ArgumentError."""
+fields = [
+  { name = "volume", type = "number", doc = "0 (silent) to 2 (twice the file's level); left out, 1. The mod's Sound volume (its row in the Mods tab) and the player's Volume apply after it." },
+  { name = "pan", type = "number", doc = "-1 (left) to 1 (right); left out, 0. For a placed sound (`playAt`, `playOn`) it is added to the side it is heard from." },
+  { name = "pitch", type = "number", doc = "0.25 to 4: the speed it plays at, and its pitch with it (2 is an octave up and half as long); left out, 1." },
+  { name = "loop", type = "bool", doc = "Plays again from the start each time it ends, until it is stopped; left out, false." },
+  { name = "near", type = "Metres", doc = "A placed sound is heard at its full volume up to this far from the camera: 0.1 to 1,000; left out, 2." },
+  { name = "far", type = "Metres", doc = "A placed sound is silent from this far from the camera on: more than `near`, up to 10,000; left out, 50." },
+  { name = "effects", type = "SoundEffects", doc = "Its low pass and its reverb: `{ lowpass: 800, reverb: { room: 0.6, wet: 0.3 } }`; left out, none. At most 8 mods have a reverb at once (a ninth's voice with one is a LimitError)." },
+]
+
+[[record]]
+name = "SoundLoadOptions"
+since = "0.1"
+options = true
+doc = """The options of `audio.load`: each may be left out. A field this version does not have is an ArgumentError."""
+fields = [
+  { name = "stream", type = "bool", doc = """Keep the file as it is and decode it while it plays, a block at a time, on \
+Claysong's audio thread, rather than whole at the load: for long music, which then costs its file's bytes and 1.5 s of \
+decoded sound for each voice, not its whole length. An Ogg Vorbis file only (`.ogg`), of at most 32 MB; at most 8 voices \
+of streamed sounds a mod at once. Left out, false.""" },
+]
+
+[[handle]]
+name = "Sound"
+since = "0.1"
+release = "release"
+doc = """A sound file of the mod's own (WAV or Ogg Vorbis), decoded into memory off the game's thread (or, loaded with \
+`stream`, kept as a file and decoded as it plays). Play it as many times as needed, one after the other or overlapping. \
+Released (its `release()`, a `using` block's end, the mod's stop), its memory is given back and its voices stop."""
+
+[[handle.function]]
+name = "state"
+since = "0.1"
+permission = "audio"
+contexts = ["mod"]
+doc = "Whether the file is decoded yet, or failed."
+returns = { type = "SoundState", doc = "`loading`, `ready` or `failed`." }
+
+[[handle.function]]
+name = "failure"
+since = "0.1"
+permission = "audio"
+contexts = ["mod"]
+doc = """Why the sound failed: the file is not in the mod's folder, is not a WAV or Ogg Vorbis file it can read, or is \
+over a limit."""
+returns = { type = "string", doc = "The reason, in words; \"\" while it is loading or ready." }
+
+[[handle.function]]
+name = "duration"
+since = "0.1"
+permission = "audio"
+contexts = ["mod"]
+doc = "How long the sound is, played at pitch 1."
+returns = { type = "Seconds?", doc = "Its length; null until it is ready, when it failed, and for a streamed file that does not say (its last page has no position)." }
+
+[[handle.function]]
+name = "release"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = "Gives the sound's memory back and stops its voices. A second release does nothing."
+
+[[handle]]
+name = "Voice"
+since = "0.1"
+doc = """One playing of a sound. It ends by itself when the sound does (unless it loops), with `stop()`, when its sound \
+is released, or when the mod stops. Once it has ended its methods say so (`playing()` is false, the setters return \
+false) and never throw. A voice of a sound that is still loading waits for it, and counts as playing meanwhile."""
+
+[[handle.function]]
+name = "playing"
+since = "0.1"
+permission = "audio"
+contexts = ["mod"]
+doc = "Whether the voice still plays (or waits for its sound to be ready)."
+returns = { type = "bool", doc = "False once it has ended." }
+
+[[handle.function]]
+name = "stop"
+since = "0.1"
+permission = "audio"
+contexts = ["mod"]
+doc = "Ends the voice, with a fade of a few milliseconds so that it does not click. Stopping one that has ended does nothing."
+
+[[handle.function]]
+name = "setVolume"
+since = "0.1"
+permission = "audio"
+contexts = ["mod"]
+doc = "Changes its volume, over the next few milliseconds."
+params = [{ name = "volume", type = "number", doc = "0 to 2, as `PlayOptions.volume`." }]
+returns = { type = "bool", doc = "True when it plays; false once it has ended (nothing changed)." }
+
+[[handle.function]]
+name = "setPan"
+since = "0.1"
+permission = "audio"
+contexts = ["mod"]
+doc = "Changes the side it is heard from (for a placed sound, what is added to the side its place gives)."
+params = [{ name = "pan", type = "number", doc = "-1 to 1, as `PlayOptions.pan`." }]
+returns = { type = "bool", doc = "True when it plays; false once it has ended." }
+
+[[handle.function]]
+name = "setPitch"
+since = "0.1"
+permission = "audio"
+contexts = ["mod"]
+doc = "Changes the speed it plays at, and its pitch with it."
+params = [{ name = "pitch", type = "number", doc = "0.25 to 4, as `PlayOptions.pitch`." }]
+returns = { type = "bool", doc = "True when it plays; false once it has ended." }
+
+[[handle.function]]
+name = "setEffects"
+since = "0.1"
+permission = "audio"
+contexts = ["mod"]
+doc = """Changes its effects from the next audio frame: those given are on, those left out off (`{}` takes them all \
+away). A low pass already on keeps its state, so a cutoff that moves does not click."""
+params = [{ name = "effects", type = "SoundEffects", doc = "As `PlayOptions.effects`." }]
+returns = { type = "bool", doc = "True when it plays; false once it has ended." }
+throws = ["LimitError"]
+
+[[handle.function]]
+name = "moveTo"
+since = "0.1"
+permission = "audio"
+contexts = ["mod"]
+doc = """Places it at a point of the world from the next frame on: a voice of `play` becomes a placed one (its distances \
+are `PlayOptions`' defaults unless it gave its own), one of `playOn` stops following its actor."""
+params = [{ name = "position", type = "Vec3", doc = "The point, in metres." }]
+returns = { type = "bool", doc = "True when it plays; false once it has ended." }
+
+[[enum]]
+name = "SoundGroup"
+since = "0.1"
+doc = "One of the game's own groups of sounds, as `audio.setGroupVolume` sets them."
+values = [
+  { name = "music", doc = "Its music: the fields', the towns', the dungeons' and the battles' tracks." },
+  { name = "effects", doc = "Its sound effects: Hero's, the actors', the world's, the menus'." },
+  { name = "voices", doc = "Its voices: the characters' and GuideWisp's." },
+]
+
+[[record]]
+name = "GroupVolumeOptions"
+since = "0.1"
+options = true
+doc = "The options of `audio.setGroupVolume`. Never null: leave a field out instead."
+fields = [
+  { name = "fade", type = "Seconds", doc = "How long it takes to reach the gain, 0 to 30 (linear in gain); left out, 0: within the next audio frame (5 ms)." },
+]
+
+[[record]]
+name = "DuckOptions"
+since = "0.1"
+options = true
+doc = "The options of `audio.duck`. Never null: leave a field out instead."
+fields = [
+  { name = "gain", type = "number", doc = "The music's level while it stands, 0 (silent) to 1; left out, 0.25." },
+  { name = "attack", type = "Seconds", doc = "How long the music takes to go down to it, 0 to 30; left out, 0.1." },
+  { name = "release", type = "Seconds", doc = "How long it takes to come back once the duck is released, 0 to 30; left out, 0.5." },
+]
+
+[[handle]]
+name = "Duck"
+since = "0.1"
+release = "release"
+doc = """The game's music held down (`audio.duck`): a mod's resource. Released (its `release()`, a `using` block's end, \
+the mod's stop), the music comes back over its `release`."""
+
+[[handle.function]]
+name = "release"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = "Lets the music come back. A second release does nothing."
+
+
+[[enum]]
+name = "PadMode"
+since = "0.1"
+doc = "Where the sounds of a controller speaker route (`audio.routeToPad`) play."
+values = [
+  { name = "tv", doc = "With the rest of the game's sound, not on the controller: the route stands." },
+  { name = "pad", doc = "On the controller's speaker, and no longer on the TV." },
+  { name = "both", doc = "On the controller's speaker and on the TV." },
+]
+
+[[record]]
+name = "PadRouteOptions"
+since = "0.1"
+options = true
+doc = "The options of `audio.routeToPad`. Never null: leave a field out instead."
+fields = [
+  { name = "mode", type = "PadMode", doc = "Where its sounds play; left out, `pad`." },
+  { name = "rumble", type = "int", doc = "The controller's vibration while one of its sounds plays there, in percent of what the game asks for, 0 to 100 (the clayflute's notes shake the speaker when the pad vibrates too); left out, 100." },
+]
+
+[[handle]]
+name = "PadRoute"
+since = "0.1"
+release = "release"
+doc = """A route of the game's sounds to the controller's speaker (`audio.routeToPad`): a mod's resource. Released (its \
+`release()`, a `using` block's end, the mod's stop), its sounds play with the rest of the game's again."""
+
+[[handle.function]]
+name = "setMode"
+since = "0.1"
+permission = "audio.pad"
+contexts = ["mod"]
+doc = "Where the route's sounds play from now on (within a second): the player's row for them, as it changes."
+params = [{ name = "mode", type = "PadMode", doc = "`tv`, `pad` or `both`." }]
+
+[[handle.function]]
+name = "release"
+since = "0.1"
+permission = "none"
+contexts = ["mod"]
+doc = "Takes the route off. A second release does nothing."
+[[record]]
+name = "RemoveOptions"
+since = "0.1"
+options = true
+doc = """The options of `items.remove`. Never null: leave a field out instead."""
+fields = [
+  { name = "count", type = "int", doc = "How many, 1 to 999; left out, 1 (a song: any count takes it)." },
+]
+
+[[record]]
+name = "PlacementsOptions"
+since = "0.1"
+options = true
+doc = """The options of `read.placements`. Never null: leave a field out instead."""
+fields = [
+  { name = "param", type = "string", doc = """Only the placements whose parameters (`Dynamic`) have this key: `Drop__DropActor` for the ones that drop something. 1 to 64 letters, digits and `_`.""" },
+  { name = "actor", type = "string", doc = """Only the placements of this actor (`Gyaml`): `Obj_GossipStone_A_01`. 1 to 63 letters, digits and `_`.""" },
+]
+
+[[record]]
+name = "ReadTextOptions"
+since = "0.1"
+options = true
+doc = """The options of `read.text`, `read.actorName` and `read.mapName`. Never null: leave a field out instead."""
+fields = [
+  { name = "language", type = "string", doc = """An archive's code (`USen`, `EUfr`, `JPja`...) or a language (`en`, `fr`, \
+`en-GB`, `zh-Hant`); left out, the game's own language (the Insert menu's Game language).""" },
+  { name = "tags", type = "bool", doc = """`read.text` only: the text with its control tags, written as `content.text` \
+takes them (`{tag:<group>.<type>:<hex>}`, a named tag by its name once the build knows it; `{{` and `}}` for braces), \
+so a mod can give the game's text back with its words changed. Left out or false, plain text, the tags left out. \
+Names (`actorName`, `mapName`) are always plain.""" },
+]
+
+
+# ---- skipped events (rules.skips; game_core::skips) ----
+
+[[record]]
+name = "PriceWhere"
+since = "0.1"
+options = true
+doc = """Which shop offers a price is for: every field given must hold (a field left out holds for every offer); at least one must be given."""
+fields = [
+  { name = "item", type = "string", doc = "The item offered, by its actor's name (`Item_Shield_GreatTree`)." },
+  { name = "map", type = "string", doc = "Only in this map, as `state().map` names it (`ForestFolkForest`)." },
+  { name = "giver", type = "string", doc = "Only from this shopkeeper, by its placement's id (16 hex digits, as `read.placements` gives it)." },
+]
+
+[[record]]
+name = "PriceRule"
+since = "0.1"
+options = true
+doc = """A price: data the game applies where it reads a shop's offer's price, on its own threads, with no script running then (docs/modding/rules.md#prices). Both fields must be given."""
+fields = [
+  { name = "where", type = "PriceWhere", doc = "Which offers." },
+  { name = "price", type = "int", doc = "What each asks, in rupees: 0 to 999." },
+]
+
+[[record]]
+name = "BottleWhere"
+since = "0.1"
+options = true
+doc = "Which fill a bottle rule is for (`gives` must be given)."
+fields = [
+  { name = "gives", type = "string", doc = "The content the game would fill the bottle with, by its name (`Item_Bottle_Milk`)." },
+]
+
+[[record]]
+name = "BottleGive"
+since = "0.1"
+options = true
+doc = "What the bottle is filled with instead (`item` must be given)."
+fields = [
+  { name = "item", type = "string", doc = "The content, by its name (`Item_Bottle_RedPotion`)." },
+]
+
+[[record]]
+name = "BottleRule"
+since = "0.1"
+options = true
+doc = "A bottle rule: data the game applies where an event fills an empty bottle (docs/modding/rules.md#bottles). Both fields must be given."
+fields = [
+  { name = "where", type = "BottleWhere", doc = "The fill." },
+  { name = "give", type = "BottleGive", doc = "What instead." },
+]
+
+[[record]]
+name = "ScaleRule"
+since = "0.1"
+options = true
+doc = "A scale rule: data the game applies to an amount it works out, on its own threads (docs/modding/rules.md#scales). `scale` must be given."
+fields = [
+  { name = "scale", type = "number", doc = "Multiplies the amount: 0 to 100 (2 doubles it, 0 makes it nothing)." },
+]
+
+[[record]]
+name = "RupeeWhere"
+since = "0.1"
+options = true
+doc = "Which rupee gains a rule applies to: every field given must hold (a field left out holds for every gain)."
+fields = [
+  { name = "reason", type = "ItemReason", doc = "Only gains of this reason (`pickedUp`, `event`...), as `items.granted` names them." },
+]
+
+[[record]]
+name = "RupeeRule"
+since = "0.1"
+options = true
+doc = "A rupee rule: data the game applies to each rupee gain it matches (docs/modding/rules.md#scales). `scale` must be given."
+fields = [
+  { name = "scale", type = "number", doc = "Multiplies the gain: 0 to 10 (2 doubles it, 0 makes it nothing)." },
+  { name = "where", type = "RupeeWhere", doc = "Which gains; left out, every one." },
+]
+
+[[record]]
+name = "SkipRule"
+since = "0.1"
+options = true
+doc = """An event skipped: data the game applies where it starts an event's timelines, as Skip opening does \
+(docs/modding/rules.md#skips). `event` must be given."""
+fields = [
+  { name = "event", type = "string", doc = "The one-shot event, by the game's own name (as a sequence asks for it: `Opening_Introduction`); 1 to 79 bytes of letters, digits and `_`. Or `#` and the 8 hex digits of its name's hash (MurmurHash3 x86-32, seed 0): the event of the game's event table with that hash (none with it: a skip that matches no event)." },
+]
+
+# ---- claysong/stats (#2434): the renderer's frame statistics, the FPS counter's numbers ----
+
+[[enum]]
+name = "StatsDetail"
+since = "0.1"
+doc = "How much `stats.frame` measures: each level holds the ones before it."
+values = [
+  { name = "fps", doc = "The frame rate." },
+  { name = "frameTime", doc = "And the frame time with its 1% low." },
+  { name = "graph", doc = "And the graph's columns." },
+  { name = "breakdown", doc = "And where each frame's time goes, the render thread's, the GPU's time, the shaders built and the draws left out." },
+  { name = "dev", doc = "And the renderer's own counters (`FrameStats.dev`)." },
+]
+
+[[record]]
+name = "FrameParts"
+since = "0.1"
+doc = """Where a frame's time went on the thread that presents, in ms (they add up to the frame time): the game's code, \
+the renderer's, and the waits. Means over the last half second, or one column's frame."""
+fields = [
+  { name = "game", type = "number", doc = "The game's own code." },
+  { name = "renderer", type = "number", doc = "The renderer's recording and submitting." },
+  { name = "gpuPresent", type = "number", doc = "Waits for the GPU at the present (a recording slot)." },
+  { name = "pacing", type = "number", doc = "The wait for the frame's turn: the frame rate cap, V-Sync, the game's own sleeps." },
+  { name = "renderThread", type = "number", doc = "The game's waits for work the render thread had not recorded yet." },
+  { name = "gpuFence", type = "number", doc = "The game's waits for GPU work recorded and not run yet." },
+  { name = "mainThread", type = "number", doc = "With the render thread: the present's wait for the game's main thread." },
+]
+
+[[record]]
+name = "RenderThreadParts"
+since = "0.1"
+doc = "The render thread's frame, in ms, over the same span on its own clock: in parallel with the frame, not after it."
+fields = [
+  { name = "recording", type = "number", doc = "Its recording and submitting." },
+  { name = "gpuSlot", type = "number", doc = "Its waits for a recording slot (the GPU behind)." },
+  { name = "idle", type = "number", doc = "Its waits for work." },
+]
+
+[[record]]
+name = "GraphColumn"
+since = "0.1"
+doc = "One column of the 4 s graph (`stats.graph`; 62.5 ms of it): its slowest frame."
+fields = [
+  { name = "id", type = "int", doc = "That frame's own number (its present, in ns), the same while it scrolls by; 0 for a column with no frame." },
+  { name = "ms", type = "number", doc = "That frame's time, 0 for none." },
+  { name = "parts", type = "FrameParts", doc = "That frame's parts (0 below `breakdown`)." },
+  { name = "renderThread", type = "RenderThreadParts", doc = "The render thread's (0 below `breakdown`, or without one)." },
+  { name = "marked", type = "bool", doc = "One of its frames built shaders or left draws out." },
+]
+
+[[record]]
+name = "StatsHistory"
+since = "0.1"
+doc = """Frames of the renderer's (`stats.history`), oldest first, `count` of them, as little-endian bytes for typed \
+arrays: `new Float64Array(h.at)`, `new Float32Array(h.ms)`, `new Float32Array(h.parts)` (7 a frame, in `FrameParts`' \
+order: game, renderer, gpuPresent, pacing, renderThread, gpuFence, mainThread), `new Float32Array(h.renderThread)` (3 \
+a frame: recording, gpuSlot, idle), `new Uint8Array(h.marked)`. The parts are 0 below `breakdown`. Frozen."""
+fields = [
+  { name = "count", type = "int", doc = "How many frames (or columns)." },
+  { name = "next", type = "number", doc = "What to pass as `since` next time: the newest column's start (read again as it fills), or the newest frame's present." },
+  { name = "slotMs", type = "number", doc = "A column's span, 62.5 ms (the graph's 4 s over 64)." },
+  { name = "at", type = "bytes", doc = "Each one's time, ms on the present clock (Float64): a column's slot's start, a raw frame's present." },
+  { name = "ms", type = "bytes", doc = "Each frame's time, ms (Float32): a column's slowest; 0 for a column with no frame." },
+  { name = "parts", type = "bytes", doc = "Each frame's parts, ms (Float32, 7 a frame)." },
+  { name = "renderThread", type = "bytes", doc = "The render thread's parts, ms (Float32, 3 a frame)." },
+  { name = "marked", type = "bytes", doc = "1 where the frame (or one of a column's) built shaders or left draws out (Uint8)." },
+]
+
+[[record]]
+name = "DevStats"
+since = "0.1"
+doc = """The renderer's own counters as the FPS counter's Dev level wrote them, every half second: each a short text \
+(`"5.2 of 7.8 GB"`, `"2481"`, `"-"` before a stretch was measured)."""
+fields = [
+  { name = "vram", type = "string", doc = "The video memory used, of what the driver allows." },
+  { name = "vramOver", type = "bool", doc = "Past what the driver allows." },
+  { name = "textures", type = "string", doc = "The textures held and their memory." },
+  { name = "draws", type = "string", doc = "Draws a frame." },
+  { name = "dispatches", type = "string", doc = "Dispatches a frame." },
+  { name = "passes", type = "string", doc = "Render passes a frame." },
+  { name = "skipped", type = "string", doc = "Draws skipped a frame." },
+  { name = "uploads", type = "string", doc = "Texture uploads, in MB a second." },
+  { name = "pipelines", type = "string", doc = "Pipelines built in all." },
+  { name = "slotWaits", type = "string", doc = "The waits for a recording slot, in ms a frame." },
+  { name = "submits", type = "string", doc = "Queue submits' time, in ms a frame." },
+  { name = "writeBacks", type = "string", doc = "The GPU's results written back to the game's memory, in MB a frame." },
+  { name = "nrTime", type = "string?", doc = "DLSS 5's GPU time a frame (`\"1.8 ms\"`, `\"-\"` before it was measured); null while DLSS 5 does not run." },
+  { name = "nrVram", type = "string?", doc = "The video memory DLSS 5 holds (`\"0.42 GB\"`); null while DLSS 5 does not run." },
+]
+
+[[record]]
+name = "ModTime"
+since = "0.1"
+doc = """A mod's script time (`stats.modTime`, `stats.mods`), in ms, as the mod inspector counts it. Frozen."""
+fields = [
+  { name = "id", type = "string", doc = "The mod's id." },
+  { name = "frameMs", type = "number", doc = "Its script's time in the last frame." },
+  { name = "averageMs", type = "number", doc = "Its average a frame over the last second." },
+  { name = "maxMs", type = "number", doc = "The most one frame took since it started." },
+]
+
+[[record]]
+name = "SystemInfo"
+since = "0.1"
+doc = """What this PC renders with (`stats.system`), as the FPS counter's footer shows it. Frozen."""
+fields = [
+  { name = "version", type = "string", doc = "Claysong's version, as the menu's banner says it." },
+  { name = "cpu", type = "string", doc = "The processor's name (\"\" not known)." },
+  { name = "gpu", type = "string", doc = "The GPU's name." },
+  { name = "driver", type = "string", doc = "The GPU's driver." },
+]
+
+[[record]]
+name = "FrameStats"
+since = "0.1"
+doc = """The renderer's frame statistics (`stats.frame`). Frozen. A field past the detail asked reads 0 or null."""
+fields = [
+  { name = "detail", type = "StatsDetail?", doc = "What was measured for these; null when nothing is yet." },
+  { name = "fps", type = "number", doc = "The frames shown a second, over the last half second." },
+  { name = "gameFps", type = "number", doc = "The game's own frames a second (with frame generation on, fewer than `fps`)." },
+  { name = "frameGeneration", type = "bool", doc = "Frame generation is on." },
+  { name = "frameGenerationBy", type = "string?", doc = "Who makes the frames (`\"DLSS FG\"`, `\"FSR 3.1 FG\"`, `\"Built-in FG\"`, `\"DLSS FG paused\"`), null none." },
+  { name = "targetMs", type = "number", doc = "The frame time the game aims for (the frame rate cap's, or V-Sync's), 0 for none (Uncapped)." },
+  { name = "frameMs", type = "number?", doc = "The mean frame time over the last half second; null with no frames in it." },
+  { name = "lowFps", type = "number", doc = "The 1% low over the last 10 s: the rate of its slowest 1% of frames; 0 for none." },
+  { name = "parts", type = "FrameParts", doc = "Where the frames' time went (`breakdown`)." },
+  { name = "renderThread", type = "RenderThreadParts?", doc = "The render thread's (`breakdown`); null without one." },
+  { name = "gpuMs", type = "number", doc = "The GPU's own time a frame (`breakdown`)." },
+  { name = "shadersBuilt", type = "int", doc = "Shaders built over the graph's 4 s (`breakdown`)." },
+  { name = "drawsLeftOut", type = "int", doc = "Draws left out over the graph's 4 s, their shader not ready (`breakdown`)." },
+  { name = "scroll", type = "number", doc = "How far into its 62.5 ms the newest column (`stats.graph`) is, 0 to 1: the graph scrolls by it." },
+  { name = "dev", type = "DevStats?", doc = "The renderer's counters (`dev`); null below it." },
+  { name = "renderSize", type = "string", doc = "The first render line, when asked: the size the 3D is drawn at, as the last frame drew it; \"\" otherwise." },
+  { name = "renderUpscale", type = "string", doc = "The second: what upscales it, with its anti-aliasing; \"\" otherwise." },
+]

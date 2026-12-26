@@ -1,0 +1,2771 @@
+{
+ "about": "Shared test vectors for mod.json and the dependency resolver (docs/modding/manifest.md). host/mod_manifest.c and host/mod_resolve.c pass them (tests/test_mod_manifest.py); the launcher's C# resolver must pass the same file. A manifest case is valid, or refused naming the top-level field at fault (\"\" for the file itself). A resolve case lists the mods that load, in load order, as id@version, and every enabled mod that does not, in the list's order, with its reason code and the mod, feature, build or claim it names (null for none). claysong and api are this Claysong's release and API version; game_build null and features null are not checked. A case's \"system\" lists the build's system mods (system/<name>, docs/modding/system-mods.md): installed as the rest are, from the game folder's system_mods/ (the game) or the build's table (the launcher), never fetched; the list gives each its switch (mods.json's entry, else its manifest's default).",
+ "cases": [
+  {
+   "name": "dependencies first, then the list's order",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "2.0.0"
+    },
+    {
+     "id": "a/hud",
+     "name": "hud",
+     "version": "1.0.0",
+     "dependencies": [
+      "a/lib >= 2.0.0"
+     ]
+    },
+    {
+     "id": "b/other",
+     "name": "other",
+     "version": "1.0.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "a/hud",
+     "enabled": true
+    },
+    {
+     "id": "b/other",
+     "enabled": true
+    },
+    {
+     "id": "a/lib",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "b/other@1.0.0",
+    "a/lib@2.0.0",
+    "a/hud@1.0.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "the list's order where nothing depends",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "z/a",
+     "name": "a",
+     "version": "1.0.0"
+    },
+    {
+     "id": "z/b",
+     "name": "b",
+     "version": "1.0.0"
+    },
+    {
+     "id": "z/c",
+     "name": "c",
+     "version": "1.0.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "z/c",
+     "enabled": true
+    },
+    {
+     "id": "z/a",
+     "enabled": true
+    },
+    {
+     "id": "z/b",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "z/c@1.0.0",
+    "z/a@1.0.0",
+    "z/b@1.0.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "a chain keeps the list's order around it",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "z/a",
+     "name": "a",
+     "version": "1.0.0"
+    },
+    {
+     "id": "z/b",
+     "name": "b",
+     "version": "1.0.0",
+     "dependencies": [
+      "z/a"
+     ]
+    },
+    {
+     "id": "z/c",
+     "name": "c",
+     "version": "1.0.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "z/c",
+     "enabled": true
+    },
+    {
+     "id": "z/b",
+     "enabled": true
+    },
+    {
+     "id": "z/a",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "z/c@1.0.0",
+    "z/a@1.0.0",
+    "z/b@1.0.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "a required mod that is not there",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "a/hud",
+     "name": "hud",
+     "version": "1.0.0",
+     "dependencies": [
+      "a/lib >= 2.0.0"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "a/hud",
+     "enabled": true
+    }
+   ],
+   "order": [],
+   "off": [
+    {
+     "id": "a/hud",
+     "reason": "dependency-missing",
+     "other": "a/lib"
+    }
+   ]
+  },
+  {
+   "name": "a required mod there, not in the list",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "2.0.0"
+    },
+    {
+     "id": "a/hud",
+     "name": "hud",
+     "version": "1.0.0",
+     "dependencies": [
+      "a/lib >= 2.0.0"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "a/hud",
+     "enabled": true
+    }
+   ],
+   "order": [],
+   "off": [
+    {
+     "id": "a/hud",
+     "reason": "dependency-disabled",
+     "other": "a/lib"
+    }
+   ]
+  },
+  {
+   "name": "a required mod there and off",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "2.0.0"
+    },
+    {
+     "id": "a/hud",
+     "name": "hud",
+     "version": "1.0.0",
+     "dependencies": [
+      "a/lib >= 2.0.0"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "a/lib",
+     "enabled": false
+    },
+    {
+     "id": "a/hud",
+     "enabled": true
+    }
+   ],
+   "order": [],
+   "off": [
+    {
+     "id": "a/hud",
+     "reason": "dependency-disabled",
+     "other": "a/lib"
+    }
+   ]
+  },
+  {
+   "name": "a required mod at a version it does not take",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "1.5.0"
+    },
+    {
+     "id": "a/hud",
+     "name": "hud",
+     "version": "1.0.0",
+     "dependencies": [
+      "a/lib >= 2.0.0"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "a/hud",
+     "enabled": true
+    },
+    {
+     "id": "a/lib",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "a/lib@1.5.0"
+   ],
+   "off": [
+    {
+     "id": "a/hud",
+     "reason": "dependency-version",
+     "other": "a/lib"
+    }
+   ]
+  },
+  {
+   "name": "a required mod that does not load itself",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "a/hud",
+     "name": "hud",
+     "version": "1.0.0",
+     "dependencies": [
+      "a/lib >= 2.0.0"
+     ]
+    },
+    {
+     "id": "c/top",
+     "name": "top",
+     "version": "1.0.0",
+     "dependencies": [
+      "a/hud"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "c/top",
+     "enabled": true
+    },
+    {
+     "id": "a/hud",
+     "enabled": true
+    }
+   ],
+   "order": [],
+   "off": [
+    {
+     "id": "c/top",
+     "reason": "dependency-failed",
+     "other": "a/hud"
+    },
+    {
+     "id": "a/hud",
+     "reason": "dependency-missing",
+     "other": "a/lib"
+    }
+   ]
+  },
+  {
+   "name": "an optional mod that is not there",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/opt",
+     "name": "opt",
+     "version": "1.0.0",
+     "dependencies": [
+      "? a/lib >= 2.0.0"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "x/opt",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "x/opt@1.0.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "an optional mod at a version it does not take",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/opt",
+     "name": "opt",
+     "version": "1.0.0",
+     "dependencies": [
+      "? a/lib >= 2.0.0"
+     ]
+    },
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "1.0.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "x/opt",
+     "enabled": true
+    },
+    {
+     "id": "a/lib",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "a/lib@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "x/opt",
+     "reason": "dependency-version",
+     "other": "a/lib"
+    }
+   ]
+  },
+  {
+   "name": "an optional mod that is there and off is no reason",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/opt",
+     "name": "opt",
+     "version": "1.0.0",
+     "dependencies": [
+      "? a/lib >= 2.0.0"
+     ]
+    },
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "2.0.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "x/opt",
+     "enabled": true
+    },
+    {
+     "id": "a/lib",
+     "enabled": false
+    }
+   ],
+   "order": [
+    "x/opt@1.0.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "an optional mod loads first",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/opt",
+     "name": "opt",
+     "version": "1.0.0",
+     "dependencies": [
+      "? a/lib >= 2.0.0"
+     ]
+    },
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "2.0.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "x/opt",
+     "enabled": true
+    },
+    {
+     "id": "a/lib",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "a/lib@2.0.0",
+    "x/opt@1.0.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "a hidden optional mod loads first",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/opt",
+     "name": "opt",
+     "version": "1.0.0",
+     "dependencies": [
+      "(?) a/lib"
+     ]
+    },
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "2.0.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "x/opt",
+     "enabled": true
+    },
+    {
+     "id": "a/lib",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "a/lib@2.0.0",
+    "x/opt@1.0.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "~ requires without ordering, and breaks a cycle",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/a",
+     "name": "a",
+     "version": "1.0.0",
+     "dependencies": [
+      "~ x/b"
+     ]
+    },
+    {
+     "id": "x/b",
+     "name": "b",
+     "version": "1.0.0",
+     "dependencies": [
+      "x/a"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "x/b",
+     "enabled": true
+    },
+    {
+     "id": "x/a",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "x/a@1.0.0",
+    "x/b@1.0.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "~ still requires",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/a",
+     "name": "a",
+     "version": "1.0.0",
+     "dependencies": [
+      "~ x/b"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "x/a",
+     "enabled": true
+    }
+   ],
+   "order": [],
+   "off": [
+    {
+     "id": "x/a",
+     "reason": "dependency-missing",
+     "other": "x/b"
+    }
+   ]
+  },
+  {
+   "name": "a cycle, and what depends on it",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/a",
+     "name": "a",
+     "version": "1.0.0",
+     "dependencies": [
+      "x/b"
+     ]
+    },
+    {
+     "id": "x/b",
+     "name": "b",
+     "version": "1.0.0",
+     "dependencies": [
+      "x/a"
+     ]
+    },
+    {
+     "id": "x/c",
+     "name": "c",
+     "version": "1.0.0",
+     "dependencies": [
+      "x/a"
+     ]
+    },
+    {
+     "id": "x/d",
+     "name": "d",
+     "version": "1.0.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "x/a",
+     "enabled": true
+    },
+    {
+     "id": "x/b",
+     "enabled": true
+    },
+    {
+     "id": "x/c",
+     "enabled": true
+    },
+    {
+     "id": "x/d",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "x/d@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "x/a",
+     "reason": "cycle",
+     "other": "x/b"
+    },
+    {
+     "id": "x/b",
+     "reason": "cycle",
+     "other": "x/a"
+    },
+    {
+     "id": "x/c",
+     "reason": "dependency-failed",
+     "other": "x/a"
+    }
+   ]
+  },
+  {
+   "name": "a cycle through an optional dependency",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/a",
+     "name": "a",
+     "version": "1.0.0",
+     "dependencies": [
+      "? x/b"
+     ]
+    },
+    {
+     "id": "x/b",
+     "name": "b",
+     "version": "1.0.0",
+     "dependencies": [
+      "x/a"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "x/a",
+     "enabled": true
+    },
+    {
+     "id": "x/b",
+     "enabled": true
+    }
+   ],
+   "order": [],
+   "off": [
+    {
+     "id": "x/a",
+     "reason": "cycle",
+     "other": "x/b"
+    },
+    {
+     "id": "x/b",
+     "reason": "cycle",
+     "other": "x/a"
+    }
+   ]
+  },
+  {
+   "name": "a cycle of optional dependencies only",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/a",
+     "name": "a",
+     "version": "1.0.0",
+     "dependencies": [
+      "? x/b"
+     ]
+    },
+    {
+     "id": "x/b",
+     "name": "b",
+     "version": "1.0.0",
+     "dependencies": [
+      "? x/a"
+     ]
+    },
+    {
+     "id": "x/c",
+     "name": "c",
+     "version": "1.0.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "x/a",
+     "enabled": true
+    },
+    {
+     "id": "x/b",
+     "enabled": true
+    },
+    {
+     "id": "x/c",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "x/c@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "x/a",
+     "reason": "cycle",
+     "other": "x/b"
+    },
+    {
+     "id": "x/b",
+     "reason": "cycle",
+     "other": "x/a"
+    }
+   ]
+  },
+  {
+   "name": "a mod off for a conflict stays off when the other goes off too",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/a",
+     "name": "a",
+     "version": "1.0.0",
+     "dependencies": [
+      "! x/b"
+     ]
+    },
+    {
+     "id": "x/b",
+     "name": "b",
+     "version": "1.0.0",
+     "dependencies": [
+      "! x/c"
+     ]
+    },
+    {
+     "id": "x/c",
+     "name": "c",
+     "version": "1.0.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "x/a",
+     "enabled": true
+    },
+    {
+     "id": "x/b",
+     "enabled": true
+    },
+    {
+     "id": "x/c",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "x/c@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "x/a",
+     "reason": "incompatible",
+     "other": "x/b"
+    },
+    {
+     "id": "x/b",
+     "reason": "incompatible",
+     "other": "x/c"
+    }
+   ]
+  },
+  {
+   "name": "the mod that names another incompatible stays off",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/a",
+     "name": "a",
+     "version": "1.0.0",
+     "dependencies": [
+      "! x/b"
+     ]
+    },
+    {
+     "id": "x/b",
+     "name": "b",
+     "version": "1.0.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "x/a",
+     "enabled": true
+    },
+    {
+     "id": "x/b",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "x/b@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "x/a",
+     "reason": "incompatible",
+     "other": "x/b"
+    }
+   ]
+  },
+  {
+   "name": "two mods that name each other incompatible",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/a",
+     "name": "a",
+     "version": "1.0.0",
+     "dependencies": [
+      "! x/b"
+     ]
+    },
+    {
+     "id": "x/b",
+     "name": "b",
+     "version": "1.0.0",
+     "dependencies": [
+      "! x/a"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "x/a",
+     "enabled": true
+    },
+    {
+     "id": "x/b",
+     "enabled": true
+    }
+   ],
+   "order": [],
+   "off": [
+    {
+     "id": "x/a",
+     "reason": "incompatible",
+     "other": "x/b"
+    },
+    {
+     "id": "x/b",
+     "reason": "incompatible",
+     "other": "x/a"
+    }
+   ]
+  },
+  {
+   "name": "an incompatible mod that does not load is no conflict",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/a",
+     "name": "a",
+     "version": "1.0.0",
+     "dependencies": [
+      "! x/b"
+     ]
+    },
+    {
+     "id": "x/b",
+     "name": "b",
+     "version": "1.0.0",
+     "dependencies": [
+      "x/missing"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "x/a",
+     "enabled": true
+    },
+    {
+     "id": "x/b",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "x/a@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "x/b",
+     "reason": "dependency-missing",
+     "other": "x/missing"
+    }
+   ]
+  },
+  {
+   "name": "an incompatible mod that is off is no conflict",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/a",
+     "name": "a",
+     "version": "1.0.0",
+     "dependencies": [
+      "! x/b"
+     ]
+    },
+    {
+     "id": "x/b",
+     "name": "b",
+     "version": "1.0.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "x/a",
+     "enabled": true
+    },
+    {
+     "id": "x/b",
+     "enabled": false
+    }
+   ],
+   "order": [
+    "x/a@1.0.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "what depends on a mod off for a conflict",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/a",
+     "name": "a",
+     "version": "1.0.0",
+     "dependencies": [
+      "! x/b"
+     ]
+    },
+    {
+     "id": "x/b",
+     "name": "b",
+     "version": "1.0.0"
+    },
+    {
+     "id": "x/c",
+     "name": "c",
+     "version": "1.0.0",
+     "dependencies": [
+      "x/a"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "x/c",
+     "enabled": true
+    },
+    {
+     "id": "x/a",
+     "enabled": true
+    },
+    {
+     "id": "x/b",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "x/b@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "x/c",
+     "reason": "dependency-failed",
+     "other": "x/a"
+    },
+    {
+     "id": "x/a",
+     "reason": "incompatible",
+     "other": "x/b"
+    }
+   ]
+  },
+  {
+   "name": "two mods with one claim are both off",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/a",
+     "name": "a",
+     "version": "1.0.0",
+     "claims": [
+      "input.controller"
+     ]
+    },
+    {
+     "id": "x/b",
+     "name": "b",
+     "version": "1.0.0",
+     "claims": [
+      "input.controller",
+      "save.profile"
+     ]
+    },
+    {
+     "id": "x/c",
+     "name": "c",
+     "version": "1.0.0",
+     "claims": [
+      "save.slot"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "x/a",
+     "enabled": true
+    },
+    {
+     "id": "x/b",
+     "enabled": true
+    },
+    {
+     "id": "x/c",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "x/c@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "x/a",
+     "reason": "claim",
+     "other": "x/b"
+    },
+    {
+     "id": "x/b",
+     "reason": "claim",
+     "other": "x/a"
+    }
+   ]
+  },
+  {
+   "name": "the newest version installed",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "1.0.0"
+    },
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "1.10.0"
+    },
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "1.2.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "a/lib",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "a/lib@1.10.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "a pinned version",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "1.0.0"
+    },
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "1.2.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "a/lib",
+     "enabled": true,
+     "version": "1.0.0"
+    }
+   ],
+   "order": [
+    "a/lib@1.0.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "a pinned version that is not there",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "1.0.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "a/lib",
+     "enabled": true,
+     "version": "3.0.0"
+    }
+   ],
+   "order": [],
+   "off": [
+    {
+     "id": "a/lib",
+     "reason": "version-not-installed",
+     "other": null
+    }
+   ]
+  },
+  {
+   "name": "a pinned version of a mod that is not there",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [],
+   "list": [
+    {
+     "id": "a/lib",
+     "enabled": true,
+     "version": "3.0.0"
+    }
+   ],
+   "order": [],
+   "off": [
+    {
+     "id": "a/lib",
+     "reason": "not-installed",
+     "other": null
+    }
+   ]
+  },
+  {
+   "name": "a mod that is not there",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [],
+   "list": [
+    {
+     "id": "x/ghost",
+     "enabled": true
+    }
+   ],
+   "order": [],
+   "off": [
+    {
+     "id": "x/ghost",
+     "reason": "not-installed",
+     "other": null
+    }
+   ]
+  },
+  {
+   "name": "a dependency's version, pinned below what it needs",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "1.0.0"
+    },
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "2.0.0"
+    },
+    {
+     "id": "a/hud",
+     "name": "hud",
+     "version": "1.0.0",
+     "dependencies": [
+      "a/lib >= 2.0.0"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "a/hud",
+     "enabled": true
+    },
+    {
+     "id": "a/lib",
+     "enabled": true,
+     "version": "1.0.0"
+    }
+   ],
+   "order": [
+    "a/lib@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "a/hud",
+     "reason": "dependency-version",
+     "other": "a/lib"
+    }
+   ]
+  },
+  {
+   "name": "an id twice in the list: the first entry counts",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "2.0.0"
+    },
+    {
+     "id": "a/hud",
+     "name": "hud",
+     "version": "1.0.0",
+     "dependencies": [
+      "a/lib >= 2.0.0"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "a/lib",
+     "enabled": false
+    },
+    {
+     "id": "a/hud",
+     "enabled": true
+    },
+    {
+     "id": "a/lib",
+     "enabled": true
+    }
+   ],
+   "order": [],
+   "off": [
+    {
+     "id": "a/hud",
+     "reason": "dependency-disabled",
+     "other": "a/lib"
+    }
+   ]
+  },
+  {
+   "name": "API 0.x: the same minor only",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/old",
+     "name": "old",
+     "version": "1.0.0",
+     "api": "0.2"
+    },
+    {
+     "id": "x/now",
+     "name": "now",
+     "version": "1.0.0",
+     "api": "0.3"
+    },
+    {
+     "id": "x/new",
+     "name": "new",
+     "version": "1.0.0",
+     "api": "0.4"
+    },
+    {
+     "id": "x/files",
+     "name": "files",
+     "version": "1.0.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "x/old",
+     "enabled": true
+    },
+    {
+     "id": "x/now",
+     "enabled": true
+    },
+    {
+     "id": "x/new",
+     "enabled": true
+    },
+    {
+     "id": "x/files",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "x/now@1.0.0",
+    "x/files@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "x/old",
+     "reason": "api",
+     "other": null
+    },
+    {
+     "id": "x/new",
+     "reason": "api",
+     "other": null
+    }
+   ]
+  },
+  {
+   "name": "API 1.x: the same major, this minor or older",
+   "claysong": "0.9.0",
+   "api": "1.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/one",
+     "name": "one",
+     "version": "1.0.0",
+     "api": "1.1"
+    },
+    {
+     "id": "x/three",
+     "name": "three",
+     "version": "1.0.0",
+     "api": "1.3"
+    },
+    {
+     "id": "x/four",
+     "name": "four",
+     "version": "1.0.0",
+     "api": "1.4"
+    },
+    {
+     "id": "x/zero",
+     "name": "zero",
+     "version": "1.0.0",
+     "api": "0.9"
+    },
+    {
+     "id": "x/two",
+     "name": "two",
+     "version": "1.0.0",
+     "api": "2.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "x/one",
+     "enabled": true
+    },
+    {
+     "id": "x/three",
+     "enabled": true
+    },
+    {
+     "id": "x/four",
+     "enabled": true
+    },
+    {
+     "id": "x/zero",
+     "enabled": true
+    },
+    {
+     "id": "x/two",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "x/one@1.0.0",
+    "x/three@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "x/four",
+     "reason": "api",
+     "other": null
+    },
+    {
+     "id": "x/zero",
+     "reason": "api",
+     "other": null
+    },
+    {
+     "id": "x/two",
+     "reason": "api",
+     "other": null
+    }
+   ]
+  },
+  {
+   "name": "a newer Claysong needed",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/a",
+     "name": "a",
+     "version": "1.0.0",
+     "dependencies": [
+      "claysong >= 1.0.0"
+     ]
+    },
+    {
+     "id": "x/b",
+     "name": "b",
+     "version": "1.0.0",
+     "dependencies": [
+      "claysong >= 0.9.0"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "x/a",
+     "enabled": true
+    },
+    {
+     "id": "x/b",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "x/b@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "x/a",
+     "reason": "claysong",
+     "other": "claysong"
+    }
+   ]
+  },
+  {
+   "name": "another game build",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": "deadbeef",
+   "features": null,
+   "installed": [
+    {
+     "id": "x/any",
+     "name": "any",
+     "version": "1.0.0"
+    },
+    {
+     "id": "x/one",
+     "name": "one",
+     "version": "1.0.0",
+     "game": {
+      "builds": [
+       "e0f3ccfa"
+      ]
+     }
+    },
+    {
+     "id": "x/two",
+     "name": "two",
+     "version": "1.0.0",
+     "game": {
+      "builds": [
+       "deadbeef",
+       "e0f3ccfa"
+      ]
+     }
+    }
+   ],
+   "list": [
+    {
+     "id": "x/any",
+     "enabled": true
+    },
+    {
+     "id": "x/one",
+     "enabled": true
+    },
+    {
+     "id": "x/two",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "x/any@1.0.0",
+    "x/two@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "x/one",
+     "reason": "game-build",
+     "other": "deadbeef"
+    }
+   ]
+  },
+  {
+   "name": "the game build unknown: not checked",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/one",
+     "name": "one",
+     "version": "1.0.0",
+     "game": {
+      "builds": [
+       "e0f3ccfa"
+      ]
+     }
+    }
+   ],
+   "list": [
+    {
+     "id": "x/one",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "x/one@1.0.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "an API feature the game lacks",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": [
+    "player.life",
+    "items.list"
+   ],
+   "installed": [
+    {
+     "id": "x/a",
+     "name": "a",
+     "version": "1.0.0",
+     "requires": [
+      "player.life"
+     ]
+    },
+    {
+     "id": "x/b",
+     "name": "b",
+     "version": "1.0.0",
+     "requires": [
+      "player.life",
+      "camera.fov"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "x/a",
+     "enabled": true
+    },
+    {
+     "id": "x/b",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "x/a@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "x/b",
+     "reason": "feature",
+     "other": "camera.fov"
+    }
+   ]
+  },
+  {
+   "name": "< and = ranges",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "a/lib",
+     "name": "lib",
+     "version": "2.0.0"
+    },
+    {
+     "id": "x/lt",
+     "name": "lt",
+     "version": "1.0.0",
+     "dependencies": [
+      "a/lib < 2"
+     ]
+    },
+    {
+     "id": "x/eq",
+     "name": "eq",
+     "version": "1.0.0",
+     "dependencies": [
+      "a/lib = 2.0.0"
+     ]
+    },
+    {
+     "id": "x/gt",
+     "name": "gt",
+     "version": "1.0.0",
+     "dependencies": [
+      "a/lib > 2.0.0"
+     ]
+    },
+    {
+     "id": "x/le",
+     "name": "le",
+     "version": "1.0.0",
+     "dependencies": [
+      "a/lib <= 2"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "a/lib",
+     "enabled": true
+    },
+    {
+     "id": "x/lt",
+     "enabled": true
+    },
+    {
+     "id": "x/eq",
+     "enabled": true
+    },
+    {
+     "id": "x/gt",
+     "enabled": true
+    },
+    {
+     "id": "x/le",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "a/lib@2.0.0",
+    "x/eq@1.0.0",
+    "x/le@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "x/lt",
+     "reason": "dependency-version",
+     "other": "a/lib"
+    },
+    {
+     "id": "x/gt",
+     "reason": "dependency-version",
+     "other": "a/lib"
+    }
+   ]
+  },
+  {
+   "name": "installed and not enabled: nothing to say",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "x/a",
+     "name": "a",
+     "version": "1.0.0"
+    },
+    {
+     "id": "x/b",
+     "name": "b",
+     "version": "1.0.0"
+    }
+   ],
+   "list": [
+    {
+     "id": "x/a",
+     "enabled": false
+    }
+   ],
+   "order": [],
+   "off": []
+  },
+  {
+   "name": "example lib-and-dependent: the library loads first, whatever the list's order",
+   "claysong": "0.9.0",
+   "api": "0.1",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "local/example-dependent",
+     "name": "Example Dependent",
+     "version": "1.0.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [
+      "state.read"
+     ],
+     "requires": [
+      "player.state.rupees"
+     ],
+     "dependencies": [
+      "local/example-lib >= 1.1.0"
+     ]
+    },
+    {
+     "id": "local/example-lib",
+     "name": "Example Library",
+     "version": "1.2.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [],
+     "exports": [
+      "count"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "local/example-dependent",
+     "enabled": true
+    },
+    {
+     "id": "local/example-lib",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "local/example-lib@1.2.0",
+    "local/example-dependent@1.0.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "example lib-and-dependent: a library older than the range is refused",
+   "claysong": "0.9.0",
+   "api": "0.1",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "local/example-dependent",
+     "name": "Example Dependent",
+     "version": "1.0.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [
+      "state.read"
+     ],
+     "requires": [
+      "player.state.rupees"
+     ],
+     "dependencies": [
+      "local/example-lib >= 1.1.0"
+     ]
+    },
+    {
+     "id": "local/example-lib",
+     "name": "Example Library",
+     "version": "1.0.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": []
+    }
+   ],
+   "list": [
+    {
+     "id": "local/example-dependent",
+     "enabled": true
+    },
+    {
+     "id": "local/example-lib",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "local/example-lib@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "local/example-dependent",
+     "reason": "dependency-version",
+     "other": "local/example-lib"
+    }
+   ]
+  },
+  {
+   "name": "example lib-and-dependent: the list pins the library below the range",
+   "claysong": "0.9.0",
+   "api": "0.1",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "local/example-dependent",
+     "name": "Example Dependent",
+     "version": "1.0.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [
+      "state.read"
+     ],
+     "requires": [
+      "player.state.rupees"
+     ],
+     "dependencies": [
+      "local/example-lib >= 1.1.0"
+     ]
+    },
+    {
+     "id": "local/example-lib",
+     "name": "Example Library",
+     "version": "1.2.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [],
+     "exports": [
+      "count"
+     ]
+    },
+    {
+     "id": "local/example-lib",
+     "name": "Example Library",
+     "version": "1.0.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": []
+    }
+   ],
+   "list": [
+    {
+     "id": "local/example-dependent",
+     "enabled": true
+    },
+    {
+     "id": "local/example-lib",
+     "enabled": true,
+     "version": "1.0.0"
+    }
+   ],
+   "order": [
+    "local/example-lib@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "local/example-dependent",
+     "reason": "dependency-version",
+     "other": "local/example-lib"
+    }
+   ]
+  },
+  {
+   "name": "example lib-and-dependent: the library not installed",
+   "claysong": "0.9.0",
+   "api": "0.1",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "local/example-dependent",
+     "name": "Example Dependent",
+     "version": "1.0.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [
+      "state.read"
+     ],
+     "requires": [
+      "player.state.rupees"
+     ],
+     "dependencies": [
+      "local/example-lib >= 1.1.0"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "local/example-dependent",
+     "enabled": true
+    },
+    {
+     "id": "local/example-lib",
+     "enabled": true
+    }
+   ],
+   "order": [],
+   "off": [
+    {
+     "id": "local/example-dependent",
+     "reason": "dependency-missing",
+     "other": "local/example-lib"
+    },
+    {
+     "id": "local/example-lib",
+     "reason": "not-installed",
+     "other": null
+    }
+   ]
+  },
+  {
+   "name": "example lib-and-dependent: the library installed and off",
+   "claysong": "0.9.0",
+   "api": "0.1",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "local/example-dependent",
+     "name": "Example Dependent",
+     "version": "1.0.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [
+      "state.read"
+     ],
+     "requires": [
+      "player.state.rupees"
+     ],
+     "dependencies": [
+      "local/example-lib >= 1.1.0"
+     ]
+    },
+    {
+     "id": "local/example-lib",
+     "name": "Example Library",
+     "version": "1.2.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [],
+     "exports": [
+      "count"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "local/example-dependent",
+     "enabled": true
+    },
+    {
+     "id": "local/example-lib",
+     "enabled": false
+    }
+   ],
+   "order": [],
+   "off": [
+    {
+     "id": "local/example-dependent",
+     "reason": "dependency-disabled",
+     "other": "local/example-lib"
+    }
+   ]
+  },
+  {
+   "name": "example lib-and-dependent: an optional dependency missing is no reason",
+   "claysong": "0.9.0",
+   "api": "0.1",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "local/example-dependent",
+     "name": "Example Dependent",
+     "version": "1.1.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [
+      "state.read"
+     ],
+     "requires": [
+      "player.state.rupees"
+     ],
+     "dependencies": [
+      "? local/example-lib >= 1.1.0"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "local/example-dependent",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "local/example-dependent@1.1.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "example lib-and-dependent: an optional dependency that is there loads first",
+   "claysong": "0.9.0",
+   "api": "0.1",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "local/example-dependent",
+     "name": "Example Dependent",
+     "version": "1.1.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [
+      "state.read"
+     ],
+     "requires": [
+      "player.state.rupees"
+     ],
+     "dependencies": [
+      "? local/example-lib >= 1.1.0"
+     ]
+    },
+    {
+     "id": "local/example-lib",
+     "name": "Example Library",
+     "version": "1.2.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [],
+     "exports": [
+      "count"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "local/example-dependent",
+     "enabled": true
+    },
+    {
+     "id": "local/example-lib",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "local/example-lib@1.2.0",
+    "local/example-dependent@1.1.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "example lib-and-dependent: an optional dependency at a version it does not take",
+   "claysong": "0.9.0",
+   "api": "0.1",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "local/example-dependent",
+     "name": "Example Dependent",
+     "version": "1.1.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [
+      "state.read"
+     ],
+     "requires": [
+      "player.state.rupees"
+     ],
+     "dependencies": [
+      "? local/example-lib >= 1.1.0"
+     ]
+    },
+    {
+     "id": "local/example-lib",
+     "name": "Example Library",
+     "version": "1.0.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": []
+    }
+   ],
+   "list": [
+    {
+     "id": "local/example-dependent",
+     "enabled": true
+    },
+    {
+     "id": "local/example-lib",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "local/example-lib@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "local/example-dependent",
+     "reason": "dependency-version",
+     "other": "local/example-lib"
+    }
+   ]
+  },
+  {
+   "name": "example lib-and-dependent: an incompatible pair: the mod that names the other stays off",
+   "claysong": "0.9.0",
+   "api": "0.1",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "local/example-dependent",
+     "name": "Example Dependent",
+     "version": "1.0.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [
+      "state.read"
+     ],
+     "requires": [
+      "player.state.rupees"
+     ],
+     "dependencies": [
+      "local/example-lib >= 1.1.0"
+     ]
+    },
+    {
+     "id": "local/example-lib",
+     "name": "Example Library",
+     "version": "1.2.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [],
+     "exports": [
+      "count"
+     ]
+    },
+    {
+     "id": "local/example-rival",
+     "name": "Example Rival",
+     "version": "1.0.0",
+     "license": "GPL-3.0-or-later",
+     "dependencies": [
+      "! local/example-lib"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "local/example-rival",
+     "enabled": true
+    },
+    {
+     "id": "local/example-lib",
+     "enabled": true
+    },
+    {
+     "id": "local/example-dependent",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "local/example-lib@1.2.0",
+    "local/example-dependent@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "local/example-rival",
+     "reason": "incompatible",
+     "other": "local/example-lib"
+    }
+   ]
+  },
+  {
+   "name": "example lib-and-dependent: a cycle: both off",
+   "claysong": "0.9.0",
+   "api": "0.1",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "local/example-dependent",
+     "name": "Example Dependent",
+     "version": "1.0.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [
+      "state.read"
+     ],
+     "requires": [
+      "player.state.rupees"
+     ],
+     "dependencies": [
+      "local/example-lib >= 1.1.0"
+     ]
+    },
+    {
+     "id": "local/example-lib",
+     "name": "Example Library",
+     "version": "1.3.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [],
+     "dependencies": [
+      "local/example-dependent"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "local/example-lib",
+     "enabled": true
+    },
+    {
+     "id": "local/example-dependent",
+     "enabled": true
+    }
+   ],
+   "order": [],
+   "off": [
+    {
+     "id": "local/example-lib",
+     "reason": "cycle",
+     "other": "local/example-dependent"
+    },
+    {
+     "id": "local/example-dependent",
+     "reason": "cycle",
+     "other": "local/example-lib"
+    }
+   ]
+  },
+  {
+   "name": "example lib-and-dependent: a cycle broken with ~",
+   "claysong": "0.9.0",
+   "api": "0.1",
+   "game_build": null,
+   "features": null,
+   "installed": [
+    {
+     "id": "local/example-dependent",
+     "name": "Example Dependent",
+     "version": "1.0.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [
+      "state.read"
+     ],
+     "requires": [
+      "player.state.rupees"
+     ],
+     "dependencies": [
+      "local/example-lib >= 1.1.0"
+     ]
+    },
+    {
+     "id": "local/example-lib",
+     "name": "Example Library",
+     "version": "1.3.0",
+     "license": "GPL-3.0-or-later",
+     "api": "0.1",
+     "runtime": "js",
+     "entry": "src/main.ts",
+     "game": {
+      "builds": [
+       "*"
+      ]
+     },
+     "permissions": [],
+     "dependencies": [
+      "~ local/example-dependent"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "local/example-dependent",
+     "enabled": true
+    },
+    {
+     "id": "local/example-lib",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "local/example-lib@1.3.0",
+    "local/example-dependent@1.0.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "system mods: a dependency on a system mod that is on: it loads first, as any library",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "system": [
+    {
+     "id": "system/discord",
+     "name": "Discord status",
+     "version": "0.3.0",
+     "api": "0.3",
+     "runtime": "js",
+     "entry": "dist/main.js",
+     "exports": [
+      "setActivity",
+      "clearActivity"
+     ]
+    }
+   ],
+   "installed": [
+    {
+     "id": "a/fishing",
+     "name": "fishing",
+     "version": "1.0.0",
+     "dependencies": [
+      "system/discord"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "a/fishing",
+     "enabled": true
+    },
+    {
+     "id": "system/discord",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "system/discord@0.3.0",
+    "a/fishing@1.0.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "system mods: a required dependency on a system mod the player switched off: the dependent does not load",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "system": [
+    {
+     "id": "system/discord",
+     "name": "Discord status",
+     "version": "0.3.0",
+     "api": "0.3",
+     "runtime": "js",
+     "entry": "dist/main.js",
+     "exports": [
+      "setActivity",
+      "clearActivity"
+     ]
+    }
+   ],
+   "installed": [
+    {
+     "id": "a/fishing",
+     "name": "fishing",
+     "version": "1.0.0",
+     "dependencies": [
+      "system/discord"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "system/discord",
+     "enabled": false
+    },
+    {
+     "id": "a/fishing",
+     "enabled": true
+    }
+   ],
+   "order": [],
+   "off": [
+    {
+     "id": "a/fishing",
+     "reason": "dependency-disabled",
+     "other": "system/discord"
+    }
+   ]
+  },
+  {
+   "name": "system mods: an optional dependency on a system mod switched off is no reason",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "system": [
+    {
+     "id": "system/discord",
+     "name": "Discord status",
+     "version": "0.3.0",
+     "api": "0.3",
+     "runtime": "js",
+     "entry": "dist/main.js",
+     "exports": [
+      "setActivity",
+      "clearActivity"
+     ]
+    }
+   ],
+   "installed": [
+    {
+     "id": "a/fishing",
+     "name": "fishing",
+     "version": "1.0.0",
+     "dependencies": [
+      "? system/discord"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "system/discord",
+     "enabled": false
+    },
+    {
+     "id": "a/fishing",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "a/fishing@1.0.0"
+   ],
+   "off": []
+  },
+  {
+   "name": "system mods: a range is against the system mod's own version",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "system": [
+    {
+     "id": "system/discord",
+     "name": "Discord status",
+     "version": "0.3.0",
+     "api": "0.3",
+     "runtime": "js",
+     "entry": "dist/main.js",
+     "exports": [
+      "setActivity",
+      "clearActivity"
+     ]
+    }
+   ],
+   "installed": [
+    {
+     "id": "a/fishing",
+     "name": "fishing",
+     "version": "1.0.0",
+     "dependencies": [
+      "system/discord >= 0.3.0"
+     ]
+    },
+    {
+     "id": "a/newer",
+     "name": "newer",
+     "version": "1.0.0",
+     "dependencies": [
+      "? system/discord >= 1.0.0"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "system/discord",
+     "enabled": true
+    },
+    {
+     "id": "a/fishing",
+     "enabled": true
+    },
+    {
+     "id": "a/newer",
+     "enabled": true
+    }
+   ],
+   "order": [
+    "system/discord@0.3.0",
+    "a/fishing@1.0.0"
+   ],
+   "off": [
+    {
+     "id": "a/newer",
+     "reason": "dependency-version",
+     "other": "system/discord"
+    }
+   ]
+  },
+  {
+   "name": "system mods: one this build does not ship is missing, never fetched",
+   "claysong": "0.9.0",
+   "api": "0.3",
+   "game_build": null,
+   "features": null,
+   "system": [],
+   "installed": [
+    {
+     "id": "a/fishing",
+     "name": "fishing",
+     "version": "1.0.0",
+     "dependencies": [
+      "system/weather"
+     ]
+    }
+   ],
+   "list": [
+    {
+     "id": "a/fishing",
+     "enabled": true
+    }
+   ],
+   "order": [],
+   "off": [
+    {
+     "id": "a/fishing",
+     "reason": "dependency-missing",
+     "other": "system/weather"
+    }
+   ]
+  }
+ ]
+}

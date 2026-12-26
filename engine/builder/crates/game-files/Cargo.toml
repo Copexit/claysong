@@ -1,0 +1,40 @@
+[package]
+name = "game-files"
+description = "The player's game files: the .nup read and unpacked, the code modules loaded, the dump checked, the mods' ExeFS patches and layout, the game's title, the disk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+build-core.workspace = true
+lz4_flex.workspace = true
+# (a mod folder's manifest file: mod.toml or mod.json)
+mod-manifest.workspace = true
+# (the mods' stamp in the game folder's record: one compute, the game's and the build's)
+mods-stamp.workspace = true
+# (code_mods: which of a profile's mods bring code, the game's rule)
+code-mods.workspace = true
+# (code_mods: a launcher profile's mods list and trust file)
+profile-mods.workspace = true
+ruzstd.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl"] }
+
+[features]
+# (the tests' synthetic .nup builder, `testkit`, for another crate's tests: builder/crates/synthetic-game)
+testkit = []
+
+[dev-dependencies]
+# (a dependency reaches the host's functions, which a test has not: the stand-in, as the game's own crates' tests take)
+host-sys = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

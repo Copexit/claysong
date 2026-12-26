@@ -1,0 +1,156 @@
+# The game's flags, by name: read (state.read), and written (state.write) inside the deny list and the ranges below.
+#
+# The [[writable]], [[deny]] and [[range]] tables are the one copy of the write rules (spec 9.3: "Writes check type and
+# range, and a short deny list covers flags a mod must not write blind"). The schema crate puts them into the API's
+# generated bindings (api::bindings: FLAG_KINDS, FLAG_DENY, FLAG_RANGES), into the fake game's schema.json (which
+# lib/services.js applies) and into the reference. The game applies them in api::services::writes, from its own copy
+# of these tables (DENY, RANGES), which must be changed with them in the same commit. docs/modding/writes.md explains them for authors.
+# The names are the game's own flag names, as the host's source already gives them; no addresses, no values from the
+# game's files.
+
+[namespace]
+name = "game.flags"
+since = "0.1"
+doc = """The game's flags, by name. The game's files do not name its flags, so Claysong ships a name list that the \
+community extends (spec 9.2); a name that is not in it is refused rather than guessed."""
+
+[[function]]
+name = "get"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = "A flag's value. A flag that is a switch reads 0 or 1."
+params = [{ name = "name", type = "string", doc = "The flag's name from the name list, such as `PlayerStatus.Life`; or one of your mod's content flags by its id, `\":Seen\"` (another mod's: `\"owner/name:Seen\"`)." }]
+returns = { type = "int", doc = "Its value now." }
+throws = ["UnknownNameError"]
+# (an unknown name is UnknownNameError with list "flags" and value the argument `name`)
+unknown_name = { list = "flags", param = "name" }
+
+[[function]]
+name = "has"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = "Whether a flag of that name is in this build's name list."
+params = [{ name = "name", type = "string", doc = "The flag's name, as `get` takes it." }]
+returns = { type = "bool", doc = "True when `get` would find it." }
+
+[[function]]
+name = "set"
+since = "0.1"
+permission = "state.write"
+contexts = ["mod"]
+doc = """Changes a flag in the game's own data: what the game saves next includes it. Only a switch or a counter \
+can be written (the Writes tables of the reference), never a flag on the deny list, and only in play \
+(`state().mode` is `play`): outside play nothing is written and the call returns false, so a mod tries again later. \
+A flag with a range (Hero's life, his rupees) is checked against it; anything outside is refused, not clamped. The \
+write is checked at the call and made after this frame's `update` listeners: reads within the frame see the frame's \
+state, and the write takes effect by the next frame."""
+params = [
+  { name = "name", type = "string", doc = "The flag's name, as `get` takes it." },
+  { name = "value", type = "int", doc = "The new value: 0 or 1 for a switch, a 32-bit whole number for a counter, within the flag's range when it has one." },
+]
+returns = { type = "bool", doc = "True when the write is taken (made after this frame's update); false when the game is not in play now." }
+throws = ["UnknownNameError", "WriteRefusedError"]
+unknown_name = { list = "flags", param = "name" }
+
+[[function]]
+name = "placement"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """Whether a placement of the game's is done, as the save keeps it: its Bool64bitKey flag, which the game names by \
+the placement's 64-bit id in the map's file (a chest opened, a piece of heart or a heart container taken; \
+`items.checked` tells the moment one becomes done). Null when the game's data has no flag of that id (the game makes \
+one when the placement is first done or loaded, so a place never seen may have none) or there is no game data yet \
+(before the title screen). The read is one entry once the flag was found."""
+params = [{ name = "id", type = "string", doc = "The placement's id, 16 hex digits, a `0x` before them or not (`content.read.placements`' and `items.checked`'s `id`); an ArgumentError otherwise." }]
+returns = { type = "bool?", doc = "Whether it is done; null when not known." }
+
+# ---- the kinds a mod may write, and their values ----
+# The game keeps a flag in one typed container (game_core::flags). Only these two are written; an Enum, UInt, Float
+# or text flag is refused with WriteRefusedError, reason kind (their meanings are not known well enough to range-check them).
+
+[[writable]]
+kind = "bool"
+since = "0.1"
+min = 0
+max = 1
+doc = """A switch. Written through the game's own Bool setter (game_core::flags' set_bool_queued), which also queues the save's \
+copy, as the Debug tab's teleport writes the minimap flag."""
+
+[[writable]]
+kind = "int"
+since = "0.1"
+min = -2147483648
+max = 2147483647
+doc = """A counter, 32 bits and signed in the game. Written in place (game_core::flags' set_int), as \
+Claysong knows no setter of the game's for Int flags: the game sees the new value at once. Whether the save's copy takes \
+it then or at the game's own next change of the flag is not yet checked in the game (a switch written in place is \
+not saved, as the Debug tab's teleport found, which is why switches go through the setter)."""
+
+# ---- the deny list: flags no mod writes ----
+# Each is a flag Claysong itself drives or relies on, or one whose change the game cannot recover from. The host
+# compares the flag's hash, not the spelling, so a name that hashes the same is refused too.
+
+[[deny]]
+flag = "Sequence_IsChildhood"
+since = "0.1"
+doc = """Hero's age. The game sets it when the Sacred Blade moves him through time, together with a map change that \
+loads the other age's Hero and map; written alone it leaves the wrong Hero in the map and a save that loads him \
+there. The Debug tab's Age row writes it only with that map change (game_core::travel), and \
+`game.state().age` reads it."""
+
+[[deny]]
+flag = "Sequence_IsLoadingBanc"
+since = "0.1"
+doc = """Whether a map is loading. The game's loader owns it; the teleport and `game.state().mode` read it to stay \
+out of a load. Setting it would stop both, clearing it would let them act in the middle of one."""
+
+[[deny]]
+flag = "MapIconDeactivateByAreaActor"
+since = "0.1"
+doc = """A saved switch that hides the minimap while Hero is in certain areas. Set outside those areas it hides the \
+minimap in the save for good (Upstream issues 2217 and 2588); the Debug tab's teleport clears it through the game's \
+setter when it leaves such an area (game_core::travel)."""
+
+[[deny]]
+flag = "PlayerStatus.MaxLife"
+since = "0.1"
+doc = """Hero's heart containers. A heart is progress the game gives with a Heart Container or the fourth Piece of \
+Heart, with the pieces held beside it: written alone, the hearts and the pieces disagree for the rest of the save, \
+and the pieces-found count (the heart-containers system mod, game/mods/heart-containers) goes wrong. A mod gives pieces of heart with \
+`items.grant` instead ([items.md](items.md)); heart containers are not items there."""
+
+[[deny]]
+flag = "OptionData.VoiceLanguage"
+since = "0.1"
+doc = """The Voice Language option. Claysong follows it to load the matching voices (the voice-language system mod, game/mods/voice-language); a change \
+from a mod would swap the voices under the player's choice. (An option flag, not a switch or a counter: refused for \
+its kind too.)"""
+
+# ---- ranges: flags whose values are bounded more than their kind ----
+# field: the PlayerState field the same value is (player.state() reads it, player.set's record of changes writes it).
+# maxFlag, maxField: a flag (and its PlayerState field) that bounds the value from above, read at the call.
+
+[[range]]
+flag = "PlayerStatus.Life"
+field = "life"
+since = "0.1"
+min = 0
+max = 2147483647
+maxFlag = "PlayerStatus.MaxLife"
+maxField = "maxLife"
+doc = """Hero's health in quarter hearts, from 0 to his heart containers (`maxLife`). More would show hearts he does \
+not have and be saved; less than 0 is not a health."""
+
+[[range]]
+flag = "PlayerStatus.CurrentRupee"
+field = "rupees"
+since = "0.1"
+min = 0
+max = 999
+doc = """The rupees Hero carries, from 0 to 999, a three-digit count. His wallet's size is read now \
+(`player.state().maxRupees`), but this bound stays 999: a count above the wallet the player has is the game's to \
+handle, and whether it clamps it is not yet checked in the game, so a mod that means to stay within the wallet checks \
+`maxRupees` itself."""

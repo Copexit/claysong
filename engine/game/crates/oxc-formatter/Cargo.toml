@@ -1,0 +1,47 @@
+# oxc's formatter, the engine of oxfmt, for the builder's `mod format`: third_party/oxc-formatter/oxc_formatter, oxc's
+# crates/oxc_formatter at crates_v0.157.0, unmodified. Built here because oxc does not publish it (publish = false): its
+# manifest with the workspace's values written out, its oxc dependencies crates.io's 0.157.0, and no build.rs (oxc's only
+# generates its tests). No member of the workspace: other people's files are not linted.
+[package]
+name = "oxc_formatter"
+version = "0.75.0"
+edition = "2024"
+license = "MIT"
+publish = false
+build = false
+
+[lib]
+path = "../../../third_party/oxc-formatter/oxc_formatter/src/lib.rs"
+doctest = false
+test = false
+
+[features]
+default = []
+detect_code_removal = ["dep:oxc_semantic"]
+
+[dependencies]
+oxc_allocator = "=0.157.0"
+oxc_ast = "=0.157.0"
+oxc_diagnostics = "=0.157.0"
+oxc_formatter_core = { path = "../oxc-formatter-core" }
+oxc_jsdoc = "=0.157.0"
+oxc_parser = { version = "=0.157.0", features = ["regular_expression"] }
+oxc_semantic = { version = "=0.157.0", optional = true }
+oxc_span = "=0.157.0"
+oxc_str = "=0.157.0"
+oxc_syntax = "=0.157.0"
+
+cow-utils = "0.1.3"
+fast-glob = "1.1.1"
+markdown = "1.0.0"
+memchr = "2.8.2"
+natord = "1.0.9"
+nodejs-built-in-modules = "1.0.0"
+itoa = "1.0.18"
+phf = { version = "0.14.0", features = ["macros"] }
+rustc-hash = "2"
+smallvec = { version = "1.15.2", features = ["union", "serde"] }
+unicode-width = "0.2"
+
+# (its own root: cargo looks above this checkout for one otherwise, and takes a checkout it is nested in, as a worktree is, for it)
+[workspace]

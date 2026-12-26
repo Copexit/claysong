@@ -1,0 +1,9 @@
+{
+  "id": "local/example-rival",
+  "name": "Example Rival",
+  "version": "1.0.0",
+  "license": "GPL-3.0-or-later",
+  "dependencies": [
+    "! local/example-lib"
+  ]
+}

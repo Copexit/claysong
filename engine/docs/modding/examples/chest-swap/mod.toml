@@ -1,0 +1,15 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/chest-swap"
+name = "Chest Swap"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["state.write"]
+requires = ["rules.rewards.add"]
+claims = ["items.rewards"]
+multiplayer = "all"
+
+[game]
+builds = ["*"]

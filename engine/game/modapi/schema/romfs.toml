@@ -1,0 +1,56 @@
+# The module "claysong/romfs": the game's own files, raw game data (spec 6.1, 12.5). Game side: api::services::memory
+# over the RomFS layers (content::layers, through longshot-game::hosts::Served: the file the game is served) and the
+# game's RomFS folder; the fake game: game/crates/modtool/src/testing_game/. A mod holding romfs.read holds no net:
+# permission (api::manifest).
+
+[namespace]
+name = "romfs"
+since = "0.1"
+doc = """The game's files as the game is served them: the dump's RomFS with the mods' layers above it (a file a mod lower \
+in the list replaces reads as that mod's). `read` takes a file whole or in parts, at most 4 MiB a call, at the call, on \
+the game's main thread, so a mod reads what it needs once rather than every frame; `load` takes one whole on a reader \
+thread of Claysong's, decoded from the game's zstd when asked, and settles at a later frame."""
+
+[[function]]
+name = "read"
+since = "0.1"
+permission = "romfs.read"
+contexts = ["mod"]
+doc = "A file's bytes, or part of them: a frozen ArrayBuffer of the mod's own."
+params = [
+  { name = "path", type = "string", doc = "The file's path in the RomFS, `/` between folders, no leading `/` (`UI/LayoutArchive/Common.Product.110.sarc.zs`)." },
+  { name = "options", type = "RomfsRead", optional = true, doc = "Which part; left out, the whole file." },
+]
+returns = { type = "bytes", doc = "The bytes read: fewer than `length` at the file's end, none past it." }
+throws = ["UnknownNameError", "LimitError"]
+unknown_name = { list = "romfs", param = "path" }
+
+[[function]]
+name = "size"
+since = "0.1"
+permission = "romfs.read"
+contexts = ["mod"]
+doc = "A file's size, or null when the game is served no file of that path."
+params = [{ name = "path", type = "string", doc = "The file's path, as `read` takes it." }]
+returns = { type = "int?", doc = "Its size in bytes; null when there is no such file." }
+
+[[function]]
+name = "load"
+since = "0.1"
+permission = "romfs.read"
+contexts = ["mod"]
+doc = """A file's bytes, whole, read on a reader thread of Claysong's (never the game's main thread): the Promise \
+settles at a later frame with a frozen ArrayBuffer of the mod's own. With `zstd`, the file is a zstd frame (a `.zs` \
+file of the game's) and the bytes are what it decodes to, with the game's own dictionaries (`Pack/ZsDic.pack.zs`): a \
+frame that names its dictionary by its id is decoded with that one, and one that names none (some of the game's \
+files leave the id out) with `dictionary`, the dictionary by its name in that pack. At most 64 MiB a file, decoded or \
+not, and at most 8 loads of a mod waiting at once. A path the game is served no file of is UnknownNameError; a file \
+that is no zstd frame, needs a dictionary the game has not, or is larger is ArgumentError or LimitError, as the \
+Promise's rejection."""
+params = [
+  { name = "path", type = "string", doc = "The file's path, as `read` takes it (`Banc/InsideTheDekuTree/InsideTheDekuTree_Static.bcett.byml.zs`)." },
+  { name = "options", type = "RomfsLoad", optional = true, doc = "Whether to decode it; left out, the bytes as they are." },
+]
+returns = { type = "bytes", async = true, doc = "The file's bytes, or what its zstd frame decodes to." }
+throws = ["UnknownNameError", "ArgumentError", "LimitError"]
+unknown_name = { list = "romfs", param = "path" }

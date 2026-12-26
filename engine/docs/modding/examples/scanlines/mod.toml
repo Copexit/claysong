@@ -1,0 +1,41 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/scanlines"
+name = "Scanlines"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["gfx.shader"]
+requires = ["gfx.outputEffect"]
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "lines"
+type = "choice"
+label = "Lines"
+options = ["240", "480"]
+default = 0
+
+[[settings]]
+id = "strength"
+type = "slider"
+label = "Strength"
+min = 0
+max = 100
+step = 5
+default = 60
+unit = "%"
+
+[[settings]]
+id = "compare"
+type = "slider"
+label = "Before and after"
+min = 0
+max = 100
+step = 5
+default = 0
+unit = "%"
+help = "0: off. Otherwise the picture without the lines left of that share of the width, with them right of it."

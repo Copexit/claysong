@@ -1,0 +1,21 @@
+# rules.rupees: how many rupees a gain adds to the wallet (RupeeRule, types.toml; api::services::rules over
+# game_core::rules). Applied in the pouch's add, where it adds rupees to the wallet (the inline site rules.rupees).
+
+[namespace]
+name = "rules.rupees"
+since = "0.1"
+doc = """How many rupees Hero gains: each time the game adds rupees to his wallet (a rupee picked up, a chest's, a \
+prize), the amount, by why it came. Spending is never changed. Preview: read from the game's code, not confirmed by a \
+run yet (whether the wallet's size still holds the sum)."""
+
+[[function]]
+name = "add"
+since = "0.1"
+permission = "state.write"
+contexts = ["mod"]
+doc = """Adds a rule: from the next frame until it is removed or the mod stops, every gain the rule's `where` matches \
+is multiplied by `scale` (every running rule's that matches), rounded to the nearest rupee. A mod has at most 64 rules \
+of these kinds (heals, falls, rupees) at once."""
+params = [{ name = "rule", type = "RupeeRule", doc = "The rule: how much more, or less, and which gains." }]
+returns = { type = "Rule", doc = "The rule, to remove later (`remove()` of `claysong/rules`, or `using`)." }
+throws = ["ArgumentError", "LimitError"]

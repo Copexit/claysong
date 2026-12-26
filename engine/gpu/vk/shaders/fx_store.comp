@@ -1,0 +1,22 @@
+#version 450
+// (claysong) The last screen effect's picture back into the game's (gpu/vk/vk_effects.cpp): kept finite and not below 0
+// (a NaN would spread through the frames: the renderer's float outputs rule), and square-root encoded again for the
+// gameplay upscale's input (kRoot on). FX_RGBA16F: the RGBA16F scene's picture (a mod's, vk_menu.h scene_rgba16f), else B10G11R11.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D src;
+#ifdef FX_RGBA16F
+layout(binding = 1, rgba16f) uniform writeonly image2D dst;
+#else
+layout(binding = 1, r11f_g11f_b10f) uniform writeonly image2D dst;
+#endif
+layout(push_constant) uniform P { ivec2 size; } pc;
+layout(constant_id = 0) const bool kRoot = false;
+void main() {
+    const ivec2 g = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(g, pc.size))) return;
+    vec3 c = texelFetch(src, g, 0).rgb;
+    c = mix(c, vec3(0.0), isnan(c));
+    c = clamp(c, vec3(0.0), vec3(65000.0));
+    if (kRoot) c = sqrt(c);
+    imageStore(dst, g, vec4(c, 1.0));
+}

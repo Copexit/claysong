@@ -1,0 +1,61 @@
+# storage.saves: the saves the game plays with, the player's own or a mod's own save folder (Modding API spec 9.6, its
+# "save profiles"; "profile" alone is the launcher's now: docs/dev/reference/profiles.md). Game side: api::profiles (the
+# choice at game_init, the host's hos_saves_profile) and api::services::store; the fake game:
+# game/crates/modtool/src/testing_game/; for authors: docs/modding/storage.md#a-mods-own-save-folder.
+
+[namespace]
+name = "storage.saves"
+since = "0.1"
+doc = """The saves the game plays with: the player's own saves, byte for byte what the unmodded game and the emulators \
+read, or a mod's own save folder. A mod that declares `saves = "separate"` in mod.toml (one that changes \
+progression: a randomizer, a new quest), or that holds `save.flags`, plays in a save folder of its own, so the \
+player's own saves are never opened; `profile(name)` gives it one per seed or room. The folder is chosen when the game \
+starts, before it reads a save, so a change applies at the next start. (The names `profile` and `SaveProfile` are the \
+API's; the guide calls it a mod's own save folder, as a profile is the launcher's.) See the \
+[storage guide](storage.md#a-mods-own-save-folder)."""
+
+[[function]]
+name = "profile"
+since = "0.1"
+permission = "storage"
+contexts = ["mod"]
+doc = """Chooses the save folder this mod plays in from the next start: its own save folder with that name (one per \
+seed or room: `"seed-12"`), or with `""` its base one. Kept with the player's saves folder, so it holds for every later \
+start until changed. The running game keeps the save folder it started in: the return value says whether that already \
+is the one asked for. A ContextError for a mod that plays in the player's own saves (no `saves = "separate"`, no \
+`save.flags`)."""
+params = [{ name = "name", type = "string", doc = "1 to 64 characters of a-z, A-Z, 0-9, `-`, `_` and `.`, not beginning or ending with `.`; `\"\"` for the mod's base save folder." }]
+returns = { type = "bool", doc = "True when the game plays in that save folder now; false when it applies at the next start." }
+throws = ["ContextError"]
+
+[[function]]
+name = "current"
+since = "0.1"
+permission = "storage"
+contexts = ["mod"]
+doc = "The saves the game plays with (the player's own, or a mod's own save folder), as chosen when the game started."
+returns = { type = "SaveProfile", doc = "The save folder, a fresh record." }
+
+[[function]]
+name = "start"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """What this start of the game opens on: the most recent save (the one the title screen's file list opens on), \
+and the save slot the launcher chose for this start alone (its save picker), if any: a skip of the title screen \
+(the Skip title screen mod) follows it. Read from the saves folder at each call."""
+returns = { type = "SaveStart", doc = "The start, a fresh record." }
+
+[[function]]
+name = "titleSkip"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """This run's title skip: the run starts in a save with no title screen, file list or check and no presses, \
+while the system mod's `system.titleSkip` toggle is on at the start (Skip title screen's); the launcher's \
+slot (`HOS_START_SLOT`) alone starts none. The game's title graph (`Sequence/NormalTitle.module.ainb`) is served changed so that its \
+save branch goes from the title's setup straight to the saved-game load, and once the title has started the save is \
+picked as the file list's card picks it; the game then loads it its own way. The save is the launcher's slot, else \
+the newest one the file list can load (slot_00 to slot_05 with its `progress.sav` and `caption.sav`). `none` when \
+no skip was asked for; `refused` (`why` says why) when nothing changed and the title shows."""
+returns = { type = "TitleSkip", doc = "The skip's state now, a fresh record." }

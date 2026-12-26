@@ -1,0 +1,9 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "test/caller-opt"
+name = "Caller opt"
+version = "1.0.0"
+api = "0.1"
+runtime = "js"
+entry = "main.js"
+permissions = ["discord.status"]
+dependencies = ["? system/discord"]

@@ -1,0 +1,16 @@
+[package]
+name = "mod-manifest"
+description = "A mod folder's manifest file found and read: mod.toml, read as its JSON value"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde_json.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

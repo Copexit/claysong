@@ -1,0 +1,67 @@
+[package]
+name = "claysong-game"
+description = "game/game.h's functions: start-up, the frame, input, the control bridge, menu rows, post-process passes and the world layer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+guest.workspace = true
+host-sys.workspace = true
+game-core.workspace = true
+cloth.workspace = true
+occ-raster.workspace = true
+game-sites.workspace = true
+api.workspace = true
+key-names.workspace = true
+# (a mod's screen effects compiled from its GLSL when it asks for them: shaderc, glslang inside)
+effect-compiler.workspace = true
+# (UI's thread and its C frame: game/DESIGN.md, "The mods' UI in Rust")
+game-ui.workspace = true
+profile-mods.workspace = true
+content.workspace = true
+script.workspace = true
+serde_json.workspace = true
+# (the player's settings file, settings.toml: src/settings_file.rs)
+toml.workspace = true
+thiserror.workspace = true
+# (the native system mods, each game/mods/<name> with a Cargo.toml: build.rs makes the registry of them, src/registry.rs;
+# tests/registry.rs holds this list to the folders)
+sysmod-camera-centering.workspace = true
+sysmod-cheats.workspace = true
+sysmod-hdr.workspace = true
+sysmod-grass.workspace = true
+sysmod-scene.workspace = true
+sysmod-shadows.workspace = true
+sysmod-prompts.workspace = true
+sysmod-sprint-walk.workspace = true
+sysmod-voice-language.workspace = true
+sysmod-widescreen.workspace = true
+
+[build-dependencies]
+# (the manifest's reader alone, no runtime: build.rs checks each built-in mod's mod.json with it)
+api = { path = "../api", default-features = false }
+# (the built-in Rust mods' folders, walked once: schema::system_mods::native_folders)
+schema.workspace = true
+
+[dev-dependencies]
+game-ui = { workspace = true, features = ["reference"] }
+host-sys = { workspace = true, features = ["fake"] }
+guest = { workspace = true, features = ["fake"] }
+game-sites = { workspace = true, features = ["fake"] }
+
+# (builder_connection.rs: a download's memory file sent beside its request, SCM_RIGHTS)
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+# (the tests' fake builder: a SOCK_SEQPACKET pair, as the builder's, src/builder_connection/testing.rs; and the real
+# builder's channel, served by build_driver over build_core's, for the control bridge's hand-over end to end)
+[target.'cfg(unix)'.dev-dependencies]
+libc.workspace = true
+build-core.workspace = true
+build-driver.workspace = true
+
+[lints]
+workspace = true

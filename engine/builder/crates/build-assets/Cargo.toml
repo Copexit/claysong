@@ -1,0 +1,33 @@
+[package]
+name = "build-assets"
+description = "The finish stage's files: the button prompts, the texts, the icon, the pipeline lists and the shader list"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+re_rav1d.workspace = true
+matroska-demuxer.workspace = true
+ab_glyph_rasterizer.workspace = true
+build-core.workspace = true
+crc32fast.workspace = true
+flate2.workspace = true
+game-files.workspace = true
+lzma-rs.workspace = true
+png.workspace = true
+ruzstd.workspace = true
+serde.workspace = true
+sha1_smol.workspace = true
+serde_json.workspace = true
+# (the share's read of settings.toml, and of the built-in mods' choices: src/share.rs)
+toml.workspace = true
+ttf-parser.workspace = true
+zune-jpeg.workspace = true
+
+[dev-dependencies]
+# (a dependency reaches the host's functions, which a test has not: the stand-in, as the game's own crates' tests take)
+host-sys = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

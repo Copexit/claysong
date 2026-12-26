@@ -1,0 +1,20 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/turbo-remap"
+name = "Turbo Remap"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["input.read", "input.write"]
+requires = ["input.action", "input.pad.state", "input.pad.intercept", "input.press", "input.rumble"]
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "turbo"
+type = "keybind"
+label = "Hold for turbo A"
+default = "T"
+pad = "zl+zr"

@@ -1,0 +1,22 @@
+{
+ "Game": "遊戲",
+ "Renderer": "渲染器",
+ "GPU present": "GPU 呈現",
+ "Pacing": "幀節奏",
+ "Render thread": "算繪執行緒",
+ "GPU fence": "GPU 柵欄",
+ "Game's main thread": "遊戲主執行緒",
+ "Recording": "錄製",
+ "GPU slot": "GPU 槽位",
+ "Idle": "閒置",
+ "Waiting on": "等待",
+ "in parallel": "平行",
+ "GPU": "GPU",
+ "GPU time": "GPU耗時",
+ "Shaders built": "著色器建置",
+ "Draws left out": "省略的繪製",
+ "Base %.0f": "基礎 %.0f",
+ "Base %.0f, %s": "基礎 %.0f, %s",
+ "NR time": "NR耗時",
+ "NR VRAM": "NR VRAM"
+}

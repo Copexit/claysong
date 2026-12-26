@@ -1,0 +1,47 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/text"
+name = "Text speed and size"
+version = "2.0.0"
+description = "How fast the letters of dialogue, GuideWisp and signs appear, and how large they are drawn."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["hooks.unsafe"]
+snapshot = { speed = "f32", size = "f32" }
+system = { enabled = "always" }
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "text_speed"
+type = "choice"
+label = "Text speed"
+help = "How fast the letters of dialogue and other messages appear."
+options = ["Normal", "2x", "4x", "Instant"]
+default = 0
+place = { tab = "gameplay", order = 320, before = "bug_report" }
+store = "options"
+legacyId = 5
+presetExempt = true
+hints = [
+  "The game's own pace, with its pauses.",
+  "Twice as fast.",
+  "Four times as fast.",
+  "Each page at once, as pressing A does.",
+]
+
+[[settings]]
+id = "text_size"
+type = "choice"
+label = "Text size"
+help = "How large the text of dialogue, GuideWisp and signs is drawn."
+options = ["Original", "110%", "125%", "150%", "175%"]
+default = 0
+place = { tab = "gameplay", order = 330, before = "bug_report" }
+store = "options"
+legacyId = 10
+presetExempt = true
+hints = ["The game's original size.", "A little larger.", "Larger.", "Much larger.", "Largest."]

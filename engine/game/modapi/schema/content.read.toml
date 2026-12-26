@@ -1,0 +1,125 @@
+# content.read (claysong/content's `read`): facts from the game's data as the mods left it (spec 9.3's content.read): a
+# row of one of the game's tables by its key, a text by its label, an actor's display name. Read on the host's reader
+# thread from the files the RomFS layers serve after the mods' changes (api::services::content over content::read; the
+# reader is longshot-game::reader),
+# each file read once a start and kept; every call answers with a Promise. Docs: docs/modding/content.md#reading-the-games-data,
+# docs/dev/reference/content.md#reading-the-merged-data. The fake game: game/crates/modtool/src/testing_game/ (game.contentData).
+
+[namespace]
+name = "content.read"
+since = "0.1"
+doc = """Facts from the game's data as it is played, after every mod's changes: rows of its tables, texts by label, \
+actors' names. Facts of play, not the game's files: what is read is a value, never bytes. Each answers with a \
+Promise: the first read of a table or a language's texts in a session reads and keeps that file (on a thread of the \
+host's, never the game's), so later reads answer at the next frame. Needs `content.read`."""
+
+[[function]]
+name = "row"
+since = "0.1"
+permission = "content.read"
+contexts = ["mod"]
+doc = """A row of one of the game's tables (`RSDB/<table>.Product.<n>.rstbl.byml.zs`: `ActorInfo`, `GameActorInfo`, \
+`PouchActorInfo`, `Location`...) by its key (`__RowId`, an actor's name in the actor tables), as a value: \
+dictionaries as objects, arrays as arrays, numbers and strings as they are (a 64-bit number past 2^53 as its decimal \
+text; a hash map's keys as decimal text; binary data as null). Null when the table has no such row; a table the game \
+does not have is UnknownNameError. A mod's own actor is named by its id too (`:id`, `owner/name:id`)."""
+params = [
+  { name = "table", type = "string", doc = "The table's name: letters and digits, as `ActorInfo`." },
+  { name = "key", type = "string", doc = "The row's key: `Enemy_Octorok`." },
+]
+returns = { type = "value", async = true, doc = "The row, or null." }
+throws = ["UnknownNameError"]
+# (a table the game does not have: UnknownNameError with list "tables" and value the argument `table`)
+unknown_name = { list = "tables", param = "table" }
+ts = "row(table: string, key: string): Promise<Value | null>"
+
+[[function]]
+name = "text"
+since = "0.1"
+permission = "content.read"
+contexts = ["mod"]
+doc = """A text by its label in one of the game's message files (`ActorMsg/Enemy.msbt`), in the game's language or \
+another, as plain text: the game's control tags (colours, icons, the player's name) left out. Null when the file has \
+no such label; a message file the language's archive lacks is null too. A language the game has no archive of is \
+ArgumentError."""
+params = [
+  { name = "file", type = "string", doc = "The message file in the text archive: `ActorMsg/PouchContent.msbt`." },
+  { name = "label", type = "string", doc = "Its label: `Obj_Rupee_Blue_Name`." },
+  { name = "options", type = "ReadTextOptions", optional = true, doc = "The language; left out, the game's own." },
+]
+returns = { type = "value", async = true, doc = "The text, or null." }
+ts = "text(file: string, label: string, options?: ReadTextOptions): Promise<string | null>"
+
+[[function]]
+name = "actorName"
+since = "0.1"
+permission = "content.read"
+contexts = ["mod"]
+doc = """An actor's display name, as the game names it to the player (`Enemy_Octorok`: "Octorok"): its `_Name` label in \
+`ActorMsg/PouchContent.msbt`, else `ActorMsg/Enemy.msbt`, else `ActorMsg/Npc.msbt`. Null when none of them names it \
+(most objects have no name). A mod's own actor or item by its id too (`:id`, `owner/name:id`)."""
+params = [
+  { name = "actor", type = "string", doc = "The actor's game name: `Enemy_Octorok`, `Obj_Rupee_Blue`." },
+  { name = "options", type = "ReadTextOptions", optional = true, doc = "The language; left out, the game's own." },
+]
+returns = { type = "value", async = true, doc = "The name, or null." }
+ts = "actorName(actor: string, options?: ReadTextOptions): Promise<string | null>"
+
+[[function]]
+name = "mapName"
+since = "0.1"
+permission = "content.read"
+contexts = ["mod"]
+doc = """A map's place name, as the game names it to the player in its language (`ForestFolkForest_Child`: the place's name \
+the game shows on its map screen): the label of the map's name in `LocationMsg/Location.msbt`, with `_MQ`, then \
+`_Alternative`, then `_Child` or `_Adult` taken off its end; else the label of the `Banc/` folder its files are in (a \
+boss's room is named by the place it is in). Null when neither has a label: show the map's own name then."""
+params = [
+  { name = "map", type = "string", doc = "The map's name, as `state().map` names it: `ForestFolkForest_Child`, `GohmaStage`." },
+  { name = "options", type = "ReadTextOptions", optional = true, doc = "The language; left out, the game's own." },
+]
+returns = { type = "value", async = true, doc = "The name, or null." }
+ts = "mapName(map: string, options?: ReadTextOptions): Promise<string | null>"
+
+[[function]]
+name = "component"
+since = "0.1"
+permission = "content.read"
+contexts = ["mod"]
+doc = """An actor's component parameters as the actor has them (`component("Enemy_Octorok", "Life")`): the file its \
+reference names (through the actor's parents' parameters), with what that file inherits from its own parents filled in, \
+as a value (the rules of `row`). A value that names another file of the actor's pack \
+(`"Work/Life/LifeParameters/...gyml"`) is that file's values in its place, four files deep at most, so a path read \
+here (`LifeParameters.MaxLife`) is the path `content.actor`'s `components` changes (`"LifeParameters/MaxLife"`). Null \
+when the actor has no pack, no such component, or takes it away. For a mod that sets values relative to the game's: \
+read here, keep the value (`storage`), and declare the change in the content module at the next start. A mod's own \
+actor by its id too (`:id`, `owner/name:id`)."""
+params = [
+  { name = "actor", type = "string", doc = "The actor's game name: `Enemy_Octorok`." },
+  { name = "name", type = "string", doc = "The component's reference, with or without `Ref`: `Life`, `DropRef`, `CppExecutorParam`." },
+]
+returns = { type = "value", async = true, doc = "The component's values, or null." }
+ts = "component(actor: string, name: string): Promise<Value | null>"
+
+
+[[function]]
+name = "placements"
+since = "0.1"
+permission = "content.read"
+contexts = ["mod"]
+doc = """The actors placed in one of the game's maps (its `Banc/.../<map>_Dynamic` and `_Static` files, as the layers \
+serve them after the mods' changes, a mod's own `content.place` among them), each with its placement id (the id \
+`items.checked` names a check by, and `rules.rewards` takes), its actor, its position and its placement's parameters \
+(its `Dynamic`: a chest's `Drop__DropActor`). For a randomizer or a tracker that names the game's checks from the \
+player's own game at run time, never from a table of ids. `options.param` keeps only the placements whose parameters \
+have that key. Null when the game has no map of that name. Each call reads the map's files again (on the host's \
+reader thread): read a map once and keep what you need. A map's placements are at most 8 MiB as JSON together: past it \
+the read is LimitError (read fewer, by `options.param` or `options.actor`); a map's file that cannot be read or is \
+broken is HostError. Either refuses the whole map, never a part of it."""
+params = [
+  { name = "map", type = "string", doc = "The map's name, as `state().map` names it: `ForestFolkForest_Child`, `InsideTheDekuTree`, `GohmaStage`." },
+  { name = "options", type = "PlacementsOptions", optional = true, doc = "A filter; left out, every placement." },
+]
+returns = { type = "value", async = true, doc = """The placements, or null: each `{ id, actor, layer, file, position, params }`, `id` 16 lower-case hex digits, `actor` its `Gyaml`, `layer` `dynamic` or `static`, `file` its map file in the RomFS (what `content.change` names), `name` its placement's `Name` when it has one (a Hint Stone's is its message's label in `EventFlowMsg/GossipStone.msbt`), `position` `[x, y, z]` in the map's units (those of `content.place`), `params` its `Dynamic` as `row` gives values (`{}` when it has none).""" }
+throws = ["LimitError"]
+ts = "placements(map: string, options?: PlacementsOptions): Promise<{ id: string; actor: string; layer: \"dynamic\" | \"static\"; file: string; name?: string; position: [number, number, number]; params: Value }[] | null>"

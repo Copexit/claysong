@@ -1,0 +1,11 @@
+[package]
+name = "named-enum"
+description = "named_enum!: name(), by_name() and ALL for a field-less enum from one list of its variants and names"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true

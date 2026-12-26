@@ -1,0 +1,233 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/developer"
+name = "Developer"
+version = "1.0.0"
+description = "The Debug tab's renderer and recording settings: threads, caches, Intel's compiler, input recording and the pipeline list."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = []
+system = { enabled = "always", required = true }
+
+[[settings]]
+id = "autosave:"
+type = "toggle"
+default = true
+label = "Autosave"
+help = "Turning it off skips supported autosaves. You can still save manually. Turning Enable cheats on turns it off."
+store = "options"
+presetExempt = true
+abi = ["renderer", "host"]
+place = { tab = "debug", after = "cheats", order = 50 }
+
+[[settings]]
+id = "skip_cinematics"
+type = "toggle"
+default = false
+label = "Skip cinematics"
+help = "Automatically skips in-game Dm_* cutscenes after a short fade-in grace period, leaving map transitions (Dm_SY_BancChange*), NPC dialogues, and the title screen untouched."
+store = "options"
+presetExempt = true
+abi = ["host"]
+place = { tab = "debug", after = "autosave:", order = 60 }
+
+[[settings]]
+id = "frame_pacing"
+hintWhen = [
+  { when = "value != 0", text = "At an even interval: less stutter, at up to one frame of delay. Frame generation's fixed multipliers show each frame at its own time." },
+  { when = "value == 0", text = "As soon as it is ready. Frame generation's fixed multipliers show each frame at its own time." },
+]
+type = "toggle"
+label = "Frame pacing"
+help = "When each frame is shown."
+store = "options"
+abi = ["renderer"]
+place = { tab = "debug", after = "save_pipeline_list", order = 10 }
+
+[[settings]]
+id = "astc_as_rgba8"
+type = "toggle"
+label = "ASTC as RGBA8"
+help = "Big ASTC textures kept as decoded RGBA8 instead of re-encoded to BC3: a workaround for texture artifacts seen on some AMD cards (issues 57 and 1006). Takes far more video memory. Applies after restart."
+store = "options"
+restart = true
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "debug", after = "save_pipeline_list", order = 70 }
+
+[[settings]]
+id = "record_input"
+type = "button"
+label = "Record input"
+help = "Records everything your input does to the game from Hero's next update until you stop it: the controller, motion, the mouse camera and the cheats' teleports and switches. For tests and bug reports: Play recording gives it back. The file goes in your folder, recordings."
+verb = "Record"
+place = { tab = "debug", section = "input_recording" }
+
+[[settings]]
+id = "drift_correction"
+type = "choice"
+options = ["Off", "Every update", "Every second", "Every 5 s"]
+hints = [
+  "Off: a replay puts nothing back, so it shows exactly where the game first goes its own way.",
+  "Hero and the camera are put back on the recording at every update while Hero is within 1 m of it.",
+  "Hero and the camera are put back on the recording once a second while Hero is within 1 m of it.",
+  "Hero and the camera are put back on the recording every 5 seconds while Hero is within 1 m of it.",
+]
+default = 1
+label = "Drift correction"
+help = "How often a replay puts Hero and the camera back on the recording while they are close to it. The game does not always run the same twice; Off shows where it first goes its own way."
+store = "options"
+presetExempt = true
+abi = ["renderer", "host"]
+place = { tab = "debug", section = "input_recording" }
+
+[[settings]]
+id = "stop_playback"
+type = "button"
+label = "Stop playback"
+help = "Stops the recording playing now: the game is yours again from the next frame."
+verb = "Stop"
+place = { tab = "recordings", order = 5 }
+
+[[settings]]
+id = "last_recording"
+type = "button"
+label = "Last recording"
+help = "The recording made last (this run's, or after a restart your folder's newest), from where it started."
+verb = "Play"
+place = { tab = "recordings", order = 10 }
+
+[[settings]]
+id = "intel_shader_compiles"
+type = "choice"
+options = ["Auto", "Side by side", "One at a time"]
+needs = "intel"
+label = "Intel shader compiles"
+help = "Intel graphics: how many shaders Intel's compiler is given at once. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "debug", after = "save_pipeline_list", order = 80 }
+
+[[settings]]
+id = "intel_quick_compute_builds"
+type = "toggle"
+default = true
+label = "Intel quick compute builds"
+help = "Intel graphics, shaders one at a time: a pass over the scene (its light, its exposure) is built first without the compiler's optimizer, in seconds instead of minutes, and drawn with until the optimized one is ready. Changes at once."
+store = "options"
+presetExempt = true
+needs = "intel"
+abi = ["renderer"]
+place = { tab = "debug", after = "save_pipeline_list", order = 90 }
+
+[[settings]]
+id = "save_pipeline_list"
+textWhen = [
+  { when = "status.pipelineList == 2", text = "Saved" },
+  { when = "status.pipelineList == 3", text = "Not saved" },
+  { text = "Save" },
+]
+type = "button"
+label = "Save my pipeline list"
+help = "Helps remove first-load stutter for everyone: saves the pipelines your play built (shader hashes and draw state, no game data) with a filled-in report as a zip in Downloads, copies the report and opens the \"Submit your pipelines\" issue. Attach the zip there and paste the report. Nothing is uploaded for you."
+verb = "Save"
+place = { tab = "debug", section = "developer" }
+
+[[settings]]
+id = "weak_laptop"
+textWhen = [
+  { when = "start.laptopApplied", text = "Applied" },
+]
+type = "button"
+label = "Set up for a weak laptop"
+help = "For integrated graphics with 4 CPU threads or fewer (an i3 laptop's UHD Graphics): Render resolution 33% with the game's own upscaler, the plain window scale without sharpening, the handheld profile, smaller textures, Intel's shaders one at a time and quick compute builds. The handheld profile applies after a restart."
+verb = "Apply"
+needs = "laptop"
+place = { tab = "debug", after = "save_pipeline_list", order = 100 }
+
+[[settings]]
+id = "descriptor_reuse"
+type = "toggle"
+default = true
+label = "Descriptor reuse"
+help = "A draw keeps its descriptors while the texture slots it samples are unchanged, so streaming elsewhere in the game no longer rebuilds every set each frame. Changes at once."
+store = "options"
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "debug", after = "save_pipeline_list", order = 30 }
+
+[[settings]]
+id = "sampler_cache"
+type = "toggle"
+label = "Sampler cache"
+help = "What a sampler holds is kept beside it on the replay thread, so resolving a sampler that was not registered anew takes no lock. Helps while the game streams textures. Changes at once."
+store = "options"
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "debug", after = "save_pipeline_list", order = 40 }
+
+[[settings]]
+id = "threaded_rendering"
+hintWhen = [
+  { when = "env.RX_VK_ASYNC", text = "%s is set: it chooses for this run.", vars = ["'RX_VK_ASYNC'"] },
+  { when = "env.RX_VK_RECORDER", text = "%s is set: it chooses for this run.", vars = ["'RX_VK_RECORDER'"] },
+]
+type = "choice"
+options = ["Auto", "On", "Off"]
+hints = [
+  "On with 4 or more processor cores for the game, Off with fewer or where ruled out (recorder thread alone with 6 or more when buffer pools have no mirrors).",
+  "The picture is drawn on threads of its own while the game goes on to its next frame. Still being tested: it can show flashes.",
+  "The picture is drawn on the game's own thread, as before.",
+]
+label = "Threaded rendering"
+help = "Draws the picture on threads of its own, beside the game's, on a processor with threads to spare. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "debug", after = "save_pipeline_list", order = 20 }
+
+[[settings]]
+id = "present_queue"
+type = "toggle"
+label = "Present queue"
+help = "The presents on a GPU queue of their own, beside the game's: frame generation's frames more even with V-Sync Off on some cards, the GPU lost with frame generation on others (an RTX 5080). Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "debug", after = "save_pipeline_list", order = 60 }
+
+[[settings]]
+id = "game_queue_priority"
+type = "choice"
+options = ["Off", "Low"]
+hints = [
+  "No priority asked: the game's GPU work at the driver's own, as on every PC by default.",
+  "With NVIDIA's driver on Windows and frame generation at 2x or more at the start: its frames more even, but the game much slower while another program uses the GPU. Nothing is asked elsewhere.",
+]
+label = "Game queue priority"
+help = "The GPU priority asked for the game's own work. Low can make frame generation's frames more even with NVIDIA's driver on Windows, at a large cost while another program uses the GPU. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "debug", after = "save_pipeline_list", order = 5 }
+
+# (the device policy's rules over this PC's defaults, each a switch before: hidden, set for a run with LONGSHOT_SET, gpu/vk/device_policy.h device_policy_settings)
+
+[[settings]]
+id = "robust_buffers"
+switch = "RX_VK_ROBUST"
+type = "choice"
+options = ["Auto", "Off", "On"]
+hints = ["On, on every card.", "Can be faster on some NVIDIA cards.", "Always on."]
+label = "Robust buffers"
+help = "Bounds-checked buffer reads: a read past a buffer's end is dropped instead of stopping the GPU. Applies after a restart."
+store = "options"
+restart = true
+presetExempt = true
+abi = ["renderer"]
+place = { tab = "debug", after = "save_pipeline_list", order = 50 }

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="setups_title">Configuraciones preparadas</string>
+    <string name="setups_row_detail">Sombreadores preparados para cada configuración gráfica</string>
+    <string name="setups_current">Actual</string>
+    <string name="setups_ready">Lista</string>
+    <string name="setups_partial">Sin terminar</string>
+    <string name="setups_stale">Ya no se puede usar</string>
+    <string name="setups_other">Otros ajustes</string>
+    <string name="setups_used">%1$s usados · %2$s libres</string>
+    <string name="setups_detail">%1$s · %2$s · último uso %3$s</string>
+    <string name="setups_empty">Aún no hay configuraciones preparadas.</string>
+    <string name="setups_cleanup">Limpiar</string>
+    <string name="setups_cleanup_confirm">¿Quitar %1$d configuraciones que no se pueden usar y liberar %2$s?</string>
+    <string name="setups_delete">Eliminar</string>
+    <string name="setups_finish">Terminar</string>
+    <string name="setups_delete_confirm">¿Eliminar esta configuración? Libera %1$s.</string>
+    <string name="setups_delete_current_confirm">¿Eliminar la configuración con la que juegas? Tendrás que volver a prepararla antes de jugar (entre 1 y 1,5 horas).</string>
+    <string name="setups_import">Importar desde un PC</string>
+    <string name="setups_imported">Configuración importada.</string>
+    <string name="setups_import_missing">No se encontró ninguna configuración preparada en esta carpeta.</string>
+    <string name="setups_import_bad_key">Esta configuración se hizo para otros ajustes u otra versión de la app.</string>
+    <string name="setups_import_bad_driver">Esta configuración se hizo para otro controlador gráfico.</string>
+    <string name="setups_auto_cleaned">Se quitaron %1$s de configuraciones que ya no se podían usar.</string>
+    <string name="setups_lru_removed">Quedaba poco espacio, así que se quitó la configuración de %1$s.</string>
+</resources>

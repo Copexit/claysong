@@ -1,0 +1,23 @@
+[package]
+name = "edits"
+description = "The changes Claysong makes to the game's functions (hook sites, the game's patches, entry hooks) as edits of the mid IR"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+a64.workspace = true
+cfg.workspace = true
+image.workspace = true
+mir.workspace = true
+sha1_smol.workspace = true
+sites.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# (a dependency reaches the host's functions, which a test has not: the stand-in, as the game's own crates' tests take)
+host-sys = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

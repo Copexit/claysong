@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://claysong.example/schema/manifest.schema.json",
+  "title": "Claysong Signed Release Manifest",
+  "description": "Schema for signed Claysong release manifests used by the in-app updater, F-Droid index generator, and mirror failover pipeline.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "release_version",
+    "version_code",
+    "engine_abi_version",
+    "pack_format_version",
+    "min_app_version",
+    "published_at",
+    "artifacts",
+    "mirrors",
+    "mirror_list_version",
+    "announcements",
+    "rollout_pct",
+    "rollback_to_version",
+    "changelog_md"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Manifest schema version. Increment for breaking changes or future TUF role extensions."
+    },
+    "release_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([+-][0-9A-Za-z.-]+)?$",
+      "description": "Semantic version of this release (e.g. 0.1.0)."
+    },
+    "version_code": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Strictly monotonic Android versionCode used for downgrade protection."
+    },
+    "engine_abi_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "ABI version of the native engine libraries."
+    },
+    "pack_format_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Expected user-built pack format version. A mismatch triggers a local pack rebuild prompt."
+    },
+    "min_app_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([+-][0-9A-Za-z.-]+)?$",
+      "description": "Minimum installed app version required to apply this update directly."
+    },
+    "published_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC RFC 3339 timestamp when the release manifest was published."
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["apk"],
+      "properties": {
+        "apk": {
+          "$ref": "#/$defs/artifact"
+        },
+        "delta_patch": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/delta_patch_artifact" }
+          ]
+        },
+        "turnip_driver": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/driver_artifact" }
+          ]
+        }
+      }
+    },
+    "mirrors": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Ordered list of release mirrors tried sequentially during failover.",
+      "items": {
+        "$ref": "#/$defs/mirror"
+      }
+    },
+    "mirror_list_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Monotonic version of the mirror list. Updatable through any verified manifest."
+    },
+    "announcements": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nostr_pubkey": {
+          "type": ["string", "null"],
+          "pattern": "^(npub1[0-9a-z]+|[0-9a-f]{64})$",
+          "description": "Nostr public key (npub or 64-char hex) publishing signed release notes."
+        },
+        "matrix_room": {
+          "type": ["string", "null"],
+          "description": "Matrix room alias or ID for release announcements."
+        },
+        "rss_url": {
+          "type": ["string", "null"],
+          "format": "uri",
+          "description": "RSS or Atom feed URL for release announcements."
+        }
+      }
+    },
+    "rollout_pct": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Staged rollout percentage (0 to 100)."
+    },
+    "rollback_to_version": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([+-][0-9A-Za-z.-]+)?$",
+      "description": "Recommended previous release version for rollback if a regression is discovered."
+    },
+    "changelog_md": {
+      "type": "string",
+      "description": "Release changelog in Markdown format."
+    }
+  },
+  "$defs": {
+    "sha256_hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "size", "url_path"],
+      "properties": {
+        "sha256": { "$ref": "#/$defs/sha256_hex" },
+        "size": { "type": "integer", "minimum": 1 },
+        "url_path": { "type": "string", "minLength": 1 },
+        "filename": { "type": "string", "minLength": 1 },
+        "abi": { "type": "string", "default": "arm64-v8a" }
+      }
+    },
+    "delta_patch_artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sha256",
+        "size",
+        "url_path",
+        "patch_format",
+        "base_version_code",
+        "base_sha256",
+        "target_sha256"
+      ],
+      "properties": {
+        "sha256": { "$ref": "#/$defs/sha256_hex" },
+        "size": { "type": "integer", "minimum": 1 },
+        "url_path": { "type": "string", "minLength": 1 },
+        "patch_format": {
+          "type": "string",
+          "enum": ["zstd", "bsdiff"]
+        },
+        "base_version_code": { "type": "integer", "minimum": 1 },
+        "base_sha256": { "$ref": "#/$defs/sha256_hex" },
+        "target_sha256": { "$ref": "#/$defs/sha256_hex" }
+      }
+    },
+    "driver_artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "size", "url_path", "driver_version"],
+      "properties": {
+        "sha256": { "$ref": "#/$defs/sha256_hex" },
+        "size": { "type": "integer", "minimum": 1 },
+        "url_path": { "type": "string", "minLength": 1 },
+        "driver_version": { "type": "string", "minLength": 1 },
+        "vulkan_api": { "type": "string" },
+        "min_adreno_gen": { "type": "integer", "minimum": 6 }
+      }
+    },
+    "mirror": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "base_url"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["github", "forgejo", "https_cdn", "ipfs_gateway", "bt_webseed"]
+        },
+        "name": { "type": "string", "minLength": 1 },
+        "base_url": { "type": "string", "format": "uri" },
+        "cid": { "type": ["string", "null"] },
+        "magnet": { "type": ["string", "null"] },
+        "enabled": { "type": "boolean", "default": true }
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+[package]
+name = "profile-mods"
+description = "The Mod API's part of a launcher profile: profile.json's mods, the profile's trust file and mods folder, the switches they stand for, and their stamp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+launcher-profile.workspace = true
+mods-stamp.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+
+[lints]
+workspace = true

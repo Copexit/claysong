@@ -1,0 +1,16 @@
+[package]
+name = "mods-stamp"
+description = "The mods a game was built with, as the builder stamps them into the game folder's record and the game checks them: one canonical list, its hash, and what changed since"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

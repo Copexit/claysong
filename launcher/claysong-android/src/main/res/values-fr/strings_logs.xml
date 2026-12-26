@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="logs_title">Journaux</string>
+    <string name="logs_row_detail">Le journal de chaque session de jeu, à partager ou supprimer</string>
+    <string name="logs_note">Le journal de chaque session de jeu est conservé ici (les 40 plus récents et l\'actuel). Un journal peut être partagé pour signaler un problème. Les journaux sont partagés tels quels.</string>
+    <string name="logs_export_all">Exporter tous les journaux</string>
+    <string name="logs_export_progress">Compression %1$d sur %2$d</string>
+    <string name="logs_empty">Aucune session de jeu pour l\'instant.</string>
+    <string name="logs_latest">Le plus récent</string>
+    <string name="logs_end_crash">Terminée de façon inattendue</string>
+    <string name="logs_end_device_lost">Périphérique GPU perdu</string>
+    <string name="logs_end_low_memory">Fermée par manque de mémoire</string>
+    <string name="logs_share">Partager</string>
+    <string name="logs_delete">Supprimer</string>
+    <string name="logs_delete_confirm">Supprimer le journal du %1$s ?</string>
+    <string name="logs_failed">Le journal n\'a pas pu être partagé : %1$s</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="setups_title">Configurações preparadas</string>
+    <string name="setups_row_detail">Shaders preparados para cada configuração gráfica</string>
+    <string name="setups_current">Atual</string>
+    <string name="setups_ready">Pronta</string>
+    <string name="setups_partial">Não terminada</string>
+    <string name="setups_stale">Não pode mais ser usada</string>
+    <string name="setups_other">Outros ajustes</string>
+    <string name="setups_used">%1$s usados · %2$s livres</string>
+    <string name="setups_detail">%1$s · %2$s · último uso %3$s</string>
+    <string name="setups_empty">Ainda não há configurações preparadas.</string>
+    <string name="setups_cleanup">Limpar</string>
+    <string name="setups_cleanup_confirm">Remover %1$d configurações que não podem ser usadas e liberar %2$s?</string>
+    <string name="setups_delete">Excluir</string>
+    <string name="setups_finish">Concluir</string>
+    <string name="setups_delete_confirm">Excluir esta configuração? Isso libera %1$s.</string>
+    <string name="setups_delete_current_confirm">Excluir a configuração com que você joga? Vai ser preciso prepará-la de novo antes de jogar (cerca de 1 a 1,5 hora).</string>
+    <string name="setups_import">Importar de um PC</string>
+    <string name="setups_imported">Configuração importada.</string>
+    <string name="setups_import_missing">Nenhuma configuração preparada foi encontrada nesta pasta.</string>
+    <string name="setups_import_bad_key">Esta configuração foi feita para outros ajustes ou outra versão do app.</string>
+    <string name="setups_import_bad_driver">Esta configuração foi feita para outro driver gráfico.</string>
+    <string name="setups_auto_cleaned">%1$s de configurações que não podiam mais ser usadas foram removidos.</string>
+    <string name="setups_lru_removed">O espaço livre estava baixo, então a configuração de %1$s foi removida.</string>
+</resources>

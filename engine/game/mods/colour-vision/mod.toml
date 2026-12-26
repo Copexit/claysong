@@ -1,0 +1,27 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/colour-vision"
+name = "Colour vision"
+version = "1.1.0"
+description = "Recolours the finished picture for red-green or blue-yellow colour vision deficiency."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+requires = ["gfx.outputEffect"]
+permissions = ["gfx.shader"]
+system = { enabled = "always" }
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "colour_vision"
+type = "choice"
+label = "Colour vision correction"
+help = "Recolours the picture for red-green or blue-yellow colour vision deficiency. Changes apply immediately."
+options = ["Off", "Protan (red-green)", "Deutan (red-green)", "Tritan (blue-yellow)"]
+default = 0
+place = { tab = "graphics", section = "accessibility", order = 0 }
+store = "options"
+presetExempt = true

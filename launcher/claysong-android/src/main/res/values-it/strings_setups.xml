@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="setups_title">Configurazioni preparate</string>
+    <string name="setups_row_detail">Shader preparati per ogni configurazione grafica</string>
+    <string name="setups_current">Attuale</string>
+    <string name="setups_ready">Pronta</string>
+    <string name="setups_partial">Non finita</string>
+    <string name="setups_stale">Non più utilizzabile</string>
+    <string name="setups_other">Altre impostazioni</string>
+    <string name="setups_used">%1$s usati · %2$s liberi</string>
+    <string name="setups_detail">%1$s · %2$s · ultimo uso %3$s</string>
+    <string name="setups_empty">Ancora nessuna configurazione preparata.</string>
+    <string name="setups_cleanup">Pulisci</string>
+    <string name="setups_cleanup_confirm">Rimuovere %1$d configurazioni non utilizzabili e liberare %2$s?</string>
+    <string name="setups_delete">Elimina</string>
+    <string name="setups_finish">Completa</string>
+    <string name="setups_delete_confirm">Eliminare questa configurazione? Libera %1$s.</string>
+    <string name="setups_delete_current_confirm">Eliminare la configurazione con cui giochi? Dovrai prepararla di nuovo prima di giocare (circa 1-1,5 ore).</string>
+    <string name="setups_import">Importa da un PC</string>
+    <string name="setups_imported">Configurazione importata.</string>
+    <string name="setups_import_missing">In questa cartella non è stata trovata nessuna configurazione preparata.</string>
+    <string name="setups_import_bad_key">Questa configurazione è stata creata per altre impostazioni o un\'altra versione dell\'app.</string>
+    <string name="setups_import_bad_driver">Questa configurazione è stata creata per un altro driver grafico.</string>
+    <string name="setups_auto_cleaned">Rimossi %1$s di configurazioni non più utilizzabili.</string>
+    <string name="setups_lru_removed">Lo spazio libero era poco, quindi la configurazione per %1$s è stata rimossa.</string>
+</resources>

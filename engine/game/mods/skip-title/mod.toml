@@ -1,0 +1,39 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/skip-title"
+name = "Skip title screen"
+version = "3.0.0"
+description = "Starts a launch straight in the most recent saved game, with no title screen, and skips the new-game opening when asked."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["state.read", "state.write"]
+multiplayer = "all"
+system = { enabled = "always", titleSkip = "skip_title_screen" }
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "skip_title_screen"
+type = "toggle"
+label = "Skip title screen"
+help = "Starts a launch straight in the most recent saved game, with no title screen or file list. Turns itself off when there is no save yet. Applies after a restart."
+default = false
+restart = true
+place = { tab = "gameplay", order = 340, before = "bug_report" }
+store = "options"
+legacyId = 44
+presetExempt = true
+
+[[settings]]
+id = "skip_opening"
+type = "toggle"
+label = "Skip opening"
+help = "Skips the new-game opening (the story movie and GuideWisp waking Hero) and leaves later cutscenes, the Great Tree meeting, and the title screen alone."
+default = false
+place = { tab = "gameplay", order = 600, before = "bug_report" }
+store = "options"
+legacyId = 52
+presetExempt = true

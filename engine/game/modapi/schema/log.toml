@@ -1,0 +1,42 @@
+# The module "claysong/log". A worker will reach it through "claysong/worker" (spec 7.4), when workers exist.
+
+[namespace]
+name = "log"
+since = "0.1"
+doc = """The mod's log. Lines go to the game's log under the mod's id and to the Mods tab; `Longshot.exe mod run` prints \
+the ones that name its mod. Each part is shown as text (strings as they are, other values as the runtime prints them) and \
+the parts are joined with spaces. It never throws for being called too often: past 100 lines a second a mod's lines \
+are dropped and counted, and once the second has passed the log says how many (spec 12.6)."""
+
+[[function]]
+name = "debug"
+since = "0.1"
+permission = "none"
+contexts = ["mod", "worker", "content"]
+doc = "A line at the debug level, in the log as the others are (the mod inspector's Log tab filters by level)."
+params = [{ name = "parts", type = "value", variadic = true, doc = "What to print." }]
+
+[[function]]
+name = "info"
+since = "0.1"
+permission = "none"
+contexts = ["mod", "worker", "content"]
+doc = "An ordinary line."
+params = [{ name = "parts", type = "value", variadic = true, doc = "What to print." }]
+
+[[function]]
+name = "warn"
+since = "0.1"
+permission = "none"
+contexts = ["mod", "worker", "content"]
+doc = "Something the player or the author should look at."
+params = [{ name = "parts", type = "value", variadic = true, doc = "What to print." }]
+
+[[function]]
+name = "error"
+since = "0.1"
+permission = "none"
+contexts = ["mod", "worker", "content"]
+doc = """Something went wrong in the mod. It does not stop the mod, and neither does one exception it throws: three \
+faults in a minute do (spec 7.5)."""
+params = [{ name = "parts", type = "value", variadic = true, doc = "What to print." }]

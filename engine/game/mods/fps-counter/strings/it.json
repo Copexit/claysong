@@ -1,0 +1,22 @@
+{
+ "Game": "Gioco",
+ "Renderer": "Renderer",
+ "GPU present": "Presentazione GPU",
+ "Pacing": "Cadenza",
+ "Render thread": "Thread di rendering",
+ "GPU fence": "Barriera GPU",
+ "Game's main thread": "Thread principale del gioco",
+ "Recording": "Registrazione",
+ "GPU slot": "Slot GPU",
+ "Idle": "Inattivo",
+ "Waiting on": "In attesa di",
+ "in parallel": "in parallelo",
+ "GPU": "GPU",
+ "GPU time": "Tempo GPU",
+ "Shaders built": "Shader compilati",
+ "Draws left out": "Draw omessi",
+ "Base %.0f": "Base %.0f",
+ "Base %.0f, %s": "Base %.0f, %s",
+ "NR time": "Tempo NR",
+ "NR VRAM": "NR VRAM"
+}

@@ -1,0 +1,14 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/kept-chest"
+name = "Kept Chest"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+content = "src/content.ts"
+permissions = ["content.add", "save.flags"]
+multiplayer = "all"
+requires = ["content.place", "content.flag"]
+
+[game]
+builds = ["*"]

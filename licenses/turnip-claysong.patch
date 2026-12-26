@@ -1,0 +1,3580 @@
+diff --git a/src/compiler/nir/nir_functions.c b/src/compiler/nir/nir_functions.c
+index d5572bd..d9c5e6b 100644
+--- a/src/compiler/nir/nir_functions.c
++++ b/src/compiler/nir/nir_functions.c
+@@ -184,6 +184,23 @@ nir_inline_function_impl(struct nir_builder *b,
+ 
+    bool nest_if = function_ends_in_jump(copy);
+ 
++   if (!nest_if && exec_list_is_singular(&copy->body)) {
++      /* The body is a single block: move its instructions to the cursor.
++       * Going through nir_cf_reinsert() would split the block at the cursor
++       * and stitch it back together, moving every instruction of the block
++       * on both sides of the cursor, which makes inlining many calls into one
++       * block quadratic.
++       */
++      nir_cursor cursor = b->cursor;
++      nir_foreach_instr_safe(instr, nir_start_block(copy)) {
++         nir_instr_remove(instr);
++         nir_instr_insert(cursor, instr);
++         cursor = nir_after_instr(instr);
++      }
++      b->cursor = cursor;
++      return ret_val;
++   }
++
+    /* Pluck the body out of the function and place it here */
+    nir_cf_list body;
+    nir_cf_list_extract(&body, &copy->body);
+diff --git a/src/compiler/nir/nir_opt_copy_prop_vars.c b/src/compiler/nir/nir_opt_copy_prop_vars.c
+index cc3ffde..f0bac0c 100644
+--- a/src/compiler/nir/nir_opt_copy_prop_vars.c
++++ b/src/compiler/nir/nir_opt_copy_prop_vars.c
+@@ -26,7 +26,10 @@
+ #include "nir_deref.h"
+ 
+ #include "util/bitscan.h"
++#include "util/hash_table.h"
+ #include "util/u_dynarray.h"
++#define XXH_INLINE_ALL
++#include "util/xxhash.h"
+ 
+ static const bool debug = false;
+ 
+@@ -53,6 +56,45 @@ static const bool debug = false;
+  * Removal of dead writes to variables is handled by another pass.
+  */
+ 
++/* Index over the entries of a copy_array, so that looking up a deref does
++ * not need to compare it with every entry.  Only lookups are indexed: an
++ * entry can only contain (or be equal to) a deref if:
++ *
++ *  - its path is not longer than the deref's path, and
++ *  - when both paths have the same length and end with an array deref, they
++ *    have the same root (variable or cast) and the same index (the same SSA
++ *    value or the same constant).
++ *
++ * (see compare_deref_paths()).  Entries whose path ends with an array deref
++ * are chained by a hash of (root, path length, index); the others are kept
++ * in a list and are always compared.  A deref ending with an array deref is
++ * then only compared with the unkeyed entries and its own chain, provided no
++ * keyed entry has a shorter path.
++ *
++ * The index is built on the first lookup in a large array, kept up to date
++ * when entries are appended and dropped when entries are removed (removal
++ * moves entries around).
++ */
++struct copy_index {
++   bool valid;
++
++   /* Hash key -> 1-based position of the last entry with that key */
++   struct hash_table_u64 *chains;
++
++   /* Positions (uint32_t) of the entries without a key, in array order */
++   struct util_dynarray unkeyed;
++
++   /* Shortest path among the keyed entries */
++   unsigned min_keyed_length;
++};
++
++struct copy_array {
++   struct util_dynarray entries;
++
++   /* NULL until a lookup builds it */
++   struct copy_index *index;
++};
++
+ struct copies {
+    struct list_head node;
+ 
+@@ -60,12 +102,12 @@ struct copies {
+    struct hash_table ht;
+ 
+    /* Array of derefs that can't be chased back to a variable */
+-   struct util_dynarray arr;
++   struct copy_array arr;
+ };
+ 
+ struct copies_dynarray {
+    struct list_head node;
+-   struct util_dynarray arr;
++   struct copy_array arr;
+ 
+    /* The copies structure this dynarray was cloned or created for */
+    struct copies *owner;
+@@ -104,6 +146,11 @@ struct copy_entry {
+    struct value src;
+ 
+    nir_deref_and_path dst;
++
++   /* 1-based position of the previous entry with the same copy_index key,
++    * 0 for none.  Only meaningful while the array's index is valid.
++    */
++   uint32_t index_prev;
+ };
+ 
+ struct copy_prop_var_state {
+@@ -325,7 +372,8 @@ get_copies_dynarray(struct copy_prop_var_state *state)
+ {
+    struct copies_dynarray *cp_arr =
+       ralloc(state->mem_ctx, struct copies_dynarray);
+-   util_dynarray_init(&cp_arr->arr, state->mem_ctx);
++   util_dynarray_init(&cp_arr->arr.entries, state->mem_ctx);
++   cp_arr->arr.index = NULL;
+    return cp_arr;
+ }
+ 
+@@ -345,7 +393,7 @@ static void
+ clone_copies_dynarray_from_src(struct copies_dynarray *dst,
+                                struct copies_dynarray *src)
+ {
+-   util_dynarray_append_dynarray(&dst->arr, &src->arr);
++   util_dynarray_append_dynarray(&dst->arr.entries, &src->arr.entries);
+ }
+ 
+ /* Gets copies array from the hash table entry or clones the source array if
+@@ -388,13 +436,13 @@ copies_array_for_var(struct copy_prop_var_state *state,
+    return copies_array;
+ }
+ 
+-static struct util_dynarray *
++static struct copy_array *
+ copies_array_for_deref(struct copy_prop_var_state *state,
+                        struct copies *copies, nir_deref_and_path *deref)
+ {
+    nir_get_deref_path(state->mem_ctx, deref);
+ 
+-   struct util_dynarray *copies_array;
++   struct copy_array *copies_array;
+    if (deref->_path->path[0]->deref_type != nir_deref_type_var) {
+       copies_array = &copies->arr;
+    } else {
+@@ -406,18 +454,122 @@ copies_array_for_deref(struct copy_prop_var_state *state,
+    return copies_array;
+ }
+ 
++/* Arrays with fewer entries are searched without an index */
++#define COPY_INDEX_MIN_ENTRIES 16
++
++/* Computes the copy_index key of a deref path, see struct copy_index.
++ * Returns false if the path has no key.
++ */
++static bool
++copy_index_key(nir_deref_path *path, uint64_t *key, unsigned *length)
++{
++   unsigned n = 0;
++   while (path->path[n] != NULL)
++      n++;
++
++   nir_deref_instr *root = path->path[0];
++   nir_deref_instr *leaf = path->path[n - 1];
++   if (n < 2 || leaf->deref_type != nir_deref_type_array)
++      return false;
++
++   const bool is_const = nir_src_is_const(leaf->arr.index);
++   const struct {
++      const void *root;
++      uint64_t index;
++      uint32_t length;
++      uint32_t is_const;
++   } k = {
++      .root = root->deref_type == nir_deref_type_var ? (const void *)root->var
++                                                     : (const void *)root,
++      .index = is_const ? nir_src_as_uint(leaf->arr.index)
++                        : (uint64_t)(uintptr_t)leaf->arr.index.ssa,
++      .length = n,
++      .is_const = is_const,
++   };
++
++   /* Different keys may hash the same: that only merges their chains, the
++    * entries in a chain are still compared with the deref.
++    */
++   *key = XXH64(&k, sizeof(k), 0);
++   *length = n;
++   return true;
++}
++
++static void
++copy_index_add(struct copy_prop_var_state *state, struct copy_array *array,
++               unsigned pos)
++{
++   struct copy_index *index = array->index;
++   struct copy_entry *entry =
++      util_dynarray_element(&array->entries, struct copy_entry, pos);
++
++   uint64_t key;
++   unsigned length;
++   if (copy_index_key(nir_get_deref_path(state->mem_ctx, &entry->dst),
++                      &key, &length)) {
++      entry->index_prev =
++         (uintptr_t)_mesa_hash_table_u64_search(index->chains, key);
++      _mesa_hash_table_u64_insert(index->chains, key,
++                                  (void *)(uintptr_t)(pos + 1));
++      index->min_keyed_length = MIN2(index->min_keyed_length, length);
++   } else {
++      util_dynarray_append_typed(&index->unkeyed, uint32_t, pos);
++   }
++}
++
++static struct copy_index *
++copy_index_get(struct copy_prop_var_state *state, struct copy_array *array)
++{
++   if (array->index == NULL) {
++      array->index = ralloc(state->mem_ctx, struct copy_index);
++      array->index->valid = false;
++      array->index->chains = _mesa_hash_table_u64_create(state->mem_ctx);
++      util_dynarray_init(&array->index->unkeyed, state->mem_ctx);
++   }
++
++   struct copy_index *index = array->index;
++   if (!index->valid) {
++      _mesa_hash_table_u64_clear(index->chains);
++      util_dynarray_clear(&index->unkeyed);
++      index->min_keyed_length = UINT_MAX;
++
++      unsigned count =
++         util_dynarray_num_elements(&array->entries, struct copy_entry);
++      for (unsigned pos = 0; pos < count; pos++)
++         copy_index_add(state, array, pos);
++
++      index->valid = true;
++   }
++
++   return index;
++}
++
++static void
++copy_index_invalidate(struct copy_array *array)
++{
++   if (array->index)
++      array->index->valid = false;
++}
++
+ static struct copy_entry *
+ copy_entry_create(struct copy_prop_var_state *state,
+                   struct copies *copies, nir_deref_and_path *deref)
+ {
+-   struct util_dynarray *copies_array =
++   struct copy_array *copies_array =
+       copies_array_for_deref(state, copies, deref);
+ 
+    struct copy_entry new_entry = {
+       .dst = *deref,
+    };
+-   util_dynarray_append(copies_array, new_entry);
+-   return util_dynarray_top_ptr(copies_array, struct copy_entry);
++   util_dynarray_append(&copies_array->entries, new_entry);
++
++   if (copies_array->index && copies_array->index->valid) {
++      copy_index_add(state, copies_array,
++                     util_dynarray_num_elements(&copies_array->entries,
++                                                struct copy_entry) - 1);
++   }
++
++   return util_dynarray_top_ptr(&copies_array->entries, struct copy_entry);
+ }
+ 
+ /* Remove copy entry by swapping it with the last element and reducing the
+@@ -426,12 +578,14 @@ copy_entry_create(struct copy_prop_var_state *state,
+  * will not affect the rest of the iteration.
+  */
+ static void
+-copy_entry_remove(struct util_dynarray *copies,
++copy_entry_remove(struct copy_array *copies,
+                   struct copy_entry *entry,
+                   struct copy_entry **relocated_entry)
+ {
+    const struct copy_entry *src =
+-      util_dynarray_pop_ptr(copies, struct copy_entry);
++      util_dynarray_pop_ptr(&copies->entries, struct copy_entry);
++
++   copy_index_invalidate(copies);
+ 
+    /* Because we're removing elements from an array, pointers to those
+     * elements are not stable as we modify the array.
+@@ -454,6 +608,62 @@ is_array_deref_of_vector(const nir_deref_and_path *deref)
+    return glsl_type_is_vector(parent->type);
+ }
+ 
++static void
++lookup_check_entry(struct copy_prop_var_state *state,
++                   struct copy_entry *entries, int pos,
++                   nir_deref_and_path *deref,
++                   nir_deref_compare_result allowed_comparisons,
++                   int *first_equal, int *last_match)
++{
++   nir_deref_compare_result result =
++      nir_compare_derefs_and_paths(state->mem_ctx, &entries[pos].dst, deref);
++   if (!(result & allowed_comparisons))
++      return;
++
++   if (result & nir_derefs_equal_bit) {
++      if (*first_equal < 0 || pos < *first_equal)
++         *first_equal = pos;
++   } else if (pos > *last_match) {
++      *last_match = pos;
++   }
++}
++
++/* Same result as the linear search in lookup_entry_for_deref() (the first
++ * equal entry, otherwise the last matching one), comparing the deref only
++ * with the entries that may contain it.
++ */
++static struct copy_entry *
++lookup_entry_in_index(struct copy_prop_var_state *state,
++                      struct copy_array *copies_array,
++                      struct copy_index *index, uint64_t key,
++                      nir_deref_and_path *deref,
++                      nir_deref_compare_result allowed_comparisons,
++                      bool *equal)
++{
++   struct copy_entry *entries = copies_array->entries.data;
++   int first_equal = -1, last_match = -1;
++
++   util_dynarray_foreach(&index->unkeyed, uint32_t, pos) {
++      lookup_check_entry(state, entries, *pos, deref, allowed_comparisons,
++                         &first_equal, &last_match);
++   }
++
++   for (uint32_t pos1 =
++           (uintptr_t)_mesa_hash_table_u64_search(index->chains, key);
++        pos1 != 0; pos1 = entries[pos1 - 1].index_prev) {
++      lookup_check_entry(state, entries, pos1 - 1, deref, allowed_comparisons,
++                         &first_equal, &last_match);
++   }
++
++   if (first_equal >= 0) {
++      if (equal != NULL)
++         *equal = true;
++      return &entries[first_equal];
++   }
++
++   return last_match >= 0 ? &entries[last_match] : NULL;
++}
++
+ static struct copy_entry *
+ lookup_entry_for_deref(struct copy_prop_var_state *state,
+                        struct copies *copies,
+@@ -461,11 +671,27 @@ lookup_entry_for_deref(struct copy_prop_var_state *state,
+                        nir_deref_compare_result allowed_comparisons,
+                        bool *equal)
+ {
+-   struct util_dynarray *copies_array =
++   struct copy_array *copies_array =
+       copies_array_for_deref(state, copies, deref);
+ 
++   uint64_t key;
++   unsigned length;
++   if (util_dynarray_num_elements(&copies_array->entries, struct copy_entry) >=
++          COPY_INDEX_MIN_ENTRIES &&
++       copy_index_key(deref->_path, &key, &length)) {
++      struct copy_index *index = copy_index_get(state, copies_array);
++
++      /* Keyed entries with a shorter path may contain the deref and are not
++       * in its chain.
++       */
++      if (index->min_keyed_length >= length) {
++         return lookup_entry_in_index(state, copies_array, index, key, deref,
++                                      allowed_comparisons, equal);
++      }
++   }
++
+    struct copy_entry *entry = NULL;
+-   util_dynarray_foreach(copies_array, struct copy_entry, iter) {
++   util_dynarray_foreach(&copies_array->entries, struct copy_entry, iter) {
+       nir_deref_compare_result result =
+          nir_compare_derefs_and_paths(state->mem_ctx, &iter->dst, deref);
+       if (result & allowed_comparisons) {
+@@ -484,10 +710,10 @@ lookup_entry_for_deref(struct copy_prop_var_state *state,
+ 
+ static void
+ kill_source_aliases_copy_array(struct copy_prop_var_state *state,
+-                               struct util_dynarray *copies_array,
++                               struct copy_array *copies_array,
+                                nir_deref_and_path *deref)
+ {
+-   util_dynarray_foreach_reverse(copies_array, struct copy_entry, iter) {
++   util_dynarray_foreach_reverse(&copies_array->entries, struct copy_entry, iter) {
+       if (iter->src.is_ssa)
+          continue;
+ 
+@@ -500,14 +726,14 @@ kill_source_aliases_copy_array(struct copy_prop_var_state *state,
+ 
+ static void
+ lookup_entry_and_kill_aliases_copy_array(struct copy_prop_var_state *state,
+-                                         struct util_dynarray *copies_array,
++                                         struct copy_array *copies_array,
+                                          nir_deref_and_path *deref,
+                                          unsigned write_mask,
+                                          bool remove_entry,
+                                          struct copy_entry **entry,
+                                          bool *entry_removed)
+ {
+-   util_dynarray_foreach_reverse(copies_array, struct copy_entry, iter) {
++   util_dynarray_foreach_reverse(&copies_array->entries, struct copy_entry, iter) {
+       nir_deref_compare_result comp =
+          nir_compare_derefs_and_paths(state->mem_ctx, &iter->dst, deref);
+ 
+@@ -567,7 +793,7 @@ lookup_entry_and_kill_aliases(struct copy_prop_var_state *state,
+                                                   remove_entry, &entry,
+                                                   &entry_removed);
+ 
+-         if (copies_array->arr.size == 0) {
++         if (copies_array->arr.entries.size == 0) {
+             _mesa_hash_table_remove(&copies->ht, ht_entry);
+          }
+       }
+@@ -585,13 +811,13 @@ lookup_entry_and_kill_aliases(struct copy_prop_var_state *state,
+        */
+       struct copies_dynarray *cpda =
+          copies_array_for_var(state, copies, write_var);
+-      struct util_dynarray *copies_array = &cpda->arr;
++      struct copy_array *copies_array = &cpda->arr;
+ 
+       lookup_entry_and_kill_aliases_copy_array(state, copies_array, deref,
+                                                write_mask, remove_entry,
+                                                &entry, &entry_removed);
+ 
+-      if (copies_array->size == 0) {
++      if (copies_array->entries.size == 0) {
+          _mesa_hash_table_remove_key(&copies->ht, deref->_path->path[0]->var);
+       }
+ 
+@@ -611,7 +837,7 @@ lookup_entry_and_kill_aliases(struct copy_prop_var_state *state,
+ 
+             kill_source_aliases_copy_array(state, &other_cpda->arr, deref);
+ 
+-            if (other_cpda->arr.size == 0)
++            if (other_cpda->arr.entries.size == 0)
+                _mesa_hash_table_remove(&copies->ht, ht_entry);
+          }
+       }
+@@ -651,10 +877,10 @@ get_entry_and_kill_aliases(struct copy_prop_var_state *state,
+ }
+ 
+ static void
+-apply_barrier_for_modes_to_dynarr(struct util_dynarray *copies_array,
++apply_barrier_for_modes_to_dynarr(struct copy_array *copies_array,
+                                   nir_variable_mode modes)
+ {
+-   util_dynarray_foreach_reverse(copies_array, struct copy_entry, iter) {
++   util_dynarray_foreach_reverse(&copies_array->entries, struct copy_entry, iter) {
+       if (nir_deref_mode_may_be(iter->dst.instr, modes) ||
+           (!iter->src.is_ssa && nir_deref_mode_may_be(iter->src.deref.instr, modes)))
+          copy_entry_remove(copies_array, iter, NULL);
+@@ -976,17 +1202,17 @@ invalidate_copies_for_cf_node(struct copy_prop_var_state *state,
+          struct copies_dynarray *copies_array =
+             get_copies_array_from_ht_entry(state, copies, ht_entry);
+ 
+-         util_dynarray_foreach_reverse(&copies_array->arr, struct copy_entry, entry) {
++         util_dynarray_foreach_reverse(&copies_array->arr.entries, struct copy_entry, entry) {
+             if (nir_deref_mode_may_be(entry->dst.instr, written->modes))
+                copy_entry_remove(&copies_array->arr, entry, NULL);
+          }
+ 
+-         if (copies_array->arr.size == 0) {
++         if (copies_array->arr.entries.size == 0) {
+             _mesa_hash_table_remove(&copies->ht, ht_entry);
+          }
+       }
+ 
+-      util_dynarray_foreach_reverse(&copies->arr, struct copy_entry, entry) {
++      util_dynarray_foreach_reverse(&copies->arr.entries, struct copy_entry, entry) {
+          if (nir_deref_mode_may_be(entry->dst.instr, written->modes))
+             copy_entry_remove(&copies->arr, entry, NULL);
+       }
+@@ -1047,13 +1273,13 @@ dump_copy_entries(struct copies *copies)
+ {
+    hash_table_foreach(&copies->ht, ht_entry) {
+       struct util_dynarray *copies_array =
+-         &((struct copies_dynarray *)ht_entry->data)->arr;
++         &((struct copies_dynarray *)ht_entry->data)->arr.entries;
+ 
+       util_dynarray_foreach(copies_array, struct copy_entry, iter)
+          print_copy_entry(iter);
+    }
+ 
+-   util_dynarray_foreach(&copies->arr, struct copy_entry, iter)
++   util_dynarray_foreach(&copies->arr.entries, struct copy_entry, iter)
+       print_copy_entry(iter);
+ 
+    printf("\n");
+@@ -1470,8 +1696,9 @@ clone_copies(struct copy_prop_var_state *state, struct copies *clones,
+ 
+    _mesa_hash_table_clone_into(&clones->ht, &copies->ht);
+ 
+-   util_dynarray_clear(&clones->arr);
+-   util_dynarray_append_dynarray(&clones->arr, &copies->arr);
++   util_dynarray_clear(&clones->arr.entries);
++   util_dynarray_append_dynarray(&clones->arr.entries, &copies->arr.entries);
++   copy_index_invalidate(&clones->arr);
+ }
+ 
+ /* Returns an existing struct for reuse or creates a new on if they are
+@@ -1485,7 +1712,8 @@ get_copies_structure(struct copy_prop_var_state *state)
+    if (list_is_empty(&state->unused_copy_structs_list)) {
+       copies = ralloc(state->mem_ctx, struct copies);
+       copies->ht.table = NULL;
+-      util_dynarray_init(&copies->arr, state->mem_ctx);
++      util_dynarray_init(&copies->arr.entries, state->mem_ctx);
++      copies->arr.index = NULL;
+    } else {
+       copies = list_entry(state->unused_copy_structs_list.next,
+                           struct copies, node);
+diff --git a/src/compiler/nir/nir_opt_loop_unroll.c b/src/compiler/nir/nir_opt_loop_unroll.c
+index 9b259b5..a92f5d9 100644
+--- a/src/compiler/nir/nir_opt_loop_unroll.c
++++ b/src/compiler/nir/nir_opt_loop_unroll.c
+@@ -25,6 +25,7 @@
+ #include "nir_builder.h"
+ #include "nir_control_flow.h"
+ #include "nir_loop_analyze.h"
++#include "util/u_debug.h"
+ 
+ /* This limit is chosen fairly arbitrarily.  GLSL IR max iteration is 32
+  * instructions. (Multiply counting nodes and magic number 5.)  But there is
+@@ -892,19 +893,56 @@ can_pipeline_loads(nir_loop *loop)
+    return interesting_loads;
+ }
+ 
++static bool
++loop_needs_sampler_indirect_unroll(nir_shader *shader, nir_loop *loop)
++{
++   if (!shader->options->force_indirect_unrolling_sampler)
++      return false;
++
++   bool has_sampler_deref = false;
++   foreach_list_typed(nir_cf_node, cf_node, node, &loop->body) {
++      if (cf_node->type == nir_cf_node_loop)
++         return false;
++      if (cf_node->type != nir_cf_node_block)
++         continue;
++      nir_block *block = nir_cf_node_as_block(cf_node);
++      nir_foreach_instr(instr, block) {
++         if (instr->type != nir_instr_type_tex)
++            continue;
++         nir_tex_instr *tex = nir_instr_as_tex(instr);
++         if (nir_tex_instr_src_index(tex, nir_tex_src_sampler_deref) >= 0) {
++            has_sampler_deref = true;
++         }
++      }
++   }
++   return has_sampler_deref;
++}
++
+ /*
+  * Returns true if we should unroll the loop, otherwise false.
+  */
+ static bool
+ check_unrolling_restrictions(nir_shader *shader, nir_loop *loop)
+ {
++   static int64_t max_unroll_instrs = -1;
++   if (unlikely(max_unroll_instrs < 0))
++      max_unroll_instrs = debug_get_num_option("NIR_MAX_UNROLL_INSTRS", 0);
++
++   nir_loop_info *li = loop->info;
++   unsigned trip_count =
++      li->max_trip_count ? li->max_trip_count : li->guessed_trip_count;
++
++   const bool exceeds_unroll_cap =
++      max_unroll_instrs > 0 &&
++      (uint64_t)li->instr_cost * (uint64_t)trip_count > (uint64_t)max_unroll_instrs &&
++      !loop_needs_sampler_indirect_unroll(shader, loop);
++
+    if (loop->control == nir_loop_control_unroll)
+-      return true;
++      return !exceeds_unroll_cap;
+ 
+    if (loop->control == nir_loop_control_dont_unroll)
+       return false;
+ 
+-   nir_loop_info *li = loop->info;
+    unsigned max_iter = shader->options->max_unroll_iterations;
+    /* Unroll much more aggressively if it can hide load latency. */
+    if (shader->options->max_unroll_iterations_aggressive && can_pipeline_loads(loop))
+@@ -915,11 +953,12 @@ check_unrolling_restrictions(nir_shader *shader, nir_loop *loop)
+    /* Tune differently if the loop has double ops and soft fp64 is in use */
+    else if (shader->options->max_unroll_iterations_fp64 && loop->info->has_soft_fp64)
+       max_iter = shader->options->max_unroll_iterations_fp64;
+-   unsigned trip_count =
+-      li->max_trip_count ? li->max_trip_count : li->guessed_trip_count;
+ 
+    if (li->force_unroll && !li->guessed_trip_count && trip_count <= max_iter)
+-      return true;
++      return !exceeds_unroll_cap;
++
++   if (exceeds_unroll_cap)
++      return false;
+ 
+    unsigned cost_limit = max_iter * LOOP_UNROLL_LIMIT;
+    unsigned cost = li->instr_cost * trip_count;
+diff --git a/src/compiler/nir/nir_opt_preamble.c b/src/compiler/nir/nir_opt_preamble.c
+index d9a8d13..7d91acc 100644
+--- a/src/compiler/nir/nir_opt_preamble.c
++++ b/src/compiler/nir/nir_opt_preamble.c
+@@ -22,6 +22,7 @@
+  */
+ 
+ #include "util/set.h"
++#include "util/u_debug.h"
+ #include "nir.h"
+ #include "nir_builder.h"
+ 
+@@ -254,6 +255,16 @@ can_move_intrinsic(nir_intrinsic_instr *instr, opt_preamble_ctx *ctx)
+       return (nir_intrinsic_access(instr) & ACCESS_CAN_REORDER) &&
+              can_move_srcs(&instr->instr, ctx);
+ 
++   case nir_intrinsic_load_global: {
++      static int preamble_load_global = -1;
++      if (unlikely(preamble_load_global < 0))
++         preamble_load_global = debug_get_bool_option("IR3_PREAMBLE_LOAD_GLOBAL", false) ? 1 : 0;
++      if (!preamble_load_global)
++         return false;
++      return (nir_intrinsic_access(instr) & ACCESS_CAN_REORDER) &&
++             can_move_srcs(&instr->instr, ctx);
++   }
++
+    default:
+       return false;
+    }
+diff --git a/src/freedreno/ir3/ir3.c b/src/freedreno/ir3/ir3.c
+index f217455..ab53077 100644
+--- a/src/freedreno/ir3/ir3.c
++++ b/src/freedreno/ir3/ir3.c
+@@ -15,6 +15,7 @@
+ #include "util/bitscan.h"
+ #include "util/half_float.h"
+ #include "util/ralloc.h"
++#include "util/u_debug.h"
+ #include "util/u_math.h"
+ 
+ #include "instr-a3xx.h"
+@@ -234,7 +235,16 @@ ir3_should_double_threadsize(struct ir3_shader_variant *v, unsigned regs_count)
+          /* Check that doubling the threadsize wouldn't exceed the regfile size */
+          return regs_count * 2 <= compiler->reg_size_vec4;
+       } else {
+-         return regs_count * 2 <= compiler->reg_size_vec4 / 4;
++         unsigned div = 4;
++         if (compiler->gen >= 7) {
++            static int64_t double_ts_div = -1;
++            if (unlikely(double_ts_div < 0)) {
++               int64_t opt = debug_get_num_option("IR3_DOUBLE_THREADSIZE_DIV", 4);
++               double_ts_div = CLAMP(opt, 1, 8);
++            }
++            div = (unsigned)double_ts_div;
++         }
++         return regs_count * 2 <= compiler->reg_size_vec4 / div;
+       }
+    }
+ 
+diff --git a/src/freedreno/ir3/ir3_lower_spill.c b/src/freedreno/ir3/ir3_lower_spill.c
+index e3f6b9a..c95cf40 100644
+--- a/src/freedreno/ir3/ir3_lower_spill.c
++++ b/src/freedreno/ir3/ir3_lower_spill.c
+@@ -3,6 +3,7 @@
+  * SPDX-License-Identifier: MIT
+  */
+ 
++#include "util/u_debug.h"
+ #include "ir3_ra.h"
+ 
+ /* The spilling pass leaves out a few details required to successfully operate
+@@ -94,14 +95,14 @@ handle_oob_offset_reload(struct ir3_instruction *reload)
+ }
+ 
+ static void
+-split_spill(struct ir3_instruction *spill)
++split_spill(struct ir3_instruction *spill, unsigned max_components)
+ {
+    unsigned orig_components = spill->srcs[2]->uim_val;
+ 
+    /* We don't handle splitting dependencies. */
+    assert(spill->deps_count == 0);
+ 
+-   if (orig_components <= 4) {
++   if (orig_components <= max_components) {
+       if (spill->srcs[1]->flags & IR3_REG_ARRAY) {
+          spill->srcs[1]->wrmask = MASK(orig_components);
+          spill->srcs[1]->num = spill->srcs[1]->array.base;
+@@ -110,8 +111,8 @@ split_spill(struct ir3_instruction *spill)
+       return;
+    }
+ 
+-   for (unsigned comp = 0; comp < orig_components; comp += 4) {
+-      unsigned components = MIN2(orig_components - comp, 4);
++   for (unsigned comp = 0; comp < orig_components; comp += max_components) {
++      unsigned components = MIN2(orig_components - comp, max_components);
+       struct ir3_instruction *clone = ir3_instr_clone(spill);
+       ir3_instr_move_before(clone, spill);
+ 
+@@ -131,13 +132,13 @@ split_spill(struct ir3_instruction *spill)
+ }
+ 
+ static void
+-split_reload(struct ir3_instruction *reload)
++split_reload(struct ir3_instruction *reload, unsigned max_components)
+ {
+    unsigned orig_components = reload->srcs[2]->uim_val;
+ 
+    assert(reload->deps_count == 0);
+ 
+-   if (orig_components <= 4) {
++   if (orig_components <= max_components) {
+       if (reload->dsts[0]->flags & IR3_REG_ARRAY) {
+          reload->dsts[0]->wrmask = MASK(orig_components);
+          reload->dsts[0]->num = reload->dsts[0]->array.base;
+@@ -146,8 +147,8 @@ split_reload(struct ir3_instruction *reload)
+       return;
+    }
+ 
+-   for (unsigned comp = 0; comp < orig_components; comp += 4) {
+-      unsigned components = MIN2(orig_components - comp, 4);
++   for (unsigned comp = 0; comp < orig_components; comp += max_components) {
++      unsigned components = MIN2(orig_components - comp, max_components);
+       struct ir3_instruction *clone = ir3_instr_clone(reload);
+       ir3_instr_move_before(clone, reload);
+ 
+@@ -198,14 +199,30 @@ add_spill_reload_deps(struct ir3_block *block)
+ bool
+ ir3_lower_spill(struct ir3 *ir)
+ {
++   /* Compute shaders on a6xx+ use the per-wave private memory layout, which
++    * interleaves the fibers of a wave dword by dword, unless some ldp/stp
++    * accesses more than one dword (ir3_collect_info, multi_dword_ldp_stp).
++    * A single vec2 spill would otherwise drop the whole shader to the
++    * per-fiber layout, where each lane of a spill or reload touches its own
++    * cache line, one fiber size apart. Spill one dword at a time instead.
++    */
++   static int pvtmem_per_wave_gfx = -1;
++   if (unlikely(pvtmem_per_wave_gfx < 0))
++      pvtmem_per_wave_gfx = debug_get_bool_option("IR3_PVTMEM_PER_WAVE_GFX", false) ? 1 : 0;
++
++   unsigned max_components =
++      (ir->compiler->gen >= 6 &&
++       (mesa_shader_stage_is_compute(ir->type) || pvtmem_per_wave_gfx))
++         ? 1 : 4;
++
+    foreach_block (block, &ir->block_list) {
+       foreach_instr_safe (instr, &block->instr_list) {
+          if (instr->opc == OPC_SPILL_MACRO) {
+             handle_oob_offset_spill(instr);
+-            split_spill(instr);
++            split_spill(instr, max_components);
+          } else if (instr->opc == OPC_RELOAD_MACRO) {
+             handle_oob_offset_reload(instr);
+-            split_reload(instr);
++            split_reload(instr, max_components);
+          }
+       }
+ 
+diff --git a/src/freedreno/ir3/ir3_nir_opt_preamble.c b/src/freedreno/ir3/ir3_nir_opt_preamble.c
+index 53bce13..1ee7d17 100644
+--- a/src/freedreno/ir3/ir3_nir_opt_preamble.c
++++ b/src/freedreno/ir3/ir3_nir_opt_preamble.c
+@@ -3,6 +3,7 @@
+  * SPDX-License-Identifier: MIT
+  */
+ 
++#include "util/u_debug.h"
+ #include "ir3_compiler.h"
+ #include "ir3_nir.h"
+ #include "nir_instr_set.h"
+@@ -181,6 +182,14 @@ instr_cost(nir_instr *instr, const void *data)
+          return 8;
+       }
+ 
++      case nir_intrinsic_load_global:
++      case nir_intrinsic_load_global_constant: {
++         static int preamble_load_global = -1;
++         if (unlikely(preamble_load_global < 0))
++            preamble_load_global = debug_get_bool_option("IR3_PREAMBLE_LOAD_GLOBAL", false) ? 1 : 0;
++         return preamble_load_global ? 8 : 0;
++      }
++
+       case nir_intrinsic_load_global_offset: {
+          /* If we can lower this to ldg.k, that should be preferred as it can
+           * use shared sources.
+diff --git a/src/freedreno/ir3/ir3_postsched.c b/src/freedreno/ir3/ir3_postsched.c
+index 4c7863d..0239224 100644
+--- a/src/freedreno/ir3/ir3_postsched.c
++++ b/src/freedreno/ir3/ir3_postsched.c
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include "util/dag.h"
++#include "util/u_debug.h"
+ #include "util/u_math.h"
+ 
+ #include "ir3.h"
+@@ -81,4 +82,13 @@ struct ir3_postsched_block_data {
+ 
++static bool
++ir3_early_kill_baryf_enabled(void)
++{
++   static int early_kill_baryf = -1;
++   if (unlikely(early_kill_baryf < 0))
++      early_kill_baryf = debug_get_bool_option("IR3_EARLY_KILL_BARYF", false) ? 1 : 0;
++   return early_kill_baryf != 0;
++}
++
+ static bool
+ has_sy_src(struct ir3_instruction *instr)
+ {
+@@ -232,6 +242,30 @@ choose_instr(struct ir3_postsched_ctx *ctx)
+       return chosen->instr;
+    }
+ 
++   const bool early_kill_baryf =
++      ir3_early_kill_baryf_enabled() && ctx->v->compiler->gen >= 7;
++
++   if (early_kill_baryf) {
++      /* Prioritize discards before remaining bary.f inputs on a7xx+: */
++      foreach_sched_node (n, &ctx->dag->heads) {
++         unsigned d = node_delay(ctx, n);
++
++         if (d > 0)
++            continue;
++
++         if (!is_kill_or_demote(n->instr))
++            continue;
++
++         if (!chosen || (chosen->max_delay < n->max_delay))
++            chosen = n;
++      }
++
++      if (chosen) {
++         di(chosen->instr, "csp: chose (kill, hard ready, early)");
++         return chosen->instr;
++      }
++   }
++
+    /* Try to schedule inputs with a higher priority, if possible, as
+     * the last bary.f unlocks varying storage to unblock more VS
+     * warps.
+@@ -249,37 +283,67 @@ choose_instr(struct ir3_postsched_ctx *ctx)
+       return chosen->instr;
+    }
+ 
+-   /* Next prioritize discards: */
+-   foreach_sched_node (n, &ctx->dag->heads) {
+-      unsigned d = node_delay(ctx, n);
++   if (!early_kill_baryf) {
++      /* Next prioritize discards: */
++      foreach_sched_node (n, &ctx->dag->heads) {
++         unsigned d = node_delay(ctx, n);
+ 
+-      if (d > 0)
+-         continue;
++         if (d > 0)
++            continue;
+ 
+-      if (!is_kill_or_demote(n->instr))
+-         continue;
++         if (!is_kill_or_demote(n->instr))
++            continue;
+ 
+-      if (!chosen || (chosen->max_delay < n->max_delay))
+-         chosen = n;
+-   }
++         if (!chosen || (chosen->max_delay < n->max_delay))
++            chosen = n;
++      }
+ 
+-   if (chosen) {
+-      di(chosen->instr, "csp: chose (kill, hard ready)");
+-      return chosen->instr;
++      if (chosen) {
++         di(chosen->instr, "csp: chose (kill, hard ready)");
++         return chosen->instr;
++      }
+    }
+ 
++   static int postsched_tex_sfu_hide = -1;
++   if (unlikely(postsched_tex_sfu_hide < 0))
++      postsched_tex_sfu_hide =
++         debug_get_bool_option("IR3_POSTSCHED_TEX_SFU_HIDE", false) ? 1 : 0;
++   const bool tex_sfu_hide =
++      postsched_tex_sfu_hide && ctx->v->compiler->gen >= 7;
++
+    /* Next prioritize expensive instructions: */
+-   foreach_sched_node (n, &ctx->dag->heads) {
+-      unsigned d = node_delay_soft(ctx, n);
++   if (tex_sfu_hide) {
++      unsigned chosen_d = ~0u;
++      foreach_sched_node (n, &ctx->dag->heads) {
++         if (!(is_ss_producer(n->instr) || is_sy_producer(n->instr)))
++            continue;
+ 
+-      if (d > 0)
+-         continue;
++         if (has_sy_src(n->instr) || has_ss_src(n->instr))
++            continue;
+ 
+-      if (!(is_ss_producer(n->instr) || is_sy_producer(n->instr)))
+-         continue;
++         unsigned d = node_delay(ctx, n);
++         if (d > 1)
++            continue;
+ 
+-      if (!chosen || (chosen->max_delay < n->max_delay))
+-         chosen = n;
++         if (!chosen || d < chosen_d ||
++             (d == chosen_d && chosen->max_delay < n->max_delay)) {
++            chosen = n;
++            chosen_d = d;
++         }
++      }
++   } else {
++      foreach_sched_node (n, &ctx->dag->heads) {
++         unsigned d = node_delay_soft(ctx, n);
++
++         if (d > 0)
++            continue;
++
++         if (!(is_ss_producer(n->instr) || is_sy_producer(n->instr)))
++            continue;
++
++         if (!chosen || (chosen->max_delay < n->max_delay))
++            chosen = n;
++      }
+    }
+ 
+    if (chosen) {
+@@ -320,11 +384,42 @@ choose_instr(struct ir3_postsched_ctx *ctx)
+       return chosen->instr;
+    }
+ 
++   static int postsched_min_nop = -1;
++   if (unlikely(postsched_min_nop < 0))
++      postsched_min_nop = debug_get_bool_option("IR3_POSTSCHED_MIN_NOP", false) ? 1 : 0;
++
+    /* Otherwise choose leader with maximum cost:
+     */
+-   foreach_sched_node (n, &ctx->dag->heads) {
+-      if (!chosen || chosen->max_delay < n->max_delay)
+-         chosen = n;
++   if (tex_sfu_hide) {
++      unsigned min_soft_delay = ~0u;
++      unsigned min_hard_delay = ~0u;
++      foreach_sched_node (n, &ctx->dag->heads) {
++         unsigned ds = node_delay_soft(ctx, n);
++         unsigned dh = node_delay(ctx, n);
++         if (!chosen || ds < min_soft_delay ||
++             (ds == min_soft_delay &&
++              (dh < min_hard_delay ||
++               (dh == min_hard_delay && chosen->max_delay < n->max_delay)))) {
++            chosen = n;
++            min_soft_delay = ds;
++            min_hard_delay = dh;
++         }
++      }
++   } else if (postsched_min_nop) {
++      unsigned min_hard_delay = ~0u;
++      foreach_sched_node (n, &ctx->dag->heads) {
++         unsigned d = node_delay(ctx, n);
++         if (!chosen || d < min_hard_delay ||
++             (d == min_hard_delay && chosen->max_delay < n->max_delay)) {
++            chosen = n;
++            min_hard_delay = d;
++         }
++      }
++   } else {
++      foreach_sched_node (n, &ctx->dag->heads) {
++         if (!chosen || chosen->max_delay < n->max_delay)
++            chosen = n;
++      }
+    }
+ 
+    if (chosen) {
+@@ -660,10 +755,12 @@ sched_dag_init(struct ir3_postsched_ctx *ctx)
+       if (is_input(instr)) {
+          util_dynarray_append(&inputs, instr);
+       } else if (is_kill_or_demote(instr)) {
+-         util_dynarray_foreach (&inputs, struct ir3_instruction *, instrp) {
+-            struct ir3_instruction *input = *instrp;
+-            struct ir3_postsched_node *in = input->data;
+-            dag_add_edge_max_data(&in->dag, &n->dag, 0);
++         if (!(ir3_early_kill_baryf_enabled() && ctx->v->compiler->gen >= 7)) {
++            util_dynarray_foreach (&inputs, struct ir3_instruction *, instrp) {
++               struct ir3_instruction *input = *instrp;
++               struct ir3_postsched_node *in = input->data;
++               dag_add_edge_max_data(&in->dag, &n->dag, 0);
++            }
+          }
+          util_dynarray_append(&kills, instr);
+       } else if (is_tex(instr) || is_mem(instr)) {
+diff --git a/src/freedreno/ir3/ir3_sched.c b/src/freedreno/ir3/ir3_sched.c
+index 3f7bb6f..1aa7291 100644
+--- a/src/freedreno/ir3/ir3_sched.c
++++ b/src/freedreno/ir3/ir3_sched.c
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include "util/dag.h"
++#include "util/u_debug.h"
+ #include "util/u_math.h"
+ 
+ #include "ir3.h"
+@@ -430,6 +431,41 @@ could_sched(struct ir3_sched_ctx *ctx,
+    return !should_skip(ctx, instr);
+ }
+ 
++/* For an instruction that writes a0.x/a1.x: false if it has indirect users
++ * (instructions whose address is this write) and none of them could be
++ * scheduled once it is.
++ *
++ * The indirect users are found through instr->uses (the address is an SSA
++ * source, so every user is in it, and split_addr() fills the uses of the
++ * clones it creates) rather than by scanning ir->a0_users/a1_users, which hold
++ * every indirect instruction of the shader: that scan made each check
++ * O(indirect instructions) and the scheduling of large blocks quadratic.
++ */
++static bool
++addr_users_could_sched(struct ir3_sched_ctx *ctx, struct ir3_instruction *instr)
++{
++   bool has_users = false;
++
++   foreach_ssa_use (indirect, instr) {
++      if (!indirect->address || indirect->address->def != instr->dsts[0])
++         continue;
++      has_users = true;
++      if (could_sched(ctx, indirect, instr))
++         return true;
++   }
++
++   return !has_users;
++}
++
++static bool
++ir3_early_kill_baryf_enabled(void)
++{
++   static int early_kill_baryf = -1;
++   if (unlikely(early_kill_baryf < 0))
++      early_kill_baryf = debug_get_bool_option("IR3_EARLY_KILL_BARYF", false) ? 1 : 0;
++   return early_kill_baryf != 0;
++}
++
+ /* Check if instruction is ok to schedule.  Make sure it is not blocked
+  * by use of addr/predicate register, etc.
+  */
+@@ -456,41 +492,8 @@ check_instr(struct ir3_sched_ctx *ctx, struct ir3_sched_notes *notes,
+     * NOTE if any instructions use pred register and have other
+     * src args, we would need to do the same for writes_pred()..
+     */
+-   if (writes_addr0(instr) && instr->uses) {
+-      struct ir3 *ir = instr->block->shader;
+-      bool ready = false;
+-      bool has_users = false;
+-      for (unsigned i = 0; (i < ir->a0_users_count) && !ready; i++) {
+-         struct ir3_instruction *indirect = ir->a0_users[i];
+-         if (!indirect)
+-            continue;
+-         if (indirect->address->def != instr->dsts[0])
+-            continue;
+-         has_users = true;
+-         ready = could_sched(ctx, indirect, instr);
+-      }
+-
+-      /* nothing could be scheduled, so keep looking: */
+-      if (has_users && !ready)
+-         return false;
+-   }
+-
+-   if (writes_addr1(instr) && instr->uses) {
+-      struct ir3 *ir = instr->block->shader;
+-      bool ready = false;
+-      bool has_users = false;
+-      for (unsigned i = 0; (i < ir->a1_users_count) && !ready; i++) {
+-         struct ir3_instruction *indirect = ir->a1_users[i];
+-         if (!indirect)
+-            continue;
+-         if (indirect->address->def != instr->dsts[0])
+-            continue;
+-         has_users = true;
+-         ready = could_sched(ctx, indirect, instr);
+-      }
+-
+-      /* nothing could be scheduled, so keep looking: */
+-      if (has_users && !ready)
++   if ((writes_addr0(instr) || writes_addr1(instr)) && instr->uses) {
++      if (!addr_users_could_sched(ctx, instr))
+          return false;
+    }
+ 
+@@ -523,7 +526,8 @@ check_instr(struct ir3_sched_ctx *ctx, struct ir3_sched_notes *notes,
+     *
+     * TODO we could handle this by false-deps now, probably.
+     */
+-   if (is_kill_or_demote(instr)) {
++   if (is_kill_or_demote(instr) &&
++       !(ir3_early_kill_baryf_enabled() && ctx->compiler->gen >= 7)) {
+       struct ir3 *ir = instr->block->shader;
+ 
+       for (unsigned i = 0; i < ir->baryfs_count; i++) {
+@@ -670,10 +674,17 @@ should_defer(struct ir3_sched_ctx *ctx, struct ir3_instruction *instr)
+     * and prevents unacceptably large increases in register pressure from too
+     * many outstanding texture instructions.
+     */
+-   if (ctx->sy_index - ctx->first_outstanding_sy_index >= 8 && is_sy_producer(instr))
++   static int max_sy = -1;
++   static int max_ss = -1;
++   if (unlikely(max_sy < 0))
++      max_sy = (int)CLAMP(debug_get_num_option("IR3_MAX_SY_INFLIGHT", 8), 1, 32);
++   if (unlikely(max_ss < 0))
++      max_ss = (int)CLAMP(debug_get_num_option("IR3_MAX_SS_INFLIGHT", 8), 1, 32);
++
++   if (ctx->sy_index - ctx->first_outstanding_sy_index >= max_sy && is_sy_producer(instr))
+       return true;
+ 
+-   if (ctx->ss_index - ctx->first_outstanding_ss_index >= 8 && is_ss_producer(instr))
++   if (ctx->ss_index - ctx->first_outstanding_ss_index >= max_ss && is_ss_producer(instr))
+       return true;
+ 
+    return false;
+@@ -1105,7 +1116,9 @@ sched_node_add_deps(struct ir3_sched_ctx *ctx, struct ir3_instruction *instr)
+    /* NOTE that all inputs must be scheduled before a kill, so
+     * mark these to be prioritized as well:
+     */
+-   if (is_kill_or_demote(instr) || is_input(instr)) {
++   if (is_kill_or_demote(instr) ||
++       (is_input(instr) &&
++        !(ir3_early_kill_baryf_enabled() && ctx->compiler->gen >= 7))) {
+       mark_kill_path(instr);
+    }
+ 
+diff --git a/src/freedreno/ir3/ir3_shader.c b/src/freedreno/ir3/ir3_shader.c
+index a317656..50f8371 100644
+--- a/src/freedreno/ir3/ir3_shader.c
++++ b/src/freedreno/ir3/ir3_shader.c
+@@ -8,6 +8,7 @@
+ 
+ #include "util/format/u_format.h"
+ #include "util/u_atomic.h"
++#include "util/u_debug.h"
+ #include "util/u_math.h"
+ #include "util/u_memory.h"
+ #include "util/u_string.h"
+@@ -237,8 +238,12 @@ ir3_shader_assemble(struct ir3_shader_variant *v)
+     * should result in better performance when loads/stores are to a uniform
+     * index.
+     */
++   static int pvtmem_per_wave_gfx = -1;
++   if (unlikely(pvtmem_per_wave_gfx < 0))
++      pvtmem_per_wave_gfx = debug_get_bool_option("IR3_PVTMEM_PER_WAVE_GFX", false) ? 1 : 0;
++
+    v->pvtmem_per_wave = compiler->gen >= 6 && !info->multi_dword_ldp_stp &&
+-                        ir3_shader_compute(v);
++                        (ir3_shader_compute(v) || pvtmem_per_wave_gfx);
+ 
+    return bin;
+ }
+diff --git a/src/freedreno/vulkan/tu_acceleration_structure.cc b/src/freedreno/vulkan/tu_acceleration_structure.cc
+index 6979f90..e204c92 100644
+--- a/src/freedreno/vulkan/tu_acceleration_structure.cc
++++ b/src/freedreno/vulkan/tu_acceleration_structure.cc
+@@ -318,7 +318,9 @@ tu_restore_compute_state(struct tu_cmd_buffer *cmd,
+       tu_cs_emit_state_ib(&cmd->cs, state->compute_shader->state);
+    }
+    memcpy(cmd->push_constants, state->push_constants, sizeof(cmd->push_constants));
+-   cmd->state.dirty |= TU_CMD_DIRTY_SHADER_CONSTS;
++   cmd->state.push_constants_valid_mask = 0;
++   cmd->state.cs_push_constants_valid_mask = 0;
++   cmd->state.dirty |= TU_CMD_DIRTY_SHADER_CONSTS | TU_CMD_DIRTY_COMPUTE_SHADER_CONSTS;
+ }
+ 
+ VKAPI_ATTR void VKAPI_CALL
+diff --git a/src/freedreno/vulkan/tu_autotune.cc b/src/freedreno/vulkan/tu_autotune.cc
+index c7551c1..85f61f2 100644
+--- a/src/freedreno/vulkan/tu_autotune.cc
++++ b/src/freedreno/vulkan/tu_autotune.cc
+@@ -707,8 +707,14 @@ struct tu_autotune::rp_entry {
+          emit_metric_samples_end(cmd, cs, bo_iova + offsetof(rp_gpu_data, samples_start),
+                                  bo_iova + offsetof(rp_gpu_data, samples_end));
+ 
+-      if (config.test(metric_flag::TS))
++      if (config.test(metric_flag::TS)) {
++         static int profiled_sysmem_wfi = -1;
++         if (unlikely(profiled_sysmem_wfi < 0))
++            profiled_sysmem_wfi = debug_get_bool_option("TU_PROFILED_SYSMEM_WFI", false) ? 1 : 0;
++         if (profiled_sysmem_wfi && sysmem)
++            tu_cs_emit_wfi(cs);
+          emit_metric_timestamp(cs, bo_iova + offsetof(rp_gpu_data, ts_end));
++      }
+    }
+ 
+    void emit_tile_start(struct tu_cmd_buffer *cmd, struct tu_cs *cs, uint32_t tile_index)
+@@ -1059,10 +1065,60 @@ struct tu_autotune::rp_history {
+          /* Drawcalls access the memory in SYSMEM rendering (ignoring CCU). */
+          sysmem_bandwidth += total_draw_call_bandwidth;
+ 
+-         /* Drawcalls access GMEM in GMEM rendering, but we do not want to ignore them completely.  The state changes
+-          * between tiles also have an overhead.  The magic numbers of 11 and 10 are randomly chosen.
+-          */
+-         gmem_bandwidth = (gmem_bandwidth * 11 + total_draw_call_bandwidth) / 10;
++         static int single_tile_gmem_bias = -1;
++         static int64_t single_tile_high_draw_gmem = -1;
++         static int64_t single_tile_noload_gmem_draws = -1;
++         static int64_t two_tile_gmem_draws = -1;
++         if (unlikely(single_tile_gmem_bias < 0)) {
++            single_tile_gmem_bias = debug_get_bool_option("TU_SINGLE_TILE_GMEM_BIAS", false) ? 1 : 0;
++            single_tile_high_draw_gmem = debug_get_num_option("TU_SINGLE_TILE_HIGH_DRAW_GMEM", 0);
++            single_tile_noload_gmem_draws = debug_get_num_option("TU_SINGLE_TILE_NOLOAD_GMEM_DRAWS", 0);
++            two_tile_gmem_draws = debug_get_num_option("TU_TWO_TILE_GMEM_DRAWS", 0);
++         }
++
++         const uint32_t tile_count =
++            (cmd_state->tiling && cmd_state->tiling->possible)
++               ? (cmd_state->tiling->vsc.tile_count.width *
++                  cmd_state->tiling->vsc.tile_count.height)
++               : 0;
++         const bool is_single_tile = tile_count == 1;
++
++         if (single_tile_high_draw_gmem > 0 && is_single_tile &&
++             rp_state->drawcall_count >= (uint32_t)single_tile_high_draw_gmem) {
++            return render_mode::GMEM;
++         }
++
++         if (two_tile_gmem_draws > 0 && tile_count > 0 && tile_count <= 2 &&
++             rp_state->drawcall_count >= (uint32_t)two_tile_gmem_draws) {
++            return render_mode::GMEM;
++         }
++
++         if (single_tile_noload_gmem_draws > 0 && is_single_tile &&
++             rp_state->drawcall_count >= (uint32_t)single_tile_noload_gmem_draws) {
++            bool has_load = false;
++            for (uint32_t i = 0; i < pass->attachment_count; i++) {
++               if (pass->attachments[i].load) {
++                  has_load = true;
++                  break;
++               }
++            }
++            if (!has_load)
++               return render_mode::GMEM;
++         }
++
++         const bool single_tile = single_tile_gmem_bias && is_single_tile;
++
++         if (single_tile) {
++            /* Single-tile GMEM has no multi-tile binning or per-tile state
++             * replay overhead, so remove the 11/10 multi-tile penalty.
++             */
++            gmem_bandwidth = gmem_bandwidth + total_draw_call_bandwidth / 16;
++         } else {
++            /* Drawcalls access GMEM in GMEM rendering, but we do not want to ignore them completely.  The state changes
++             * between tiles also have an overhead.  The magic numbers of 11 and 10 are randomly chosen.
++             */
++            gmem_bandwidth = (gmem_bandwidth * 11 + total_draw_call_bandwidth) / 10;
++         }
+ 
+          bool select_sysmem = sysmem_bandwidth <= gmem_bandwidth;
+          render_mode mode = select_sysmem ? render_mode::SYSMEM : render_mode::GMEM;
+@@ -1826,6 +1882,29 @@ tu_autotune::get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx
+    if (pass->has_msrtss)
+       return forced("Uses MSRTSS", render_mode::GMEM);
+ 
++   static int64_t tiny_max_dim = -1;
++   static int64_t tiny_max_draws = -1;
++   if (unlikely(tiny_max_dim < 0)) {
++      tiny_max_dim = debug_get_num_option("TU_TINY_SYSMEM_MAX_DIM", 0);
++      tiny_max_draws = debug_get_num_option("TU_TINY_SYSMEM_MAX_DRAWS", 4);
++   }
++   if (tiny_max_dim > 0 &&
++       framebuffer->width <= static_cast<uint32_t>(tiny_max_dim) &&
++       framebuffer->height <= static_cast<uint32_t>(tiny_max_dim) &&
++       rp_state->drawcall_count <= static_cast<uint32_t>(tiny_max_draws) &&
++       pass->subpass_count == 1) {
++      bool has_resolve_or_msaa = false;
++      for (uint32_t i = 0; i < pass->attachment_count; i++) {
++         if (pass->attachments[i].will_be_resolved ||
++             pass->attachments[i].samples > VK_SAMPLE_COUNT_1_BIT) {
++            has_resolve_or_msaa = true;
++            break;
++         }
++      }
++      if (!has_resolve_or_msaa)
++         return forced("TU_TINY_SYSMEM bypass", render_mode::SYSMEM);
++   }
++
+    /* SYSMEM is always a safe default mode when we can't fully engage the autotuner. From testing, we know that for an
+     * incorrect decision towards SYSMEM tends to be far less impactful than an incorrect decision towards GMEM, which
+     * can cause significant performance issues.
+@@ -1852,7 +1931,34 @@ tu_autotune::get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx
+     *
+     * Note: If we detect a small RP to be latency sensitive, we enable the autotuner for it anyway.
+     */
+-   bool ignore_small_rp = !config.test(mod_flag::TUNE_SMALL) && rp_state->drawcall_count < 5 &&
++   static int64_t min_gmem_draws = -1;
++   static int64_t noload_gmem_draws = -1;
++   if (unlikely(min_gmem_draws < 0)) {
++      int64_t v = debug_get_num_option("TU_AUTOTUNE_MIN_GMEM_DRAWS", 5);
++      min_gmem_draws = v > 0 ? v : 5;
++      noload_gmem_draws = debug_get_num_option("TU_SINGLE_TILE_NOLOAD_GMEM_DRAWS", 0);
++   }
++
++   bool allow_single_tile_noload = false;
++   if (noload_gmem_draws > 0 &&
++       rp_state->drawcall_count >= (uint32_t)noload_gmem_draws &&
++       cmd_state->tiling &&
++       cmd_state->tiling->possible &&
++       cmd_state->tiling->vsc.tile_count.width *
++          cmd_state->tiling->vsc.tile_count.height == 1) {
++      bool has_load = false;
++      for (uint32_t i = 0; i < pass->attachment_count; i++) {
++         if (pass->attachments[i].load) {
++            has_load = true;
++            break;
++         }
++      }
++      allow_single_tile_noload = !has_load;
++   }
++
++   bool ignore_small_rp = !config.test(mod_flag::TUNE_SMALL) &&
++                          rp_state->drawcall_count < (uint32_t)min_gmem_draws &&
++                          !allow_single_tile_noload &&
+                           (!latency_info || !latency_info->seen_latency_spike);
+ 
+    if (!enabled)
+@@ -1938,8 +2044,35 @@ tu_autotune::get_optimal_mode(struct tu_cmd_buffer *cmd_buffer, rp_ctx_t *rp_ctx
+    if (config.is_enabled(algorithm::PROFILED) || config.is_enabled(algorithm::PROFILED_IMM))
+       return history.profiled.get_optimal_mode(history);
+ 
+-   if (config.is_enabled(algorithm::BANDWIDTH))
++   if (config.is_enabled(algorithm::BANDWIDTH)) {
++      /* TU_MULTI_TILE_SYSMEM_DRAWS=<n> (or live TU_DEBUG 'mtsysmem', n >= 12): a pass that would need more than one
++       * GMEM tile and has >= n draws goes to SYSMEM (per-bin draw replay outweighs the bandwidth saving).
++       */
++      static int64_t mt_sysmem_draws = -1;
++      if (unlikely(mt_sysmem_draws < 0))
++         mt_sysmem_draws = debug_get_num_option("TU_MULTI_TILE_SYSMEM_DRAWS", 0);
++      if (mt_sysmem_draws > 0 || TU_DEBUG(MT_SYSMEM)) {
++         const uint32_t tile_count = (cmd_state->tiling && cmd_state->tiling->possible)
++                                        ? cmd_state->tiling->vsc.tile_count.width *
++                                             cmd_state->tiling->vsc.tile_count.height
++                                        : 0;
++         static std::atomic<uint32_t> mt_moved{0}, mt_seen{0};
++         static std::atomic<int64_t> mt_last_log{0};
++         bool hit = tile_count >= 2 && rp_state->drawcall_count >= (uint32_t)MAX2(mt_sysmem_draws, 12);
++         if (tile_count >= 2)
++            mt_seen.fetch_add(1, std::memory_order_relaxed);
++         if (hit)
++            mt_moved.fetch_add(1, std::memory_order_relaxed);
++         int64_t now = os_time_get_nano(), last = mt_last_log.load(std::memory_order_relaxed);
++         if (now - last >= 1000000000ll && mt_last_log.compare_exchange_strong(last, now)) {
++            mesa_logi("TU_MT_SYSMEM: moved=%u of multi_tile=%u passes in last 1s (min_draws=%" PRId64 ")",
++                      mt_moved.exchange(0), mt_seen.exchange(0), MAX2(mt_sysmem_draws, (int64_t)12));
++         }
++         if (hit)
++            return forced("multi-tile sysmem", render_mode::SYSMEM);
++      }
+       return history.bandwidth.get_optimal_mode(history, cmd_state, pass, framebuffer, rp_state);
++   }
+ 
+    return default_mode;
+ }
+diff --git a/src/freedreno/vulkan/tu_clear_blit.cc b/src/freedreno/vulkan/tu_clear_blit.cc
+index 0b6ccc8..8b20e73 100644
+--- a/src/freedreno/vulkan/tu_clear_blit.cc
++++ b/src/freedreno/vulkan/tu_clear_blit.cc
+@@ -686,6 +686,9 @@ r2d_setup_common(struct tu_cmd_buffer *cmd,
+       tu_cs_emit_call(cs, cmd->device->dbg_renderpass_stomp_cs);
+    }
+ 
++   cmd->state.cs_ps_instrlen_wa_size = 0;
++   cmd->state.in_compute_render_mode = false;
++
+    enum a6xx_format fmt = blit_base_format<CHIP>(dst_format, ubwc, false);
+    fixup_dst_format(src_format, &dst_format, &fmt);
+    enum a6xx_2d_ifmt ifmt = format_to_ifmt(dst_format);
+@@ -1217,10 +1220,16 @@ r3d_common(struct tu_cmd_buffer *cmd, struct tu_cs *cs, enum r3d_type type,
+          .cs_bindless = CHIP == A6XX ? 0x1f : 0xff,
+          .gfx_bindless = CHIP == A6XX ? 0x1f : 0xff,));
+ 
+-   with_crb (cs, 2 * 5 + 2 * 12) {
++   cmd->state.cs_ps_instrlen_wa_size = 0;
++   cmd->state.in_compute_render_mode = false;
++
++   with_crb (cs, 2 * 5 + 2 * 12 + 2 * 3) {
+       tu6_emit_xs_config<CHIP>(crb, { .vs = vs, .fs = fs });
+       struct tu_pvtmem_config pvtmem = {};
+       tu6_emit_xs<CHIP>(crb, cs->device, MESA_SHADER_VERTEX, vs, &pvtmem, vs_iova);
++      tu6_emit_xs<CHIP>(crb, cs->device, MESA_SHADER_TESS_CTRL, NULL, &pvtmem, 0);
++      tu6_emit_xs<CHIP>(crb, cs->device, MESA_SHADER_TESS_EVAL, NULL, &pvtmem, 0);
++      tu6_emit_xs<CHIP>(crb, cs->device, MESA_SHADER_GEOMETRY, NULL, &pvtmem, 0);
+       tu6_emit_xs<CHIP>(crb, cs->device, MESA_SHADER_FRAGMENT, fs, &pvtmem, fs_iova);
+    }
+ 
+@@ -1924,6 +1933,9 @@ r3d_setup(struct tu_cmd_buffer *cmd,
+       tu_cs_emit_call(cs, cmd->device->dbg_renderpass_stomp_cs);
+    }
+ 
++   cmd->state.cs_ps_instrlen_wa_size = 0;
++   cmd->state.in_compute_render_mode = false;
++
+    enum a6xx_format fmt = blit_base_format<CHIP>(dst_format, ubwc, 
+                                                  blit_param & R3D_DST_GMEM);
+    fixup_dst_format(src_format, &dst_format, &fmt);
+@@ -6078,6 +6090,12 @@ store_3d_blit(struct tu_cmd_buffer *cmd,
+    const struct fdl6_view *src_fdl_view = tu_image_view_fdl_view(src_iview, separate_stencil);
+    const struct fdl6_view *dst_fdl_view = tu_image_view_fdl_view(dst_iview, separate_stencil);
+ 
++   /* sync GMEM writes with CACHE. */
++   tu_emit_event_write<CHIP>(cmd, cs, FD_CACHE_INVALIDATE);
++
++   /* Wait for CACHE_INVALIDATE to land. Without a WFI, CP_REG_TO_SCRATCH may read stale values. */
++   tu_cs_emit_wfi(cs);
++
+    /* RB_CNTL/GRAS_SC_BIN_CNTL are normally only set once and they
+     * aren't set until we know whether we're HW binning or not, and we want to
+     * avoid a dependence on that here to be able to store attachments before
+@@ -6099,12 +6117,6 @@ store_3d_blit(struct tu_cmd_buffer *cmd,
+ 
+    r3d_src_gmem<CHIP>(cmd, cs, src_fdl_view, src_format, dst_format, gmem_offset, cpp);
+ 
+-   /* sync GMEM writes with CACHE. */
+-   tu_emit_event_write<CHIP>(cmd, cs, FD_CACHE_INVALIDATE);
+-
+-   /* Wait for CACHE_INVALIDATE to land */
+-   tu_cs_emit_wfi(cs);
+-
+    r3d_run(cmd, cs);
+ 
+    r3d_teardown<CHIP>(cmd, cs);
+diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
+index ca3fca5..1a19a5a 100644
+--- a/src/freedreno/vulkan/tu_cmd_buffer.cc
++++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
+@@ -386,8 +386,10 @@ tu6_emit_flushes(struct tu_cmd_buffer *cmd_buffer,
+       tu_emit_event_write<CHIP>(cmd_buffer, cs, FD_CCU_INVALIDATE_COLOR);
+    if (flushes & TU_CMD_FLAG_CCU_INVALIDATE_DEPTH)
+       tu_emit_event_write<CHIP>(cmd_buffer, cs, FD_CCU_INVALIDATE_DEPTH);
+-   if (flushes & TU_CMD_FLAG_CACHE_CLEAN)
++   if (flushes & TU_CMD_FLAG_CACHE_CLEAN) {
+       tu_emit_event_write<CHIP>(cmd_buffer, cs, FD_CACHE_CLEAN);
++      cmd_buffer->state.ubwc_shader_write_pending = false;
++   }
+    if (flushes & TU_CMD_FLAG_CACHE_INVALIDATE)
+       tu_emit_event_write<CHIP>(cmd_buffer, cs, FD_CACHE_INVALIDATE);
+    if (flushes & TU_CMD_FLAG_BINDLESS_DESCRIPTOR_INVALIDATE) {
+@@ -426,6 +428,7 @@ tu6_emit_flushes(struct tu_cmd_buffer *cmd_buffer,
+        * via UCHE. This isn't necessary on A6XX, all writes should be visible implictly.
+        */
+       tu_emit_event_write<CHIP>(cmd_buffer, cs, FD_CCU_CLEAN_BLIT_CACHE);
++   bool emitted_wfi = false;
+    if (CHIP >= A7XX && (flushes & TU_CMD_FLAG_CCHE_INVALIDATE) &&
+        /* Invalidating UCHE seems to also invalidate CCHE */
+        !(flushes & TU_CMD_FLAG_CACHE_INVALIDATE)) {
+@@ -434,12 +437,17 @@ tu6_emit_flushes(struct tu_cmd_buffer *cmd_buffer,
+        */
+       tu_cs_emit_wfi(cs);
+       tu_cs_emit_pkt7(cs, CP_CCHE_INVALIDATE, 0);
++      emitted_wfi = true;
+    }
+    if (CHIP == A7XX && (flushes & TU_CMD_FLAG_RTU_INVALIDATE) &&
+-       cmd_buffer->device->physical_device->info->props.has_rt_workaround)
++       cmd_buffer->device->physical_device->info->props.has_rt_workaround) {
+       tu_emit_rt_workaround<CHIP>(cmd_buffer, cs);
+-   if (flushes & TU_CMD_FLAG_WAIT_MEM_WRITES)
++      emitted_wfi = false;
++   }
++   if (flushes & TU_CMD_FLAG_WAIT_MEM_WRITES) {
+       tu_cs_emit_pkt7(cs, CP_WAIT_MEM_WRITES, 0);
++      emitted_wfi = false;
++   }
+    if (emit_subpass_slice_fence) {
+       /* Emit the stronger flushes in sysmem mode. We need this from
+        * experimentation.
+@@ -459,9 +467,15 @@ tu6_emit_flushes(struct tu_cmd_buffer *cmd_buffer,
+       } else {
+          tu_emit_event_write<CHIP>(cmd_buffer, cs, FD_SUBPASS_FENCE);
+       }
++      emitted_wfi = false;
++   }
++   if (flushes & TU_CMD_FLAG_WAIT_FOR_IDLE) {
++      static int elide_double_wfi = -1;
++      if (unlikely(elide_double_wfi < 0))
++         elide_double_wfi = (int)debug_get_num_option("TU_ELIDE_DOUBLE_WFI", 0);
++      if (!(elide_double_wfi > 0 && emitted_wfi))
++         tu_cs_emit_wfi(cs);
+    }
+-   if (flushes & TU_CMD_FLAG_WAIT_FOR_IDLE)
+-      tu_cs_emit_wfi(cs);
+    if (flushes & TU_CMD_FLAG_WAIT_FOR_ME)
+       tu_cs_emit_pkt7(cs, CP_WAIT_FOR_ME, 0);
+ }
+@@ -3344,10 +3358,21 @@ tu6_sysmem_render_begin(struct tu_cmd_buffer *cmd, struct tu_cs *cs,
+ {
+    const struct tu_framebuffer *fb = cmd->state.framebuffer;
+ 
++   cmd->state.sysmem_skipped_no_lrz_cb = false;
+    if (CHIP == A6XX) {
+       tu_lrz_sysmem_begin<CHIP>(cmd, cs);
+    } else {
+-      if (tu7_emit_concurrent_binning_start(cmd, cs, false)) {
++      static int skip_no_lrz_cb = -1;
++      if (unlikely(skip_no_lrz_cb < 0))
++         skip_no_lrz_cb = debug_get_bool_option("TU_SYSMEM_SKIP_NO_LRZ_CB", false) ? 1 : 0;
++
++      if (skip_no_lrz_cb && !cmd->state.lrz.image_view) {
++         /* Color-only SYSMEM renderpass: skip the empty BV visibility/timestamp
++          * round-trip and stay on BR with LRZ disabled.
++          */
++         tu_lrz_before_sysmem_br<CHIP>(cmd, cs);
++         cmd->state.sysmem_skipped_no_lrz_cb = true;
++      } else if (tu7_emit_concurrent_binning_start(cmd, cs, false)) {
+          tu7_emit_concurrent_binning_sysmem<CHIP>(cmd, cs);
+       } else {
+          tu_lrz_sysmem_begin<CHIP>(cmd, cs);
+@@ -3434,7 +3459,7 @@ tu6_sysmem_render_end(struct tu_cmd_buffer *cmd, struct tu_cs *cs,
+    /* Clear the resource list for any LRZ resources we emitted at the
+     * beginning.
+     */
+-   if (CHIP >= A7XX) {
++   if (CHIP >= A7XX && !cmd->state.sysmem_skipped_no_lrz_cb) {
+       tu_cs_emit_pkt7(cs, CP_EVENT_WRITE7, 4);
+       tu_cs_emit(cs, CP_EVENT_WRITE7_0_EVENT(DUMMY_EVENT) |
+                      CP_EVENT_WRITE7_0_CLEAR_RENDER_RESOURCE |
+@@ -3444,6 +3469,7 @@ tu6_sysmem_render_end(struct tu_cmd_buffer *cmd, struct tu_cs *cs,
+       tu_cs_emit_qw(cs, TU_ONCHIP_CB_RESLIST_OVERFLOW);
+       tu_cs_emit(cs, 0); /* value */
+    }
++   cmd->state.sysmem_skipped_no_lrz_cb = false;
+ 
+    cmd->device->autotune->end_renderpass(cmd, cs, rp_ctx);
+ 
+@@ -4195,10 +4221,186 @@ tu_cmd_render(struct tu_cmd_buffer *cmd_buffer,
+    tu_autotune::rp_key_opt rp_key = cmd_buffer->device->autotune->emit_preempt_latency_tracking_rp_hash(cmd_buffer);
+ 
+    tu_autotune::rp_ctx_t rp_ctx = NULL;
+-   if (use_sysmem_rendering(cmd_buffer, &rp_ctx, rp_key))
++   bool sysmem = use_sysmem_rendering(cmd_buffer, &rp_ctx, rp_key);
++
++   static int tiling_log = -1;
++   if (unlikely(tiling_log < 0))
++      tiling_log = (int)debug_get_num_option("TU_DEBUG_TILING_LOG", 0);
++   if (unlikely(tiling_log > 0)) {
++      const struct tu_framebuffer *fb = cmd_buffer->state.framebuffer;
++      bool is_3d = fb && (fb->width == 768 || fb->width == 960 || fb->width == 944);
++      bool should_log = false;
++      bool log_zone_start = false;
++      bool log_zone_end = false;
++      int cur_zone = 0;
++      uint32_t log_idx = 0;
++
++      if (tiling_log == 3) {
++         static simple_mtx_t z_mtx = SIMPLE_MTX_INITIALIZER;
++         static int z_state = 0; /* 0=IDLE, 1=WARMING, 2=CAPTURING, 3=COOLDOWN */
++         static int z_zone_id = 0;
++         static uint32_t z_warmup_passes = 0;
++         static uint32_t z_captured_passes = 0;
++         static uint32_t z_passes_since_last_3d = 0;
++
++         simple_mtx_lock(&z_mtx);
++         if (is_3d) {
++            z_passes_since_last_3d = 0;
++            if (z_state == 0) {
++               if (cmd_buffer->state.rp.drawcall_count >= 50) {
++                  z_state = 1;
++                  z_warmup_passes = 0;
++                  z_zone_id++;
++               }
++            } else if (z_state == 1) {
++               z_warmup_passes++;
++               if (z_warmup_passes >= 1200) {
++                  z_state = 2;
++                  z_captured_passes = 0;
++                  log_zone_start = true;
++                  cur_zone = z_zone_id;
++               }
++            } else if (z_state == 2) {
++               should_log = true;
++               log_idx = z_captured_passes++;
++               if (z_captured_passes >= 150) {
++                  z_state = 3;
++                  log_zone_end = true;
++                  cur_zone = z_zone_id;
++               }
++            }
++         } else {
++            z_passes_since_last_3d++;
++            if (z_state == 2) {
++               should_log = true;
++               log_idx = z_captured_passes++;
++               if (z_captured_passes >= 150) {
++                  z_state = 3;
++                  log_zone_end = true;
++                  cur_zone = z_zone_id;
++               }
++            } else if ((z_state == 3 || z_state == 1) && z_passes_since_last_3d >= 200) {
++               z_state = 0;
++            }
++         }
++         simple_mtx_unlock(&z_mtx);
++      } else {
++         static std::atomic<bool> tiling_log_armed{false};
++         bool armed = (tiling_log == 1);
++         if (!armed) {
++            armed = tiling_log_armed.load(std::memory_order_relaxed);
++            if (!armed && is_3d && cmd_buffer->state.rp.drawcall_count >= 50) {
++               tiling_log_armed.store(true, std::memory_order_relaxed);
++               armed = true;
++            }
++         }
++         if (armed) {
++            static std::atomic<uint32_t> tiling_log_count{0};
++            uint32_t idx = tiling_log_count.fetch_add(1, std::memory_order_relaxed);
++            uint32_t start_idx = (tiling_log == 2) ? 3000 : 0;
++            if (idx >= start_idx && idx < start_idx + 256) {
++               should_log = true;
++               log_idx = idx;
++            }
++         }
++      }
++
++      static simple_mtx_t tiling_fp_mtx = SIMPLE_MTX_INITIALIZER;
++      static FILE *tiling_fp = NULL;
++      static bool tiling_fp_init = false;
++      if (log_zone_start || should_log || log_zone_end) {
++         if (unlikely(!tiling_fp_init)) {
++            simple_mtx_lock(&tiling_fp_mtx);
++            if (!tiling_fp_init) {
++               const char *log_path = getenv("TU_TILING_LOG_FILE");
++               if (log_path && log_path[0])
++                  tiling_fp = fopen(log_path, "a");
++               tiling_fp_init = true;
++            }
++            simple_mtx_unlock(&tiling_fp_mtx);
++         }
++      }
++
++      if (log_zone_start) {
++         mesa_logi("[TU_TILING_ZONE_START zone=%d fb=%ux%u]",
++                   cur_zone, fb ? fb->width : 0, fb ? fb->height : 0);
++         if (tiling_fp) {
++            simple_mtx_lock(&tiling_fp_mtx);
++            fprintf(tiling_fp, "[TU_TILING_ZONE_START zone=%d fb=%ux%u]\n",
++                    cur_zone, fb ? fb->width : 0, fb ? fb->height : 0);
++            fflush(tiling_fp);
++            simple_mtx_unlock(&tiling_fp_mtx);
++         }
++      }
++      if (should_log) {
++         const struct tu_tiling_config *t = cmd_buffer->state.tiling;
++         const struct tu_vsc_config *vsc = tu_vsc_config(cmd_buffer, t);
++         const struct tu_render_pass *pass = cmd_buffer->state.pass;
++         uint32_t tile_w = t ? t->tile0.width : 0;
++         uint32_t tile_h = t ? t->tile0.height : 0;
++         uint32_t tx = vsc ? vsc->tile_count.width : 0;
++         uint32_t ty = vsc ? vsc->tile_count.height : 0;
++         uint32_t total_cpp = 0, load_cnt = 0, store_cnt = 0;
++         for (uint32_t i = 0; i < pass->attachment_count; i++) {
++            const struct tu_render_pass_attachment *att = &pass->attachments[i];
++            if (att->gmem)
++               total_cpp += att->cpp;
++            if (att->load)
++               load_cnt++;
++            if (att->store)
++               store_cnt++;
++         }
++         uint32_t gmem_bytes = tile_w * tile_h * total_cpp;
++         uint32_t usable_gmem_kb = cmd_buffer->device->physical_device->usable_gmem_size_gmem / 1024;
++         const char *lrz_dis = cmd_buffer->state.rp.lrz_disable_reason ? cmd_buffer->state.rp.lrz_disable_reason : "none";
++         const char *reason = cmd_buffer->state.rp.force_render_mode_reason ? cmd_buffer->state.rp.force_render_mode_reason : "autotune";
++         mesa_logi("TU_TILING[%u]: %s fb=%ux%u draws=%u atts=%u ld=%u st=%u tile=%ux%u tiles=%ux%u(%u) cpp=%u gmem_kb=%u/%u lrz=%u/%u/%u lrz_dis=%s reason=%s",
++                   log_idx, sysmem ? "SYSMEM" : "GMEM",
++                   fb ? fb->width : 0, fb ? fb->height : 0,
++                   cmd_buffer->state.rp.drawcall_count,
++                   pass->attachment_count,
++                   load_cnt, store_cnt,
++                   tile_w, tile_h, tx, ty, tx * ty,
++                   total_cpp, gmem_bytes / 1024, usable_gmem_kb,
++                   (unsigned)cmd_buffer->state.lrz.valid_at_start,
++                   (unsigned)cmd_buffer->state.lrz.valid,
++                   (unsigned)cmd_buffer->state.lrz.enabled,
++                   lrz_dis, reason);
++         if (tiling_fp) {
++            simple_mtx_lock(&tiling_fp_mtx);
++            fprintf(tiling_fp, "TU_TILING[%u]: %s fb=%ux%u draws=%u atts=%u ld=%u st=%u tile=%ux%u tiles=%ux%u(%u) cpp=%u gmem_kb=%u/%u lrz=%u/%u/%u lrz_dis=%s reason=%s\n",
++                    log_idx, sysmem ? "SYSMEM" : "GMEM",
++                    fb ? fb->width : 0, fb ? fb->height : 0,
++                    cmd_buffer->state.rp.drawcall_count,
++                    pass->attachment_count,
++                    load_cnt, store_cnt,
++                    tile_w, tile_h, tx, ty, tx * ty,
++                    total_cpp, gmem_bytes / 1024, usable_gmem_kb,
++                    (unsigned)cmd_buffer->state.lrz.valid_at_start,
++                    (unsigned)cmd_buffer->state.lrz.valid,
++                    (unsigned)cmd_buffer->state.lrz.enabled,
++                    lrz_dis, reason);
++            simple_mtx_unlock(&tiling_fp_mtx);
++         }
++      }
++      if (log_zone_end) {
++         mesa_logi("[TU_TILING_ZONE_END zone=%d]", cur_zone);
++         if (tiling_fp) {
++            simple_mtx_lock(&tiling_fp_mtx);
++            fprintf(tiling_fp, "[TU_TILING_ZONE_END zone=%d]\n", cur_zone);
++            fflush(tiling_fp);
++            simple_mtx_unlock(&tiling_fp_mtx);
++         }
++      }
++   }
++
++   if (sysmem)
+       tu_cmd_render_sysmem<CHIP>(cmd_buffer, rp_ctx);
+    else
+       tu_cmd_render_tiles<CHIP>(cmd_buffer, rp_ctx, fdm_offsets);
++
++   cmd_buffer->state.cs_ps_instrlen_wa_size = 0;
++   cmd_buffer->state.in_compute_render_mode = false;
+ }
+ 
+ static void tu_reset_render_pass(struct tu_cmd_buffer *cmd_buffer)
+@@ -4218,6 +4420,8 @@ static void tu_reset_render_pass(struct tu_cmd_buffer *cmd_buffer)
+    cmd_buffer->state.gmem_layout = TU_GMEM_LAYOUT_COUNT; /* invalid value to prevent looking up gmem offsets */
+    cmd_buffer->state.gmem_layout_divisor = 0;
+    cmd_buffer->state.renderpass_cb_disabled = false;
++   cmd_buffer->state.cs_ps_instrlen_wa_size = 0;
++   cmd_buffer->state.in_compute_render_mode = false;
+    memset(&cmd_buffer->state.rp, 0, sizeof(cmd_buffer->state.rp));
+ 
+    /* LRZ is not valid next time we use it */
+@@ -4479,6 +4683,8 @@ tu_cache_init(struct tu_cache_state *cache)
+    cache->pending_flush_bits = TU_CMD_FLAG_ALL_INVALIDATE;
+ }
+ 
++static uint8_t tu_cmd_diet_latch(const struct tu_cmd_buffer *cmd);
++
+ /* Unlike the public entrypoint, this doesn't handle cache tracking, and
+  * tracking the CCU state. It's used for the driver to insert its own command
+  * buffer in the middle of a submit.
+@@ -4495,10 +4701,13 @@ tu_cmd_buffer_begin(struct tu_cmd_buffer *cmd_buffer,
+    cmd_buffer->vk.dynamic_graphics_state.ms.sample_locations = &cmd_buffer->state.sl;
+    cmd_buffer->state.index_size = 0xff; /* dirty restart index */
+    cmd_buffer->state.gmem_layout = TU_GMEM_LAYOUT_COUNT; /* dirty value */
++   cmd_buffer->state.ubwc_shader_write_pending = true;
++   cmd_buffer->state.dirty |= TU_CMD_DIRTY_COMPUTE_SHADER_CONSTS;
+ 
+    tu_cache_init(&cmd_buffer->state.cache);
+    tu_cache_init(&cmd_buffer->state.renderpass_cache);
+    cmd_buffer->usage_flags = pBeginInfo->flags;
++   cmd_buffer->diet = tu_cmd_diet_latch(cmd_buffer);
+ 
+    tu_cs_begin(&cmd_buffer->cs);
+    tu_cs_begin(&cmd_buffer->draw_cs);
+@@ -4670,6 +4879,68 @@ tu_cmd_end_dynamic_state(struct tu_cmd_buffer *cmd, struct tu_cs *cs,
+    tu_cs_emit_draw_state(&cmd->draw_cs, TU_DRAW_STATE_DYNAMIC + id, cmd->state.dynamic_state[id]);
+ }
+ 
++static inline bool
++tu_per_draw_state_diet_master(void)
++{
++   static int enabled = -1;
++   if (unlikely(enabled < 0))
++      enabled = debug_get_bool_option("TU_PER_DRAW_STATE_DIET", false) ? 1 : 0;
++   return enabled != 0;
++}
++
++enum {
++   TU_CMD_DIET_DEFER_VB = 1 << 0,
++   TU_CMD_DIET_MERGE_DESC = 1 << 1,
++   TU_CMD_DIET_TARGETED_BINDLESS = 1 << 2,
++   TU_CMD_DIET_PUSH_CONST_DEDUP = 1 << 3,
++   TU_CMD_DIET_ALL = 0xf,
++};
++
++/* Env defaults are read once; the live 'drawdiet' TU_DEBUG(_FILE) flag turns
++ * all four on. The result is latched per command buffer at Begin so the
++ * per-command-buffer caches (vb_cache_valid, last_gfx_bindless_iova) stay
++ * consistent while the flag flips.
++ */
++static uint8_t
++tu_cmd_diet_latch(const struct tu_cmd_buffer *cmd)
++{
++   static int env_mask = -1;
++   if (unlikely(env_mask < 0)) {
++      bool m = tu_per_draw_state_diet_master();
++      env_mask = (debug_get_bool_option("TU_DEFER_VB_STATE", m) ? TU_CMD_DIET_DEFER_VB : 0) |
++                 (debug_get_bool_option("TU_MERGE_DESC_DRAW_STATE", m) ? TU_CMD_DIET_MERGE_DESC : 0) |
++                 (debug_get_bool_option("TU_TARGETED_BINDLESS_UPDATE", m) ? TU_CMD_DIET_TARGETED_BINDLESS : 0) |
++                 (debug_get_bool_option("TU_PUSH_CONST_DEDUP", m) ? TU_CMD_DIET_PUSH_CONST_DEDUP : 0);
++   }
++   if (cmd->device->physical_device->info->chip < 6)
++      return 0;
++   return env_mask | (TU_DEBUG(DRAW_DIET) ? TU_CMD_DIET_ALL : 0);
++}
++
++static inline bool
++tu_defer_vb_state_enabled(const struct tu_cmd_buffer *cmd)
++{
++   return cmd->diet & TU_CMD_DIET_DEFER_VB;
++}
++
++static inline bool
++tu_merge_desc_draw_state_enabled(const struct tu_cmd_buffer *cmd)
++{
++   return cmd->diet & TU_CMD_DIET_MERGE_DESC;
++}
++
++static inline bool
++tu_targeted_bindless_enabled(const struct tu_cmd_buffer *cmd)
++{
++   return cmd->diet & TU_CMD_DIET_TARGETED_BINDLESS;
++}
++
++static inline bool
++tu_push_const_dedup_enabled(const struct tu_cmd_buffer *cmd)
++{
++   return cmd->diet & TU_CMD_DIET_PUSH_CONST_DEDUP;
++}
++
+ VKAPI_ATTR void VKAPI_CALL
+ tu_CmdBindVertexBuffers2(VkCommandBuffer commandBuffer,
+                          uint32_t firstBinding,
+@@ -4680,16 +4951,47 @@ tu_CmdBindVertexBuffers2(VkCommandBuffer commandBuffer,
+                          const VkDeviceSize *pStrides)
+ {
+    VK_FROM_HANDLE(tu_cmd_buffer, cmd, commandBuffer);
+-   struct tu_cs cs;
+-
+-   cmd->state.max_vbs_bound = MAX2(
+-      cmd->state.max_vbs_bound, firstBinding + bindingCount);
+ 
+    if (pStrides) {
+       vk_cmd_set_vertex_binding_strides(&cmd->vk, firstBinding, bindingCount,
+                                         pStrides);
+    }
+ 
++   if (tu_defer_vb_state_enabled(cmd)) {
++      uint32_t new_max = MAX2(cmd->state.max_vbs_bound, firstBinding + bindingCount);
++      bool changed = !cmd->state.vb_cache_valid || (new_max != cmd->state.max_vbs_bound);
++      cmd->state.max_vbs_bound = new_max;
++
++      for (uint32_t i = 0; i < bindingCount; i++) {
++         uint64_t new_base = 0;
++         uint32_t new_size = 0;
++         if (pBuffers[i] != VK_NULL_HANDLE) {
++            struct tu_buffer *buf = tu_buffer_from_handle(pBuffers[i]);
++            new_base = vk_buffer_address(&buf->vk, pOffsets[i]);
++            new_size = vk_buffer_range(&buf->vk, pOffsets[i],
++                                       pSizes ? pSizes[i] : VK_WHOLE_SIZE);
++         }
++         uint32_t slot = firstBinding + i;
++         if (cmd->state.vb[slot].base != new_base ||
++             cmd->state.vb[slot].size != new_size) {
++            cmd->state.vb[slot].base = new_base;
++            cmd->state.vb[slot].size = new_size;
++            changed = true;
++         }
++      }
++
++      if (changed) {
++         cmd->state.vb_state_needs_emit = true;
++         cmd->state.dirty |= TU_CMD_DIRTY_VERTEX_BUFFERS;
++      }
++      return;
++   }
++
++   struct tu_cs cs;
++
++   cmd->state.max_vbs_bound = MAX2(
++      cmd->state.max_vbs_bound, firstBinding + bindingCount);
++
+    cmd->state.vertex_buffers.size = 4 * cmd->state.max_vbs_bound;
+    cmd->state.vertex_buffers.iova =
+       tu_cs_draw_state(&cmd->sub_cs, &cs, cmd->state.vertex_buffers.size).iova;
+@@ -4769,7 +5071,7 @@ tu_CmdBindIndexBuffer2KHR(VkCommandBuffer commandBuffer,
+ TU_GENX(tu_CmdBindIndexBuffer2KHR);
+ 
+ template <chip CHIP>
+-static void
++static bool
+ tu6_emit_descriptor_sets(struct tu_cmd_buffer *cmd,
+                          VkPipelineBindPoint bind_point)
+ {
+@@ -4778,10 +5080,35 @@ tu6_emit_descriptor_sets(struct tu_cmd_buffer *cmd,
+    uint32_t sp_bindless_base_reg, hlsq_bindless_base_reg;
+    struct tu_cs *cs, state_cs;
+ 
++   const bool targeted =
++      bind_point == VK_PIPELINE_BIND_POINT_GRAPHICS &&
++      tu_targeted_bindless_enabled(cmd);
++   const uint32_t full_mask = CHIP == A6XX ? 0x1f : 0xff;
++
+    if (bind_point == VK_PIPELINE_BIND_POINT_GRAPHICS) {
+       sp_bindless_base_reg = __SP_GFX_BINDLESS_BASE_DESCRIPTOR<CHIP>(0, {}).reg;
+       hlsq_bindless_base_reg = REG_A6XX_HLSQ_BINDLESS_BASE(0);
+ 
++      if (targeted && cmd->state.gfx_bindless_valid) {
++         uint32_t changed_mask = 0;
++         uint32_t max_sets = MIN2(descriptors_state->max_sets_bound, (uint32_t)MAX_SETS);
++         for (uint32_t i = 0; i < max_sets; i++) {
++            if (descriptors_state->set_iova[i] != cmd->state.last_gfx_bindless_iova[i])
++               changed_mask |= BIT(i);
++         }
++         if (descriptors_state->max_dynamic_offset_size) {
++            int reserved_set_idx = cmd->device->physical_device->reserved_set_idx;
++            assert(reserved_set_idx >= 0);
++            if (descriptors_state->set_iova[reserved_set_idx] !=
++                cmd->state.last_gfx_bindless_iova[reserved_set_idx]) {
++               changed_mask |= BIT(reserved_set_idx);
++            }
++         }
++         changed_mask &= full_mask;
++         if (changed_mask == 0)
++            return false;
++      }
++
+       unsigned bindless_pkt_size = descriptors_state->max_sets_bound ?
+          1 + 2 * descriptors_state->max_sets_bound :
+          0;
+@@ -4831,9 +5158,15 @@ tu6_emit_descriptor_sets(struct tu_cmd_buffer *cmd,
+       }
+    }
+ 
++   if (targeted) {
++      memcpy(cmd->state.last_gfx_bindless_iova, descriptors_state->set_iova,
++             sizeof(cmd->state.last_gfx_bindless_iova));
++      cmd->state.gfx_bindless_valid = true;
++   }
++
+    tu_cs_emit_regs(cs, SP_UPDATE_CNTL(CHIP,
+-      .cs_bindless = bind_point == VK_PIPELINE_BIND_POINT_COMPUTE ? CHIP == A6XX ? 0x1f : 0xff : 0,
+-      .gfx_bindless = bind_point == VK_PIPELINE_BIND_POINT_GRAPHICS ? CHIP == A6XX ? 0x1f : 0xff : 0,
++      .cs_bindless = bind_point == VK_PIPELINE_BIND_POINT_COMPUTE ? full_mask : 0,
++      .gfx_bindless = bind_point == VK_PIPELINE_BIND_POINT_GRAPHICS ? full_mask : 0,
+    ));
+ 
+    if (bind_point == VK_PIPELINE_BIND_POINT_GRAPHICS) {
+@@ -4841,23 +5174,42 @@ tu6_emit_descriptor_sets(struct tu_cmd_buffer *cmd,
+       /* note: this also avoids emitting draw states before renderpass clears,
+        * which may use the 3D clear path (for MSAA cases)
+        */
+-      if (!(cmd->state.dirty & TU_CMD_DIRTY_DRAW_STATE)) {
++      if (!(cmd->state.dirty & TU_CMD_DIRTY_DRAW_STATE) &&
++          !tu_merge_desc_draw_state_enabled(cmd)) {
+          tu_cs_emit_pkt7(&cmd->draw_cs, CP_SET_DRAW_STATE, 3);
+          tu_cs_emit_draw_state(&cmd->draw_cs, TU_DRAW_STATE_DESC_SETS, cmd->state.desc_sets);
+       }
++      return true;
+    }
++   return false;
+ }
+ 
+ /* We lazily emit the draw state for desciptor sets at draw time, so that we can
+  * batch together multiple tu_CmdBindDescriptorSets() calls.  ANGLE and zink
+  * will often emit multiple bind calls in a draw.
+  */
++static bool
++tu_descriptors_have_storage_image(struct tu_cmd_buffer *cmd,
++                                  VkPipelineBindPoint bind_point)
++{
++   struct tu_descriptor_state *desc_state =
++      tu_get_descriptors_state(cmd, bind_point);
++   uint32_t max_sets = MIN2(desc_state->max_sets_bound, (uint32_t)MAX_SETS);
++   for (uint32_t i = 0; i < max_sets; i++) {
++      struct tu_descriptor_set *set = desc_state->sets[i];
++      if (set && set->layout && set->layout->has_storage_image)
++         return true;
++   }
++   return false;
++}
++
+ static void
+ tu_dirty_desc_sets(struct tu_cmd_buffer *cmd,
+                    VkPipelineBindPoint pipelineBindPoint)
+ {
+    if (pipelineBindPoint == VK_PIPELINE_BIND_POINT_COMPUTE) {
+-      cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_DESC_SETS;
++      cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_DESC_SETS |
++                          TU_CMD_DIRTY_COMPUTE_SHADER_CONSTS;
+    } else {
+       assert(pipelineBindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS);
+       cmd->state.dirty |= TU_CMD_DIRTY_DESC_SETS;
+@@ -5073,6 +5425,9 @@ tu_set_descriptor_buffer_offsets(
+       if (cmd->device->physical_device->compiler_options.enable_ssbo_emulation ||
+           set_layout->has_inline_uniforms)
+          cmd->state.dirty |= TU_CMD_DIRTY_SHADER_CONSTS;
++
++      if (set_layout && set_layout->has_storage_image)
++         cmd->state.ubwc_shader_write_pending = true;
+    }
+ 
+    tu_dirty_desc_sets(cmd, bind_point);
+@@ -5355,6 +5710,9 @@ tu_CmdBeginTransformFeedbackEXT(VkCommandBuffer commandBuffer,
+                      { .cnt = 1, .wait_cache_flush = true });
+ 
+       if (offset) {
++         /* Without a WFI, CP_REG_RMW may read a stale value. */
++         tu_cs_emit_wfi(cs);
++
+          cs->rmw(VPC_SO_BUFFER_OFFSET(CHIP, idx), {
+             .src1_add = true,
+             .src0 = 0xffffffff,
+@@ -5428,9 +5786,41 @@ tu_CmdPushConstants2KHR(VkCommandBuffer commandBuffer,
+                         const VkPushConstantsInfoKHR *pPushConstantsInfo)
+ {
+    VK_FROM_HANDLE(tu_cmd_buffer, cmd, commandBuffer);
+-   memcpy(reinterpret_cast<char *>(cmd->push_constants) + pPushConstantsInfo->offset,
+-          pPushConstantsInfo->pValues, pPushConstantsInfo->size);
++   char *dst = reinterpret_cast<char *>(cmd->push_constants) + pPushConstantsInfo->offset;
++
++   if (tu_push_const_dedup_enabled(cmd) &&
++       pPushConstantsInfo->size > 0 &&
++       pPushConstantsInfo->offset + pPushConstantsInfo->size <= MAX_PUSH_CONSTANTS_SIZE &&
++       (pPushConstantsInfo->offset & 3) == 0 &&
++       (pPushConstantsInfo->size & 3) == 0) {
++      static_assert(MAX_PUSH_CONSTANTS_SIZE / 4 <= 64, "push_constants_valid_mask fits 64 dwords");
++      uint32_t first_dw = pPushConstantsInfo->offset >> 2;
++      uint32_t count_dw = pPushConstantsInfo->size >> 2;
++      uint64_t range_mask = count_dw >= 64 ? ~0ull : (((1ull << count_dw) - 1ull) << first_dw);
++      bool is_compute = (pPushConstantsInfo->stageFlags & VK_SHADER_STAGE_COMPUTE_BIT) != 0;
++
++      if (memcmp(dst, pPushConstantsInfo->pValues, pPushConstantsInfo->size) == 0 &&
++          (cmd->state.push_constants_valid_mask & range_mask) == range_mask &&
++          (!is_compute || (cmd->state.cs_push_constants_valid_mask & range_mask) == range_mask)) {
++         return;
++      }
++
++      memcpy(dst, pPushConstantsInfo->pValues, pPushConstantsInfo->size);
++      cmd->state.push_constants_valid_mask |= range_mask;
++      cmd->state.dirty |= TU_CMD_DIRTY_SHADER_CONSTS;
++      if (is_compute) {
++         cmd->state.cs_push_constants_valid_mask |= range_mask;
++         cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_SHADER_CONSTS;
++      } else {
++         cmd->state.cs_push_constants_valid_mask &= ~range_mask;
++      }
++      return;
++   }
++
++   memcpy(dst, pPushConstantsInfo->pValues, pPushConstantsInfo->size);
+    cmd->state.dirty |= TU_CMD_DIRTY_SHADER_CONSTS;
++   if (pPushConstantsInfo->stageFlags & VK_SHADER_STAGE_COMPUTE_BIT)
++      cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_SHADER_CONSTS;
+ }
+ 
+ /* Clean everything which has been made available but we haven't actually
+@@ -5622,13 +6012,17 @@ tu_CmdBindPipeline(VkCommandBuffer commandBuffer,
+       tu_cs_emit_state_ib(&cmd->cs,
+                           pipeline->shaders[MESA_SHADER_COMPUTE]->state);
+       cmd->state.compute_load_state = pipeline->load_state;
++      cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_SHADER_CONSTS;
+       return;
+    }
+ 
+    assert(pipelineBindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS);
+ 
+    struct tu_graphics_pipeline *gfx_pipeline = tu_pipeline_to_graphics(pipeline);
+-   cmd->state.dirty |= TU_CMD_DIRTY_DESC_SETS | TU_CMD_DIRTY_SHADER_CONSTS |
++   cmd->state.dirty |= (tu_targeted_bindless_enabled(cmd) ?
++                        TU_CMD_DIRTY_DESC_SETS_LOAD :
++                        TU_CMD_DIRTY_DESC_SETS) |
++                       TU_CMD_DIRTY_SHADER_CONSTS |
+                        TU_CMD_DIRTY_VS_PARAMS | TU_CMD_DIRTY_PROGRAM;
+ 
+    tu_bind_vs(cmd, pipeline->shaders[MESA_SHADER_VERTEX]);
+@@ -6325,6 +6719,7 @@ tu_render_pass_state_merge(struct tu_cmd_buffer *cmd, const struct tu_render_pas
+    dst->sysmem_single_prim_mode |= src->sysmem_single_prim_mode;
+    dst->lrz_disable_for_next_rp |= src->lrz_disable_for_next_rp;
+    dst->lrz_write_disabled |= src->lrz_write_disabled;
++   dst->lrz_used_in_rp |= src->lrz_used_in_rp;
+    dst->draw_cs_writes_to_cond_pred |= src->draw_cs_writes_to_cond_pred;
+    dst->shared_viewport |= src->shared_viewport;
+    dst->read_only_input_attachments |= src->read_only_input_attachments;
+@@ -6478,6 +6873,16 @@ tu_CmdExecuteCommands(VkCommandBuffer commandBuffer,
+    for (uint32_t i = 0; i < commandBufferCount; i++) {
+       VK_FROM_HANDLE(tu_cmd_buffer, secondary, pCmdBuffers[i]);
+ 
++      cmd->state.ubwc_shader_write_pending |=
++         secondary->state.ubwc_shader_write_pending;
++      cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_SHADER_CONSTS;
++      cmd->state.cs_ps_instrlen_wa_size = 0;
++      cmd->state.in_compute_render_mode = false;
++      cmd->state.vb_cache_valid = false;
++      cmd->state.gfx_bindless_valid = false;
++      cmd->state.push_constants_valid_mask = 0;
++      cmd->state.cs_push_constants_valid_mask = 0;
++
+ #ifdef HAVE_PERFETTO
+       /* Propagate viewport/scissor state so that we can emit the correct
+        * state for Perfetto's binInfo. Avoid setting dirty flags to prevent
+@@ -7198,7 +7603,7 @@ tu_CmdBeginRenderPass2(VkCommandBuffer commandBuffer,
+ 
+    if (cmd->device->dbg_renderpass_stomp_cs) {
+       tu_cs_emit_call(&cmd->cs, cmd->device->dbg_renderpass_stomp_cs);
+-      cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_DESC_SETS;
++      cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_MASK;
+    }
+ 
+    for (unsigned i = 0; i < pass->user_attachment_count; i++) {
+@@ -7461,7 +7866,7 @@ tu_CmdBeginRendering(VkCommandBuffer commandBuffer,
+ 
+    if (!resuming && cmd->device->dbg_renderpass_stomp_cs) {
+       tu_cs_emit_call(&cmd->cs, cmd->device->dbg_renderpass_stomp_cs);
+-      cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_DESC_SETS;
++      cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_MASK;
+    }
+ 
+    /* We can't track LRZ across command buffer boundaries, so we have to
+@@ -8073,8 +8478,12 @@ tu_emit_consts(struct tu_cmd_buffer *cmd, bool compute)
+ 
+    if (shared_consts->type == IR3_PUSH_CONSTS_SHARED) {
+       tu6_emit_shared_consts(&cs, shared_consts, cmd->push_constants, compute);
++      if (!compute && shared_consts->dwords > 0)
++         cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_SHADER_CONSTS;
+    } else if (shared_consts->type == IR3_PUSH_CONSTS_SHARED_PREAMBLE) {
+       tu7_emit_shared_preamble_consts<CHIP>(&cs, shared_consts, cmd->push_constants);
++      if (!compute && shared_consts->dwords > 0)
++         cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_SHADER_CONSTS;
+    }
+ 
+    if (compute) {
+@@ -8639,10 +9048,14 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
+    /* Emit state first, because it's needed for bandwidth calculations */
+    uint32_t dynamic_draw_state_dirty = 0;
+    if (!BITSET_IS_EMPTY(cmd->vk.dynamic_graphics_state.dirty) ||
+-       (cmd->state.dirty & ~TU_CMD_DIRTY_COMPUTE_DESC_SETS)) {
++       (cmd->state.dirty & ~TU_CMD_DIRTY_COMPUTE_MASK)) {
+       dynamic_draw_state_dirty = tu_emit_draw_state<CHIP>(cmd);
+    }
+ 
++   if (!cmd->state.ubwc_shader_write_pending &&
++       tu_descriptors_have_storage_image(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS))
++      cmd->state.ubwc_shader_write_pending = true;
++
+    /* Primitive restart value works in non-indexed draws, we have to disable
+     * prim restart for such draws since we may read stale restart index.
+     */
+@@ -8713,7 +9126,7 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
+ 
+    /* Early exit if there is nothing to emit, saves CPU cycles */
+    uint32_t dirty = cmd->state.dirty;
+-   if (!dynamic_draw_state_dirty && !(dirty & ~TU_CMD_DIRTY_COMPUTE_DESC_SETS))
++   if (!dynamic_draw_state_dirty && !(dirty & ~TU_CMD_DIRTY_COMPUTE_MASK))
+       return VK_SUCCESS;
+ 
+    struct tu_tess_params *tess_params = &cmd->state.tess_params;
+@@ -8805,11 +9218,37 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
+       }
+    }
+ 
++   if (cmd->state.vb_state_needs_emit && cmd->state.max_vbs_bound > 0) {
++      struct tu_cs vb_cs;
++      cmd->state.vertex_buffers.size = 4 * cmd->state.max_vbs_bound;
++      cmd->state.vertex_buffers.iova =
++         tu_cs_draw_state(&cmd->sub_cs, &vb_cs, cmd->state.vertex_buffers.size).iova;
++      for (uint32_t i = 0; i < cmd->state.max_vbs_bound; i++) {
++         tu_cs_emit_regs(&vb_cs,
++                         A6XX_VFD_VERTEX_BUFFER_BASE(i, .qword = cmd->state.vb[i].base),
++                         A6XX_VFD_VERTEX_BUFFER_SIZE(i, cmd->state.vb[i].size));
++      }
++      cmd->state.vb_state_needs_emit = false;
++      cmd->state.vb_cache_valid = true;
++   }
++
+    if (dirty & TU_CMD_DIRTY_SHADER_CONSTS)
+       cmd->state.shader_const = tu_emit_consts<CHIP>(cmd, false);
+ 
+-   if (dirty & TU_CMD_DIRTY_DESC_SETS)
+-      tu6_emit_descriptor_sets<CHIP>(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS);
++   if (dirty & TU_CMD_DIRTY_DRAW_STATE)
++      cmd->state.gfx_bindless_valid = false;
++
++   bool desc_changed = false;
++   bool need_desc_emit = (dirty & TU_CMD_DIRTY_DESC_SETS) != 0;
++   if (!need_desc_emit && (dirty & TU_CMD_DIRTY_DRAW_STATE) &&
++       tu_targeted_bindless_enabled(cmd)) {
++      struct tu_descriptor_state *desc_state =
++         tu_get_descriptors_state(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS);
++      if (desc_state->max_sets_bound > 0 || desc_state->max_dynamic_offset_size > 0)
++         need_desc_emit = true;
++   }
++   if (need_desc_emit)
++      desc_changed = tu6_emit_descriptor_sets<CHIP>(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS);
+ 
+    if (BITSET_TEST(cmd->vk.dynamic_graphics_state.dirty,
+                    MESA_VK_DYNAMIC_MS_RASTERIZATION_SAMPLES) ||
+@@ -8877,10 +9316,14 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
+       }
+    } else {
+       /* emit draw states that were just updated */
++      bool emit_desc_sets = desc_changed && tu_merge_desc_draw_state_enabled(cmd);
++      bool emit_desc_load = desc_changed || ((dirty & TU_CMD_DIRTY_DESC_SETS_LOAD) != 0);
++
+       uint32_t draw_state_count =
+          util_bitcount(dynamic_draw_state_dirty) +
+          ((dirty & TU_CMD_DIRTY_SHADER_CONSTS) ? 1 : 0) +
+-         ((dirty & TU_CMD_DIRTY_DESC_SETS) ? 1 : 0) +
++         (emit_desc_sets ? 1 : 0) +
++         (emit_desc_load ? 1 : 0) +
+          ((dirty & TU_CMD_DIRTY_VERTEX_BUFFERS) ? 1 : 0) +
+          ((dirty & TU_CMD_DIRTY_VS_PARAMS) ? 1 : 0) +
+          (dirty_fs_params ? 1 : 0) +
+@@ -8891,10 +9334,10 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
+ 
+       if (dirty & TU_CMD_DIRTY_SHADER_CONSTS)
+          tu_cs_emit_draw_state(cs, TU_DRAW_STATE_CONST, cmd->state.shader_const);
+-      if (dirty & TU_CMD_DIRTY_DESC_SETS) {
+-         /* tu6_emit_descriptor_sets emitted the cmd->state.desc_sets draw state. */
++      if (emit_desc_sets)
++         tu_cs_emit_draw_state(cs, TU_DRAW_STATE_DESC_SETS, cmd->state.desc_sets);
++      if (emit_desc_load)
+          tu_cs_emit_draw_state(cs, TU_DRAW_STATE_DESC_SETS_LOAD, cmd->state.load_state);
+-      }
+       if (dirty & TU_CMD_DIRTY_VERTEX_BUFFERS)
+          tu_cs_emit_draw_state(cs, TU_DRAW_STATE_VB, cmd->state.vertex_buffers);
+       u_foreach_bit (i, dynamic_draw_state_dirty) {
+@@ -8916,7 +9359,7 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
+     * bits to preserve instead. The only things not emitted here are
+     * compute-related state.
+     */
+-   cmd->state.dirty &= TU_CMD_DIRTY_COMPUTE_DESC_SETS;
++   cmd->state.dirty &= TU_CMD_DIRTY_COMPUTE_MASK;
+    BITSET_ZERO(cmd->vk.dynamic_graphics_state.dirty);
+    return VK_SUCCESS;
+ }
+@@ -9928,39 +10371,77 @@ tu_emit_compute_driver_params(struct tu_cmd_buffer *cmd,
+ 
+          uint64_t indirect_iova = info->indirect;
+ 
+-         /* Wait for any previous uses to finish. */
+-         tu_cs_emit_wfi(cs);
++         static int indirect_cs_subcs = -1;
++         if (unlikely(indirect_cs_subcs < 0))
++            indirect_cs_subcs = (int)debug_get_num_option("TU_INDIRECT_CS_SUBCS", 0);
++
++         if (indirect_cs_subcs > 0) {
++            uint32_t consts_vec4 = DIV_ROUND_UP(num_consts, 4);
++            struct tu_cs_memory consts;
++            tu_cs_set_writeable(&cmd->sub_cs, true);
++            VkResult result = tu_cs_alloc(&cmd->sub_cs, consts_vec4, 4, &consts);
++            tu_cs_set_writeable(&cmd->sub_cs, false);
++            if (result != VK_SUCCESS) {
++               vk_command_buffer_set_error(&cmd->vk, result);
++               return;
++            }
++            memset(consts.map, 0, consts_vec4 * 4 * sizeof(uint32_t));
++            if (num_consts > IR3_DP_CS(base_group_x)) {
++               uint32_t indirect_driver_params[8] = {
++                  0, 0, 0, subgroup_size,
++                  0, 0, 0, subgroup_shift,
++               };
++               bool emit_local = num_consts > IR3_DP_CS(local_group_size_x);
++               uint32_t emit_size = emit_local ? 8 : 4;
++               assert(consts_vec4 * 4 >= 4 + emit_size);
++               memcpy(consts.map + 4, indirect_driver_params,
++                      emit_size * sizeof(uint32_t));
++            }
+ 
+-         for (uint32_t i = 0; i < 3; i++) {
+-            tu_cs_emit_pkt7(cs, CP_MEM_TO_MEM, 5);
+-            tu_cs_emit(cs, 0);
+-            tu_cs_emit_qw(cs, global_iova_arr(cmd, cs_indirect_xyz, i));
+-            tu_cs_emit_qw(cs, indirect_iova + i * sizeof(uint32_t));
+-         }
++            for (uint32_t i = 0; i < 3; i++) {
++               tu_cs_emit_pkt7(cs, CP_MEM_TO_MEM, 5);
++               tu_cs_emit(cs, 0);
++               tu_cs_emit_qw(cs, consts.iova + i * sizeof(uint32_t));
++               tu_cs_emit_qw(cs, indirect_iova + i * sizeof(uint32_t));
++            }
++            tu_cs_emit_pkt7(cs, CP_WAIT_MEM_WRITES, 0);
+ 
+-         /* Fill out IR3_DP_CS_SUBGROUP_SIZE and IR3_DP_SUBGROUP_ID_SHIFT for
+-          * indirect dispatch.
+-          */
+-         if (info->indirect && num_consts > IR3_DP_CS(base_group_x)) {
+-            uint32_t indirect_driver_params[8] = {
+-               0, 0, 0, subgroup_size,
+-               0, 0, 0, subgroup_shift,
+-            };
+-            bool emit_local = num_consts > IR3_DP_CS(local_group_size_x);
+-            uint32_t emit_size = emit_local ? 8 : 4;
++            iova = consts.iova;
++         } else {
++            /* Wait for any previous uses to finish. */
++            tu_cs_emit_wfi(cs);
++
++            for (uint32_t i = 0; i < 3; i++) {
++               tu_cs_emit_pkt7(cs, CP_MEM_TO_MEM, 5);
++               tu_cs_emit(cs, 0);
++               tu_cs_emit_qw(cs, global_iova_arr(cmd, cs_indirect_xyz, i));
++               tu_cs_emit_qw(cs, indirect_iova + i * sizeof(uint32_t));
++            }
+ 
+-            tu_cs_emit_pkt7(cs, CP_MEM_WRITE, 2 + emit_size);
+-            tu_cs_emit_qw(cs, global_iova_arr(cmd, cs_indirect_xyz, 0) + 4 * sizeof(uint32_t));
+-            for (uint32_t i = 0; i < emit_size; i++) {
+-               tu_cs_emit(cs, indirect_driver_params[i]);
++            /* Fill out IR3_DP_CS_SUBGROUP_SIZE and IR3_DP_SUBGROUP_ID_SHIFT for
++             * indirect dispatch.
++             */
++            if (info->indirect && num_consts > IR3_DP_CS(base_group_x)) {
++               uint32_t indirect_driver_params[8] = {
++                  0, 0, 0, subgroup_size,
++                  0, 0, 0, subgroup_shift,
++               };
++               bool emit_local = num_consts > IR3_DP_CS(local_group_size_x);
++               uint32_t emit_size = emit_local ? 8 : 4;
++
++               tu_cs_emit_pkt7(cs, CP_MEM_WRITE, 2 + emit_size);
++               tu_cs_emit_qw(cs, global_iova_arr(cmd, cs_indirect_xyz, 0) + 4 * sizeof(uint32_t));
++               for (uint32_t i = 0; i < emit_size; i++) {
++                  tu_cs_emit(cs, indirect_driver_params[i]);
++               }
+             }
+-         }
+ 
+-         tu_cs_emit_pkt7(cs, CP_WAIT_MEM_WRITES, 0);
+-         tu_emit_event_write<CHIP>(cmd, cs, FD_CACHE_INVALIDATE);
+-         tu_cs_emit_wfi(cs);
++            tu_cs_emit_pkt7(cs, CP_WAIT_MEM_WRITES, 0);
++            tu_emit_event_write<CHIP>(cmd, cs, FD_CACHE_INVALIDATE);
++            tu_cs_emit_wfi(cs);
+ 
+-         iova = global_iova(cmd, cs_indirect_xyz[0]);
++            iova = global_iova(cmd, cs_indirect_xyz[0]);
++         }
+       }
+ 
+       tu_cs_emit_pkt7(cs, tu6_stage2opcode(type), 5);
+@@ -10013,28 +10494,54 @@ tu_emit_compute_driver_params(struct tu_cmd_buffer *cmd,
+          /* Vulkan guarantees only 4 byte alignment for indirect_offset.
+           * However, CP_LOAD_STATE.EXT_SRC_ADDR needs 16 byte alignment.
+           */
++         static int indirect_cs_subcs = -1;
++         if (unlikely(indirect_cs_subcs < 0))
++            indirect_cs_subcs = (int)debug_get_num_option("TU_INDIRECT_CS_SUBCS", 0);
++
++         uint64_t src_iova;
++         if (indirect_cs_subcs > 0) {
++            struct tu_cs_memory consts;
++            tu_cs_set_writeable(&cmd->sub_cs, true);
++            VkResult result = tu_cs_alloc(&cmd->sub_cs, 1, 4, &consts);
++            tu_cs_set_writeable(&cmd->sub_cs, false);
++            if (result != VK_SUCCESS) {
++               vk_command_buffer_set_error(&cmd->vk, result);
++               return;
++            }
++            memset(consts.map, 0, 4 * sizeof(uint32_t));
+ 
+-         /* Wait for any previous uses to finish. */
+-         tu_cs_emit_wfi(cs);
++            for (uint32_t i = 0; i < 3; i++) {
++               tu_cs_emit_pkt7(cs, CP_MEM_TO_MEM, 5);
++               tu_cs_emit(cs, 0);
++               tu_cs_emit_qw(cs, consts.iova + i * sizeof(uint32_t));
++               tu_cs_emit_qw(cs, info->indirect + i * sizeof(uint32_t));
++            }
++            tu_cs_emit_pkt7(cs, CP_WAIT_MEM_WRITES, 0);
++            src_iova = consts.iova;
++         } else {
++            /* Wait for any previous uses to finish. */
++            tu_cs_emit_wfi(cs);
++
++            for (uint32_t i = 0; i < 3; i++) {
++               tu_cs_emit_pkt7(cs, CP_MEM_TO_MEM, 5);
++               tu_cs_emit(cs, 0);
++               tu_cs_emit_qw(cs, global_iova_arr(cmd, cs_indirect_xyz, i));
++               tu_cs_emit_qw(cs, info->indirect + i * sizeof(uint32_t));
++            }
+ 
+-         for (uint32_t i = 0; i < 3; i++) {
+-            tu_cs_emit_pkt7(cs, CP_MEM_TO_MEM, 5);
+-            tu_cs_emit(cs, 0);
+-            tu_cs_emit_qw(cs, global_iova_arr(cmd, cs_indirect_xyz, i));
+-            tu_cs_emit_qw(cs, info->indirect + i * 4);
++            tu_cs_emit_pkt7(cs, CP_WAIT_MEM_WRITES, 0);
++            tu_emit_event_write<CHIP>(cmd, cs, FD_CACHE_INVALIDATE);
++            tu_cs_emit_wfi(cs);
++            src_iova = global_iova(cmd, cs_indirect_xyz[0]);
+          }
+ 
+-         tu_cs_emit_pkt7(cs, CP_WAIT_MEM_WRITES, 0);
+-         tu_emit_event_write<CHIP>(cmd, cs, FD_CACHE_INVALIDATE);
+-         tu_cs_emit_wfi(cs);
+-
+          tu_cs_emit_pkt7(cs, tu6_stage2opcode(type), 3);
+          tu_cs_emit(cs, CP_LOAD_STATE6_0_DST_OFF(offset) |
+                      CP_LOAD_STATE6_0_STATE_TYPE(ST6_CONSTANTS) |
+                      CP_LOAD_STATE6_0_STATE_SRC(SS6_INDIRECT) |
+                      CP_LOAD_STATE6_0_STATE_BLOCK(tu6_stage2shadersb(type)) |
+                      CP_LOAD_STATE6_0_NUM_UNIT(1));
+-         tu_cs_emit_qw(cs, global_iova(cmd, cs_indirect_xyz[0]));
++         tu_cs_emit_qw(cs, src_iova);
+       }
+ 
+       /* Fill out IR3_DP_CS_SUBGROUP_SIZE and IR3_DP_SUBGROUP_ID_SHIFT for
+@@ -10076,16 +10583,24 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+    struct tu_cs *cs = &cmd->cs;
+    struct tu_shader *shader = cmd->state.shaders[MESA_SHADER_COMPUTE];
+ 
++   static int elide_cs_instrlen_wa = -1;
++   if (unlikely(elide_cs_instrlen_wa < 0))
++      elide_cs_instrlen_wa = debug_get_bool_option("TU_ELIDE_CS_INSTRLEN_WA", false) ? 1 : 0;
++
+    bool emit_instrlen_workaround =
+       shader->variant->instrlen >
+       cmd->device->physical_device->info->props.instr_cache_size;
++   if (elide_cs_instrlen_wa && emit_instrlen_workaround &&
++       shader->variant->instrlen <= cmd->state.cs_ps_instrlen_wa_size) {
++      emit_instrlen_workaround = false;
++   }
+ 
+    /* We don't use draw states for dispatches, so the bound pipeline
+     * could be overwritten by reg stomping in a renderpass or blit.
+     */
+    if (cmd->device->dbg_renderpass_stomp_cs) {
+       tu_cs_emit_state_ib(&cmd->cs, shader->state);
+-      cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_DESC_SETS;
++      cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_MASK;
+    }
+ 
+    /* There appears to be a HW bug where in some rare circumstances it appears
+@@ -10106,6 +10621,13 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+    if (emit_instrlen_workaround) {
+       tu_cs_emit_regs(cs, A6XX_SP_PS_INSTR_SIZE(shader->variant->instrlen));
+       tu_emit_event_write<CHIP>(cmd, cs, FD_LABEL);
++      if (elide_cs_instrlen_wa) {
++         /* Populate both register contexts so subsequent dispatches with
++          * instrlen <= cs_ps_instrlen_wa_size can safely elide the WA.
++          */
++         tu_cs_emit_regs(cs, A6XX_SP_PS_INSTR_SIZE(shader->variant->instrlen));
++         cmd->state.cs_ps_instrlen_wa_size = shader->variant->instrlen;
++      }
+    }
+ 
+    cmd->device->autotune->emit_reset_rp_hash_draw_state(cmd, cs);
+@@ -10113,10 +10635,39 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+    /* TODO: We could probably flush less if we add a compute_flush_bits
+     * bitfield.
+     */
+-   tu_emit_cache_flush<CHIP>(cmd);
++   static int cs_separate_flush = -1;
++   if (unlikely(cs_separate_flush < 0))
++      cs_separate_flush = debug_get_bool_option("TU_COMPUTE_SEPARATE_FLUSH_BITS", false) ? 1 : 0;
++
++   if (cs_separate_flush) {
++      /* Compute executes on BR and never accesses CCU; defer pure graphics/BV
++       * bits (CCU invalidates and WAIT_FOR_BR) to the next non-compute flush,
++       * while keeping CCU cleans and all UCHE/CCHE/WFI/WFM/bindless flushes
++       * so graphics->compute and compute->compute coherency is preserved.
++       */
++      const BITMASK_ENUM(tu_cmd_flush_bits) gfx_only_mask =
++         TU_CMD_FLAG_CCU_INVALIDATE_COLOR |
++         TU_CMD_FLAG_CCU_INVALIDATE_DEPTH |
++         TU_CMD_FLAG_WAIT_FOR_BR;
++      BITMASK_ENUM(tu_cmd_flush_bits) deferred =
++         cmd->state.cache.flush_bits & gfx_only_mask;
++      cmd->state.cache.flush_bits &= ~gfx_only_mask;
++      if (cmd->state.cache.flush_bits || unlikely(tu_env.debug))
++         tu_emit_cache_flush<CHIP>(cmd);
++      cmd->state.cache.flush_bits |= deferred;
++   } else {
++      tu_emit_cache_flush<CHIP>(cmd);
++   }
++
++   static int dirty_cs_consts = -1;
++   if (unlikely(dirty_cs_consts < 0))
++      dirty_cs_consts = (int)debug_get_num_option("TU_DIRTY_CS_CONSTS", 0);
+ 
+    /* note: no reason to have this in a separate IB */
+-   tu_cs_emit_state_ib(cs, tu_emit_consts<CHIP>(cmd, true));
++   if (dirty_cs_consts <= 0 || (cmd->state.dirty & TU_CMD_DIRTY_COMPUTE_SHADER_CONSTS)) {
++      tu_cs_emit_state_ib(cs, tu_emit_consts<CHIP>(cmd, true));
++      cmd->state.dirty &= ~TU_CMD_DIRTY_COMPUTE_SHADER_CONSTS;
++   }
+ 
+    tu_emit_compute_driver_params<CHIP>(cmd, cs, info);
+ 
+@@ -10127,7 +10678,14 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+ 
+    cmd->state.dirty &= ~TU_CMD_DIRTY_COMPUTE_DESC_SETS;
+ 
+-   tu_set_render_mode<CHIP>(cs, {RM6_COMPUTE});
++   if (!cmd->state.ubwc_shader_write_pending &&
++       tu_descriptors_have_storage_image(cmd, VK_PIPELINE_BIND_POINT_COMPUTE))
++      cmd->state.ubwc_shader_write_pending = true;
++
++   if (!elide_cs_instrlen_wa || !cmd->state.in_compute_render_mode) {
++      tu_set_render_mode<CHIP>(cs, {RM6_COMPUTE});
++      cmd->state.in_compute_render_mode = true;
++   }
+ 
+    const uint16_t *local_size = shader->variant->local_size;
+    const uint32_t *num_groups = info->blocks;
+@@ -10164,11 +10722,15 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+ 
+          cs->scratch_write(tu_scratch(tu_dispatch.scratch0), ~0);
+ 
+-         /* CP_REG_RMW and CP_REG_TO_SCRATCH implicitly do a CP_WAIT_FOR_IDLE
+-          * *and* CP_WAIT_FOR_ME, which is a full pipeline stall that we don't
+-          * want, so manually wait for the CP_MEM_TO_REG write to land and
+-          * then skip waiting below with SKIP_WAIT_FOR_ME.
++         /* CP_REG_RMW and CP_REG_TO_SCRATCH implicitly do a CP_WAIT_FOR_ME
++          * and on A750 CP_WAIT_FOR_IDLE (which is a full pipeline stall) that
++          * we don't want, so manually wait for the CP_MEM_TO_REG write to land
++          * and then skip waiting below with SKIP_WAIT_FOR_ME.
++          *
++          * On A8XX, the RMWs may still read a stale SP_CS_NDRANGE_1 without a WFI.
+           */
++         if (CHIP >= A8XX)
++            tu_cs_emit_wfi(cs);
+          tu_cs_emit_pkt7(cs, CP_WAIT_FOR_ME, 0);
+ 
+          /* scratch0 = ((scratch0 & CS_NDRANGE_1) + -1
+@@ -10268,6 +10830,7 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+    if (cmd->device->physical_device->info->props.has_rt_workaround &&
+        shader->variant->info.uses_ray_intersection) {
+       tu_set_render_mode<CHIP>(cs, { .shader_uses_rt = true });
++      cmd->state.in_compute_render_mode = false;
+    }
+ 
+    if (info->indirect) {
+@@ -10534,9 +11097,13 @@ tu_barrier(struct tu_cmd_buffer *cmd,
+     */
+    bool gmem = cmd->state.ccu_state == TU_CMD_CCU_GMEM &&
+       !cmd->state.pass;
++   bool has_memory_barrier = false;
++   bool has_ubwc_image_barrier = false;
+ 
+    for (uint32_t dep_idx = 0; dep_idx < dep_count; dep_idx++) {
+       const VkDependencyInfo *dep_info = &dep_infos[dep_idx];
++      if (dep_info->memoryBarrierCount > 0)
++         has_memory_barrier = true;
+ 
+       for (uint32_t i = 0; i < dep_info->memoryBarrierCount; i++) {
+          const VkMemoryBarrier2 *barrier = &dep_info->pMemoryBarriers[i];
+@@ -10596,6 +11163,8 @@ tu_barrier(struct tu_cmd_buffer *cmd,
+          const VkImageMemoryBarrier2 *barrier =
+             &dep_info->pImageMemoryBarriers[i];
+          VK_FROM_HANDLE(tu_image, image, barrier->image);
++         if (image && image->layout[0].ubwc)
++            has_ubwc_image_barrier = true;
+ 
+          VkImageLayout old_layout = barrier->oldLayout;
+ 
+@@ -10706,18 +11275,41 @@ tu_barrier(struct tu_cmd_buffer *cmd,
+     * we can't use that to insert the flush. Instead we use the shader source
+     * stage.
+     */
++   const VkPipelineStageFlags2 shader_stages =
++      VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT |
++      VK_PIPELINE_STAGE_2_TESSELLATION_CONTROL_SHADER_BIT |
++      VK_PIPELINE_STAGE_2_TESSELLATION_EVALUATION_SHADER_BIT |
++      VK_PIPELINE_STAGE_2_GEOMETRY_SHADER_BIT |
++      VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
++      VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
++      VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT |
++      VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    if (cmd->device->physical_device->info->props.ubwc_coherency_quirk &&
+-       (srcStage &
+-        (VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT |
+-         VK_PIPELINE_STAGE_2_TESSELLATION_CONTROL_SHADER_BIT |
+-         VK_PIPELINE_STAGE_2_TESSELLATION_EVALUATION_SHADER_BIT |
+-         VK_PIPELINE_STAGE_2_GEOMETRY_SHADER_BIT |
+-         VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
+-         VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
+-         VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT |
+-         VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT))) {
+-      cache->flush_bits |= TU_CMD_FLAG_CACHE_CLEAN;
+-      cache->pending_flush_bits &= ~TU_CMD_FLAG_CACHE_CLEAN;
++       (srcStage & shader_stages)) {
++      static int smart_ubwc_coherency = -1;
++      if (unlikely(smart_ubwc_coherency < 0))
++         smart_ubwc_coherency =
++            (int)debug_get_num_option("TU_SMART_UBWC_COHERENCY", 0);
++
++      bool need_clean = true;
++      if (smart_ubwc_coherency > 0) {
++         bool dst_shader_uche_read =
++            (dstStage & shader_stages) &&
++            (dst_flags & (TU_ACCESS_UCHE_READ | TU_ACCESS_UCHE_INCOHERENT_READ));
++         if (!dst_shader_uche_read) {
++            need_clean = false;
++         } else if (!has_memory_barrier) {
++            need_clean = has_ubwc_image_barrier;
++         } else {
++            need_clean =
++               cmd->state.ubwc_shader_write_pending || has_ubwc_image_barrier;
++         }
++      }
++
++      if (need_clean) {
++         cache->flush_bits |= TU_CMD_FLAG_CACHE_CLEAN;
++         cache->pending_flush_bits &= ~TU_CMD_FLAG_CACHE_CLEAN;
++      }
+    }
+ 
+    if (cmd->state.pass && (dst_flags & TU_ACCESS_UCHE_READ_GMEM))
+diff --git a/src/freedreno/vulkan/tu_cmd_buffer.h b/src/freedreno/vulkan/tu_cmd_buffer.h
+index 75673e8..93afe69 100644
+--- a/src/freedreno/vulkan/tu_cmd_buffer.h
++++ b/src/freedreno/vulkan/tu_cmd_buffer.h
+@@ -85,7 +85,11 @@ enum tu_cmd_dirty_bits
+    TU_CMD_DIRTY_RAST = BIT(19),
+ 
+    /* all draw states were disabled and need to be re-enabled: */
+-   TU_CMD_DIRTY_DRAW_STATE = BIT(20)
++   TU_CMD_DIRTY_DRAW_STATE = BIT(20),
++   TU_CMD_DIRTY_COMPUTE_SHADER_CONSTS = BIT(21),
++   TU_CMD_DIRTY_DESC_SETS_LOAD = BIT(22),
++   TU_CMD_DIRTY_COMPUTE_MASK =
++      TU_CMD_DIRTY_COMPUTE_DESC_SETS | TU_CMD_DIRTY_COMPUTE_SHADER_CONSTS
+ };
+ 
+ /* There are only three cache domains we have to care about: the CCU, or
+@@ -328,6 +332,7 @@ struct tu_render_pass_state
+    bool lrz_disable_for_next_rp;
+    /* Sticky for the RP duration */
+    bool lrz_write_disabled;
++   bool lrz_used_in_rp;
+ 
+    /* We need to track a specific stencil state to determine if we can keep LRZ writes
+     * in stencil-writes-based-on-depth-test case.
+@@ -518,6 +523,14 @@ struct tu_cmd_state
+ 
+    uint32_t max_vbs_bound;
+ 
++   /* Per-draw state diet tracking (opt-in via TU_PER_DRAW_STATE_DIET) */
++   bool vb_cache_valid;
++   bool vb_state_needs_emit;
++   bool gfx_bindless_valid;
++   uint64_t last_gfx_bindless_iova[MAX_SETS];
++   uint64_t push_constants_valid_mask;
++   uint64_t cs_push_constants_valid_mask;
++
+    bool has_fdm;
+    /* See tu_pipeline::per_view_viewport */
+    bool per_view_viewport;
+@@ -569,6 +582,7 @@ struct tu_cmd_state
+     */
+    struct tu_cache_state cache;
+    struct tu_cache_state renderpass_cache;
++   bool ubwc_shader_write_pending;
+ 
+    enum tu_cmd_ccu_state ccu_state;
+ 
+@@ -680,6 +694,10 @@ struct tu_cmd_state
+ 
+    unsigned tile_render_pass_count;
+    bool renderpass_cb_disabled;
++   bool sysmem_skipped_no_lrz_cb;
++
++   uint32_t cs_ps_instrlen_wa_size;
++   bool in_compute_render_mode;
+ };
+ 
+ struct tu_vis_stream_patchpoint {
+@@ -708,6 +726,9 @@ struct tu_cmd_buffer
+ 
+    struct tu_device *device;
+ 
++   /* Per-draw state diet bits (TU_CMD_DIET_*), latched at Begin. */
++   uint8_t diet;
++
+    struct u_trace_iterator trace_renderpass_start;
+    struct u_trace trace, rp_trace;
+ 
+diff --git a/src/freedreno/vulkan/tu_cs.cc b/src/freedreno/vulkan/tu_cs.cc
+index a6f1562..94d94f2 100644
+--- a/src/freedreno/vulkan/tu_cs.cc
++++ b/src/freedreno/vulkan/tu_cs.cc
+@@ -33,6 +33,18 @@ tu_cs_init(struct tu_cs *cs,
+ 
+    memset(cs, 0, sizeof(*cs));
+ 
++   if (mode == TU_CS_MODE_GROW && initial_size >= 2048) {
++      static int cs_init_kb = -1;
++      if (unlikely(cs_init_kb < 0))
++         cs_init_kb = (int)debug_get_num_option("TU_CS_INIT_KB", 0);
++      if (cs_init_kb > 0) {
++         uint32_t clamped_kb = CLAMP(cs_init_kb, 16, 512);
++         uint32_t min_dwords =
++            tu_sanitize_ib_size((clamped_kb * 1024u) / sizeof(uint32_t));
++         initial_size = MAX2(initial_size, min_dwords);
++      }
++   }
++
+    cs->device = device;
+    cs->mode = mode;
+    cs->next_bo_size = initial_size;
+diff --git a/src/freedreno/vulkan/tu_descriptor_set.cc b/src/freedreno/vulkan/tu_descriptor_set.cc
+index 0a9140b..f659ad6 100644
+--- a/src/freedreno/vulkan/tu_descriptor_set.cc
++++ b/src/freedreno/vulkan/tu_descriptor_set.cc
+@@ -175,6 +175,7 @@ tu_CreateDescriptorSetLayout(
+    set_layout->shader_stages = 0;
+    set_layout->has_immutable_samplers = false;
+    set_layout->has_inline_uniforms = false;
++   set_layout->has_storage_image = false;
+    set_layout->size = 0;
+ 
+    uint32_t dynamic_offset_size = 0;
+@@ -256,6 +257,10 @@ tu_CreateDescriptorSetLayout(
+       if (binding->descriptorType == VK_DESCRIPTOR_TYPE_INLINE_UNIFORM_BLOCK)
+          set_layout->has_inline_uniforms = true;
+ 
++      if (binding->descriptorType == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE ||
++          binding->descriptorType == VK_DESCRIPTOR_TYPE_MUTABLE_EXT)
++         set_layout->has_storage_image = true;
++
+       if (binding_flags & VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT) {
+          assert(!binding->pImmutableSamplers); /* Terribly ill defined  how
+                                                   many samplers are valid */
+diff --git a/src/freedreno/vulkan/tu_descriptor_set.h b/src/freedreno/vulkan/tu_descriptor_set.h
+index 74b36ec..c62fef6 100644
+--- a/src/freedreno/vulkan/tu_descriptor_set.h
++++ b/src/freedreno/vulkan/tu_descriptor_set.h
+@@ -91,6 +91,7 @@ struct tu_descriptor_set_layout
+    bool has_immutable_samplers;
+    bool has_variable_descriptors;
+    bool has_inline_uniforms;
++   bool has_storage_image;
+ 
+    struct tu_bo *embedded_samplers;
+ 
+diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
+index 645c301..1877134 100644
+--- a/src/freedreno/vulkan/tu_device.cc
++++ b/src/freedreno/vulkan/tu_device.cc
+@@ -59,6 +59,11 @@ uint64_t os_page_size = 4096;
+ static bool
+ tu_device_get_build_id(blake3_hasher *ctx)
+ {
++   if (debug_get_bool_option("TU_CACHE_STABLE_ID", false)) {
++      static const char stable_id[] = "claysong-turnip-ir3-v4";
++      _mesa_blake3_update(ctx, stable_id, sizeof(stable_id) - 1);
++      return true;
++   }
+ #ifdef TU_BUILD_ID_OVERRIDE
+    {
+       assert(strlen(TU_BUILD_ID_OVERRIDE) % 2 == 0);
+@@ -125,6 +130,22 @@ tu_device_get_cache_uuid(struct tu_physical_device *device, void *uuid)
+    _mesa_blake3_update(&ctx, &device->uche_trap_base, sizeof(device->uche_trap_base));
+    _mesa_blake3_update(&ctx, &device->compiler_options,
+                        sizeof(device->compiler_options));
++
++   uint32_t ir3_max_sy = (uint32_t)CLAMP(debug_get_num_option("IR3_MAX_SY_INFLIGHT", 8), 1, 32);
++   uint32_t ir3_max_ss = (uint32_t)CLAMP(debug_get_num_option("IR3_MAX_SS_INFLIGHT", 8), 1, 32);
++   if (ir3_max_sy != 8 || ir3_max_ss != 8) {
++      _mesa_blake3_update(&ctx, &ir3_max_sy, sizeof(ir3_max_sy));
++      _mesa_blake3_update(&ctx, &ir3_max_ss, sizeof(ir3_max_ss));
++   }
++
++   uint32_t ir3_wave_b_flags =
++      (debug_get_bool_option("IR3_PVTMEM_PER_WAVE_GFX", false) ? (1u << 0) : 0u) |
++      (debug_get_bool_option("IR3_PREAMBLE_LOAD_GLOBAL", false) ? (1u << 1) : 0u) |
++      (debug_get_bool_option("IR3_POSTSCHED_MIN_NOP", false) ? (1u << 2) : 0u);
++   if (ir3_wave_b_flags) {
++      _mesa_blake3_update(&ctx, &ir3_wave_b_flags, sizeof(ir3_wave_b_flags));
++   }
++
+    _mesa_blake3_final(&ctx, blake3);
+ 
+    memcpy(uuid, blake3, VK_UUID_SIZE);
+@@ -3147,6 +3168,14 @@ tu_CreateDevice(VkPhysicalDevice physicalDevice,
+       goto fail_dynamic_rendering;
+    }
+ 
++   {
++      int64_t mem_cache_mb = debug_get_num_option("TU_MEM_CACHE_MB", 0);
++      if (mem_cache_mb > 0) {
++         pcc_info.force_enable = true;
++         pcc_info.max_bytes = static_cast<size_t>(mem_cache_mb) * 1024 * 1024;
++      }
++   }
++
+    device->mem_cache = vk_pipeline_cache_create(&device->vk, &pcc_info,
+                                                 NULL);
+    if (!device->mem_cache) {
+diff --git a/src/freedreno/vulkan/tu_lrz.cc b/src/freedreno/vulkan/tu_lrz.cc
+index 1ae27c2..516fda6 100644
+--- a/src/freedreno/vulkan/tu_lrz.cc
++++ b/src/freedreno/vulkan/tu_lrz.cc
+@@ -416,6 +416,7 @@ tu_lrz_begin_renderpass(struct tu_cmd_buffer *cmd)
+    const struct tu_render_pass *pass = cmd->state.pass;
+ 
+    cmd->state.rp.lrz_write_disabled = false;
++   cmd->state.rp.lrz_used_in_rp = false;
+    cmd->state.rp.lrz_disable_reason = NULL;
+    cmd->state.rp.lrz_disabled_at_draw = 0;
+    cmd->state.rp.lrz_write_disable_reason = NULL;
+@@ -807,6 +808,33 @@ tu_lrz_before_tile(struct tu_cmd_buffer *cmd, struct tu_cs *cs)
+ }
+ TU_GENX(tu_lrz_before_tile);
+ 
++static inline bool
++tu_lrz_skip_no_depth_flush(void)
++{
++   static int flag = -1;
++   if (unlikely(flag < 0))
++      flag = debug_get_bool_option("TU_LRZ_SKIP_NO_DEPTH_FLUSH", false) ? 1 : 0;
++   return flag != 0;
++}
++
++static inline bool
++tu_sysmem_skip_idle_lrz_sync(void)
++{
++   static int flag = -1;
++   if (unlikely(flag < 0))
++      flag = debug_get_bool_option("TU_SYSMEM_SKIP_IDLE_LRZ_SYNC", false) ? 1 : 0;
++   return flag != 0;
++}
++
++static inline bool
++tu_lrz_skip_no_fc_sysmem_sync(void)
++{
++   static int flag = -1;
++   if (unlikely(flag < 0))
++      flag = debug_get_bool_option("TU_LRZ_SKIP_NO_FC_SYSMEM_SYNC", false) ? 1 : 0;
++   return flag != 0;
++}
++
+ template <chip CHIP>
+ void
+ tu_lrz_before_sysmem_br(struct tu_cmd_buffer *cmd, struct tu_cs *cs)
+@@ -840,7 +868,8 @@ tu_lrz_before_sysmem_br(struct tu_cmd_buffer *cmd, struct tu_cs *cs)
+           */
+          if (lrz->fast_clear)
+             tu_cs_emit_regs(cs, GRAS_LRZ_DEPTH_CLEAR(CHIP, lrz->depth_clear_value.depthStencil.depth));
+-      } else {
++      } else if (!(tu_sysmem_skip_idle_lrz_sync() && !cmd->state.rp.lrz_used_in_rp) &&
++                 !(tu_lrz_skip_no_fc_sysmem_sync() && !lrz->fast_clear)) {
+          /* To workaround the same HW errata as above, but where we don't know
+           * the clear value, copy the clear value from memory to the register.
+           * This is tricky because there are two and we have to select the
+@@ -884,6 +913,9 @@ template <chip CHIP>
+ void
+ tu_lrz_tiling_end(struct tu_cmd_buffer *cmd, struct tu_cs *cs)
+ {
++   if (tu_lrz_skip_no_depth_flush() && !cmd->state.lrz.image_view)
++      return;
++
+    if (cmd->state.lrz.fast_clear || cmd->state.lrz.gpu_dir_tracking) {
+       tu6_emit_lrz_buffer<CHIP>(cs, cmd->state.lrz.image_view->image);
+ 
+@@ -926,7 +958,10 @@ tu_lrz_tiling_end(struct tu_cmd_buffer *cmd, struct tu_cs *cs)
+ 
+       tu_emit_event_write<CHIP>(cmd, cs, FD_LRZ_CLEAR);
+       tu_emit_event_write<CHIP>(cmd, cs, FD_LRZ_FLUSH);
+-   } else {
++   } else if (!(tu_sysmem_skip_idle_lrz_sync() &&
++                cmd->state.lrz.reuse_previous_state &&
++                !cmd->state.rp.lrz_used_in_rp &&
++                !disable_for_next_rp)) {
+       tu_emit_event_write<CHIP>(cmd, cs, FD_LRZ_FLUSH);
+    }
+ }
+@@ -1385,8 +1420,14 @@ tu6_calculate_lrz_state(struct tu_cmd_buffer *cmd,
+       cmd->state.lrz.force_late_z = false;
+    }
+ 
++   static int lrz_safe_resume = -1;
++   if (unlikely(lrz_safe_resume < 0))
++      lrz_safe_resume = debug_get_bool_option("TU_LRZ_SAFE_RESUME", false) ? 1 : 0;
++
+    if (disable_lrz_due_to_fs) {
+-      if (cmd->state.lrz.prev_direction != TU_LRZ_UNKNOWN || !cmd->state.lrz.gpu_dir_tracking) {
++      if (cmd->state.lrz.prev_direction != TU_LRZ_UNKNOWN ||
++          !cmd->state.lrz.gpu_dir_tracking ||
++          (lrz_safe_resume && cmd->state.lrz.gpu_dir_tracking && !z_write_enable)) {
+          perf_debug(cmd->device, "Skipping LRZ due to FS");
+          temporary_disable_lrz = true;
+       } else {
+@@ -1551,11 +1592,17 @@ tu6_calculate_lrz_state(struct tu_cmd_buffer *cmd,
+       gras_lrz_cntl.enable = false;
+ 
+    cmd->state.lrz.enabled = cmd->state.lrz.valid && gras_lrz_cntl.enable;
++   if (cmd->state.lrz.enabled)
++      cmd->state.rp.lrz_used_in_rp = true;
+    if (!cmd->state.lrz.enabled)
+       memset(&gras_lrz_cntl, 0, sizeof(gras_lrz_cntl));
+ 
+-   if (cmd->state.lrz.enabled && gras_lrz_cntl.lrz_write &&
+-       cmd->state.lrz.prev_direction != TU_LRZ_UNKNOWN) {
++   if (cmd->state.lrz.enabled &&
++       cmd->state.lrz.prev_direction != TU_LRZ_UNKNOWN &&
++       (gras_lrz_cntl.lrz_write ||
++        (lrz_safe_resume && cmd->state.lrz.gpu_dir_tracking &&
++         cmd->state.lrz.reuse_previous_state &&
++         gras_lrz_cntl.dir_write && !cmd->state.rp.lrz_write_disabled))) {
+       cmd->state.lrz.gpu_dir_set = true;
+    }
+ 
+diff --git a/src/freedreno/vulkan/tu_pass.cc b/src/freedreno/vulkan/tu_pass.cc
+index 318b171..cbc8882 100644
+--- a/src/freedreno/vulkan/tu_pass.cc
++++ b/src/freedreno/vulkan/tu_pass.cc
+@@ -860,23 +860,76 @@ tu_render_pass_gmem_config(struct tu_render_pass *pass,
+       uint32_t gmem_blocks = gmem_size / gmem_align;
+       uint32_t offset = 0, pixels = ~0u, i;
+       bool layout_impossible = false;
+-      for (i = 0; i < num_gmem_alloc; i++) {
+-         struct tu_gmem_alloc *alloc = &gmem_alloc[i];
+ 
+-         uint32_t align = MAX2(1, alloc->cpp >> block_align_shift);
+-         uint32_t nblocks = MAX2((gmem_blocks * alloc->cpp / cpp_total) & ~(align - 1), align);
++      static int opt_gmem_layout = -1;
++      if (unlikely(opt_gmem_layout < 0))
++         opt_gmem_layout = debug_get_bool_option("TU_OPT_GMEM_LAYOUT", false) ? 1 : 0;
++
++      if (opt_gmem_layout) {
++         uint32_t total_gmem_blocks = gmem_blocks;
++         uint32_t lo = 1, hi = gmem_size / cpp_total, best_pixels = 0;
++
++         while (lo <= hi) {
++            uint32_t mid = lo + (hi - lo) / 2;
++            uint64_t sum_blocks = 0;
++            for (i = 0; i < num_gmem_alloc; i++) {
++               struct tu_gmem_alloc *alloc = &gmem_alloc[i];
++               uint64_t align = MAX2(1u, alloc->cpp >> block_align_shift);
++               uint64_t req = ((uint64_t)mid * alloc->cpp + gmem_align - 1) / gmem_align;
++               uint64_t nblocks = MAX2(((req + align - 1) / align) * align, align);
++               sum_blocks += nblocks;
++               if (sum_blocks > total_gmem_blocks)
++                  break;
++            }
++            if (sum_blocks <= total_gmem_blocks) {
++               best_pixels = mid;
++               lo = mid + 1;
++            } else {
++               if (mid == 0)
++                  break;
++               hi = mid - 1;
++            }
++         }
+ 
+-         if (nblocks > gmem_blocks) {
+-            /* gmem layout impossible */
++         if (best_pixels == 0) {
+             layout_impossible = true;
+-            break;
++         } else {
++            for (i = 0; i < num_gmem_alloc; i++) {
++               struct tu_gmem_alloc *alloc = &gmem_alloc[i];
++               uint64_t align = MAX2(1u, alloc->cpp >> block_align_shift);
++               uint64_t req = ((uint64_t)best_pixels * alloc->cpp + gmem_align - 1) / gmem_align;
++               uint32_t nblocks = (uint32_t)MAX2(((req + align - 1) / align) * align, align);
++
++               if (nblocks > gmem_blocks) {
++                  layout_impossible = true;
++                  break;
++               }
++
++               gmem_blocks -= nblocks;
++               alloc->gmem_offset = offset;
++               offset += nblocks * gmem_align;
++               pixels = MIN2(pixels, nblocks * gmem_align / alloc->cpp);
++            }
+          }
++      } else {
++         for (i = 0; i < num_gmem_alloc; i++) {
++            struct tu_gmem_alloc *alloc = &gmem_alloc[i];
+ 
+-         gmem_blocks -= nblocks;
+-         cpp_total -= alloc->cpp;
+-         alloc->gmem_offset = offset;
+-         offset += nblocks * gmem_align;
+-         pixels = MIN2(pixels, nblocks * gmem_align / alloc->cpp);
++            uint32_t align = MAX2(1, alloc->cpp >> block_align_shift);
++            uint32_t nblocks = MAX2((gmem_blocks * alloc->cpp / cpp_total) & ~(align - 1), align);
++
++            if (nblocks > gmem_blocks) {
++               /* gmem layout impossible */
++               layout_impossible = true;
++               break;
++            }
++
++            gmem_blocks -= nblocks;
++            cpp_total -= alloc->cpp;
++            alloc->gmem_offset = offset;
++            offset += nblocks * gmem_align;
++            pixels = MIN2(pixels, nblocks * gmem_align / alloc->cpp);
++         }
+       }
+ 
+       /* Impossible layouts have no valid GMEM offsets. */
+diff --git a/src/freedreno/vulkan/tu_pipeline.cc b/src/freedreno/vulkan/tu_pipeline.cc
+index 5b5dbab..3e7597d 100644
+--- a/src/freedreno/vulkan/tu_pipeline.cc
++++ b/src/freedreno/vulkan/tu_pipeline.cc
+@@ -1534,6 +1534,15 @@ tu_append_executable(struct tu_pipeline *pipeline,
+    util_dynarray_append(&pipeline->executables, exe);
+ }
+ 
++static inline bool
++tu_cache_ignore_disable_opt(void)
++{
++   static int cached = -1;
++   if (unlikely(cached < 0))
++      cached = debug_get_bool_option("TU_CACHE_IGNORE_DISABLE_OPT", false) ? 1 : 0;
++   return cached > 0;
++}
++
+ static void
+ tu_hash_stage(blake3_hasher *ctx,
+               VkPipelineCreateFlags2KHR pipeline_flags,
+@@ -1541,6 +1550,11 @@ tu_hash_stage(blake3_hasher *ctx,
+               const nir_shader *nir,
+               const struct tu_shader_key *key)
+ {
++   if (tu_cache_ignore_disable_opt()) {
++      pipeline_flags &= ~(VkPipelineCreateFlags2KHR)(
++         VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT |
++         VK_PIPELINE_CREATE_2_DISABLE_OPTIMIZATION_BIT);
++   }
+ 
+    if (nir) {
+       struct blob blob;
+@@ -1970,6 +1984,7 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
+    if (!executable_info) {
+       cache_hit = true;
+       bool application_cache_hit = true;
++      bool stage_application_cache_hit[ARRAY_SIZE(nir)] = { false };
+ 
+       unsigned char shader_blake3[BLAKE3_KEY_LEN + 1];
+       memcpy(shader_blake3, pipeline_blake3, sizeof(pipeline_blake3));
+@@ -1984,10 +1999,18 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
+                                         sizeof(shader_blake3),
+                                         &shader_application_cache_hit);
+             if (!shaders[stage]) {
++               /* A miss: the shaders are compiled, so the pipeline did not
++                * come from the application's cache either. Breaking out
++                * before clearing this left the pipeline feedback reporting
++                * APPLICATION_PIPELINE_CACHE_HIT for a pipeline whose stages
++                * missed from the first one on.
++                */
+                cache_hit = false;
++               application_cache_hit = false;
+                break;
+             }
+             application_cache_hit &= shader_application_cache_hit;
++            stage_application_cache_hit[stage] = shader_application_cache_hit;
+          }
+       }
+ 
+@@ -2012,6 +2035,25 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
+          pipeline_feedback.flags |=
+             VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT;
+       }
++
++      /* On a hit nothing is compiled, so tu_compile_shaders does not fill
++       * the stage feedback: report each stage that came from a cache, and
++       * whether it was the application's.
++       */
++      if (cache_hit) {
++         for (mesa_shader_stage stage = MESA_SHADER_VERTEX; stage < ARRAY_SIZE(nir);
++              stage = static_cast<mesa_shader_stage>(stage + 1)) {
++            if (!stage_infos[stage] && !nir[stage])
++               continue;
++            stage_feedbacks[stage].flags =
++               VK_PIPELINE_CREATION_FEEDBACK_VALID_BIT;
++            if (stage_application_cache_hit[stage] &&
++                builder->cache != builder->device->mem_cache) {
++               stage_feedbacks[stage].flags |=
++                  VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT;
++            }
++         }
++      }
+    }
+ 
+    if (!cache_hit) {
+@@ -4935,6 +4977,11 @@ tu_CreateGraphicsPipelines(VkDevice device,
+    for (; i < count; i++) {
+       VkPipelineCreateFlags2KHR flags =
+          vk_graphics_pipeline_create_flags(&pCreateInfos[i]);
++      if (tu_cache_ignore_disable_opt()) {
++         flags &= ~(VkPipelineCreateFlags2KHR)(
++            VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT |
++            VK_PIPELINE_CREATE_2_DISABLE_OPTIMIZATION_BIT);
++      }
+ 
+       VkResult result =
+          tu_graphics_pipeline_create<CHIP>(device, pipelineCache,
+@@ -5139,6 +5186,11 @@ tu_CreateComputePipelines(VkDevice device,
+    for (; i < count; i++) {
+       VkPipelineCreateFlags2KHR flags =
+          vk_compute_pipeline_create_flags(&pCreateInfos[i]);
++      if (tu_cache_ignore_disable_opt()) {
++         flags &= ~(VkPipelineCreateFlags2KHR)(
++            VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT |
++            VK_PIPELINE_CREATE_2_DISABLE_OPTIMIZATION_BIT);
++      }
+ 
+       VkResult result =
+          tu_compute_pipeline_create<CHIP>(device, pipelineCache,
+diff --git a/src/freedreno/vulkan/tu_shader.cc b/src/freedreno/vulkan/tu_shader.cc
+index 103790a..2d0df47 100644
+--- a/src/freedreno/vulkan/tu_shader.cc
++++ b/src/freedreno/vulkan/tu_shader.cc
+@@ -2159,6 +2159,28 @@ tu6_emit_xs(struct tu_crb &crb,
+ {
+    if (!xs) {
+       /* shader stage disabled */
++      if (CHIP >= A8XX) {
++         switch (stage) {
++         case MESA_SHADER_VERTEX:
++            crb.add(A6XX_SP_VS_BASE());
++            break;
++         case MESA_SHADER_TESS_CTRL:
++            crb.add(A6XX_SP_HS_BASE());
++            break;
++         case MESA_SHADER_TESS_EVAL:
++            crb.add(A6XX_SP_DS_BASE());
++            break;
++         case MESA_SHADER_GEOMETRY:
++            crb.add(A6XX_SP_GS_BASE());
++            break;
++         case MESA_SHADER_FRAGMENT:
++            crb.add(A6XX_SP_PS_BASE());
++            break;
++         case MESA_SHADER_COMPUTE:
++            crb.add(A6XX_SP_CS_BASE());
++            break;
++         }
++      }
+       return;
+    }
+ 
+@@ -3148,11 +3170,31 @@ tu_setup_pvtmem(struct tu_device *dev,
+    mtx_lock(&pvtmem_bo->mtx);
+ 
+    if (pvtmem_bo->per_fiber_size < pvtmem_bytes) {
++      /* More than SP_xS_PVT_MEM_PARAM.MEMSIZEPERITEM can describe (255 * 512
++       * bytes per fiber): any size programmed would wrap and the shader would
++       * read its spills from the wrong place. Fail instead of corrupting.
++       */
++      if (align(pvtmem_bytes, 512) > (0xffu << 9)) {
++         mesa_loge("shader needs %u bytes of private memory per fiber, more "
++                   "than the hardware can address (%u)", pvtmem_bytes,
++                   0xffu << 9);
++         mtx_unlock(&pvtmem_bo->mtx);
++         return VK_ERROR_OUT_OF_DEVICE_MEMORY;
++      }
+       if (pvtmem_bo->bo)
+          tu_bo_finish(dev, pvtmem_bo->bo);
+ 
+       pvtmem_bo->per_fiber_size =
+          util_next_power_of_two(align(pvtmem_bytes, 512));
++      /* SP_xS_PVT_MEM_PARAM.MEMSIZEPERITEM is 8 bits in 512-byte units: a
++       * power of two above 255 * 512 wraps to 0 there (128 KiB for a shader
++       * that needs 94 KiB), and every program set up with the shared BO from
++       * then on reads its spills as zeros. Keep the largest size the field
++       * holds when the shader's own need still fits in it.
++       */
++      const uint32_t max_per_fiber = 0xff << 9;
++      if (pvtmem_bo->per_fiber_size > max_per_fiber)
++         pvtmem_bo->per_fiber_size = max_per_fiber;
+       pvtmem_bo->per_sp_size =
+          align(pvtmem_bo->per_fiber_size *
+                   dev->physical_device->info->fibers_per_sp,
+@@ -3163,6 +3205,12 @@ tu_setup_pvtmem(struct tu_device *dev,
+       VkResult result = tu_bo_init_new(dev, NULL, &pvtmem_bo->bo, total_size,
+                                        TU_BO_ALLOC_INTERNAL_RESOURCE, "pvtmem");
+       if (result != VK_SUCCESS) {
++         /* The old BO is gone: forget it and its size, so the next program
++          * grows from nothing instead of taking a reference on a freed BO.
++          */
++         pvtmem_bo->bo = NULL;
++         pvtmem_bo->per_fiber_size = 0;
++         pvtmem_bo->per_sp_size = 0;
+          mtx_unlock(&pvtmem_bo->mtx);
+          return result;
+       }
+diff --git a/src/freedreno/vulkan/tu_util.cc b/src/freedreno/vulkan/tu_util.cc
+index 76e4f4a..69844e1 100644
+--- a/src/freedreno/vulkan/tu_util.cc
++++ b/src/freedreno/vulkan/tu_util.cc
+@@ -57,6 +57,8 @@ static const struct debug_control tu_debug_options[] = {
+    { "forcecb", TU_DEBUG_FORCE_CONCURRENT_BINNING },
+    { "computeroundrobin", TU_DEBUG_COMPUTE_ROUND_ROBIN },
+    { "gmem_warmup", TU_DEBUG_GMEM_WARMUP },
++   { "mtsysmem", TU_DEBUG_MT_SYSMEM },
++   { "drawdiet", TU_DEBUG_DRAW_DIET },
+    { NULL, 0 }
+ };
+ 
+@@ -73,7 +75,7 @@ const uint64_t tu_runtime_debug_flags =
+    TU_DEBUG_RAST_ORDER | TU_DEBUG_UNALIGNED_STORE |
+    TU_DEBUG_LOG_SKIP_GMEM_OPS | TU_DEBUG_3D_LOAD | TU_DEBUG_FDM |
+    TU_DEBUG_NO_CONCURRENT_RESOLVES | TU_DEBUG_NO_CONCURRENT_UNRESOLVES |
+-   TU_DEBUG_NO_BIN_MERGING;
++   TU_DEBUG_NO_BIN_MERGING | TU_DEBUG_MT_SYSMEM | TU_DEBUG_DRAW_DIET;
+ 
+ os_file_notifier_t tu_debug_notifier;
+ struct tu_env tu_env;
+diff --git a/src/freedreno/vulkan/tu_util.h b/src/freedreno/vulkan/tu_util.h
+index c212db4..7005d35 100644
+--- a/src/freedreno/vulkan/tu_util.h
++++ b/src/freedreno/vulkan/tu_util.h
+@@ -75,6 +75,8 @@ enum tu_debug_flags : uint64_t
+    TU_DEBUG_FORCE_CONCURRENT_BINNING = BITFIELD64_BIT(36),
+    TU_DEBUG_COMPUTE_ROUND_ROBIN      = BITFIELD64_BIT(37),
+    TU_DEBUG_GMEM_WARMUP              = BITFIELD64_BIT(38),
++   TU_DEBUG_MT_SYSMEM                = BITFIELD64_BIT(39),
++   TU_DEBUG_DRAW_DIET                = BITFIELD64_BIT(40),
+ };
+ 
+ struct tu_env {
+diff --git a/src/util/disk_cache.c b/src/util/disk_cache.c
+index 3aaa4a8..9f596eb 100644
+--- a/src/util/disk_cache.c
++++ b/src/util/disk_cache.c
+@@ -136,7 +136,8 @@ disk_cache_type_create(const char *gpu_name,
+     * the "make_check_uncompressed" for the driver_id name.  Hence here we
+     * disable disk cache compression when mesa's build tests require it.
+     */
+-   if (strcmp(driver_id, "make_check_uncompressed") == 0)
++   if (strcmp(driver_id, "make_check_uncompressed") == 0 ||
++       debug_get_bool_option("TU_CACHE_UNCOMPRESSED", false))
+       cache->compression_disabled = true;
+ 
+    if (cache_type == DISK_CACHE_SINGLE_FILE) {
+diff --git a/src/util/disk_cache_os.c b/src/util/disk_cache_os.c
+index 15b6a81..6a7a54c 100644
+--- a/src/util/disk_cache_os.c
++++ b/src/util/disk_cache_os.c
+@@ -684,10 +684,8 @@ parse_and_validate_cache_item(struct disk_cache *cache, void *cache_item,
+    if (!uncompressed_data)
+       goto fail;
+ 
+-   if (cache->compression_disabled) {
+-      if (cf_data->uncompressed_size != cache_data_size)
+-         goto fail;
+-
++   if (cache->compression_disabled &&
++       cf_data->uncompressed_size == cache_data_size) {
+       memcpy(uncompressed_data, data, cache_data_size);
+    } else {
+       if (!util_compress_inflate(data, cache_data_size, uncompressed_data,
+@@ -1173,7 +1171,8 @@ disk_cache_touch_cache_user_marker(char *path)
+          close(fd);
+       }
+    } else if (now - attr.st_mtime > 60 * 60 * 24 /* One day */) {
+-      (void)utime(marker_path, NULL);
++      if (!debug_get_bool_option("TU_CACHE_NO_UTIMES", false))
++         (void)utime(marker_path, NULL);
+    }
+    free(marker_path);
+ }
+diff --git a/src/util/mesa_cache_db.c b/src/util/mesa_cache_db.c
+index 0daac81..f05206e 100644
+--- a/src/util/mesa_cache_db.c
++++ b/src/util/mesa_cache_db.c
+@@ -113,6 +113,14 @@ mesa_db_lock(struct mesa_cache_db *db)
+ {
+    simple_mtx_lock(&db->flock_mtx);
+ 
++   if (db->single_process) {
++      if (!db->index.file || !db->cache.file) {
++         simple_mtx_unlock(&db->flock_mtx);
++         return false;
++      }
++      return true;
++   }
++
+    if (!mesa_db_reopen_file(&db->index) ||
+        !mesa_db_reopen_file(&db->cache))
+       goto close_files;
+@@ -139,6 +147,11 @@ close_files:
+ static void
+ mesa_db_unlock(struct mesa_cache_db *db)
+ {
++   if (db->single_process) {
++      simple_mtx_unlock(&db->flock_mtx);
++      return;
++   }
++
+    mesa_db_flock(db->index.file, LOCK_UN);
+    mesa_db_flock(db->cache.file, LOCK_UN);
+ 
+@@ -252,14 +265,20 @@ mesa_db_zap(struct mesa_cache_db *db)
+    db->alive = false;
+ 
+    /* Zap corrupted database files to start over from a clean slate */
+-   if (!mesa_db_truncate(db->cache.file, 0) ||
+-       !mesa_db_truncate(db->index.file, 0))
+-      return false;
++   bool ok = mesa_db_truncate(db->cache.file, 0) &&
++             mesa_db_truncate(db->index.file, 0);
+ 
+-   fflush(db->cache.file);
+-   fflush(db->index.file);
++   if (ok) {
++      fflush(db->cache.file);
++      fflush(db->index.file);
++   }
+ 
+-   return true;
++   if (db->single_process) {
++      mesa_db_close_file(&db->index);
++      mesa_db_close_file(&db->cache);
++   }
++
++   return ok;
+ }
+ 
+ static bool
+@@ -701,6 +720,8 @@ mesa_cache_db_open(struct mesa_cache_db *db, const char *cache_path)
+    if (!db->index_db)
+       goto destroy_mtx;
+ 
++   db->single_process = debug_get_bool_option("TU_CACHE_SINGLE_PROCESS", false);
++
+    if (!mesa_db_load(db, false))
+       goto destroy_hash;
+ 
+@@ -777,11 +798,13 @@ mesa_cache_db_read_entry(struct mesa_cache_db *db,
+    if (!db->alive)
+       goto fail;
+ 
+-   if (mesa_db_uuid_changed(db) && !mesa_db_reload(db))
+-      goto fail_fatal;
++   if (!db->single_process) {
++      if (mesa_db_uuid_changed(db) && !mesa_db_reload(db))
++         goto fail_fatal;
+ 
+-   if (!mesa_db_update_index(db))
+-      goto fail_fatal;
++      if (!mesa_db_update_index(db))
++         goto fail_fatal;
++   }
+ 
+    hash_entry = _mesa_hash_table_u64_search(db->index_db, hash);
+    if (!hash_entry)
+@@ -803,21 +826,27 @@ mesa_cache_db_read_entry(struct mesa_cache_db *db,
+        util_hash_crc32(data, cache_entry.size) != cache_entry.crc)
+       goto fail_fatal;
+ 
+-   if (!mesa_db_seek(db->index.file, hash_entry->index_db_file_offset) ||
+-       !mesa_db_read(db->index.file, &index_entry) ||
+-       !mesa_db_index_entry_valid(&index_entry) ||
+-       index_entry.cache_db_file_offset != hash_entry->cache_db_file_offset ||
+-       index_entry.size != hash_entry->size)
+-      goto fail_fatal;
++   static int tu_no_utimes = -1;
++   if (unlikely(tu_no_utimes < 0))
++      tu_no_utimes = debug_get_bool_option("TU_CACHE_NO_UTIMES", false) ? 1 : 0;
+ 
+-   index_entry.last_access_time = os_time_get_nano();
+-   hash_entry->last_access_time = index_entry.last_access_time;
++   if (!tu_no_utimes) {
++      if (!mesa_db_seek(db->index.file, hash_entry->index_db_file_offset) ||
++          !mesa_db_read(db->index.file, &index_entry) ||
++          !mesa_db_index_entry_valid(&index_entry) ||
++          index_entry.cache_db_file_offset != hash_entry->cache_db_file_offset ||
++          index_entry.size != hash_entry->size)
++         goto fail_fatal;
+ 
+-   if (!mesa_db_seek(db->index.file, hash_entry->index_db_file_offset) ||
+-       !mesa_db_write(db->index.file, &index_entry))
+-      goto fail_fatal;
++      index_entry.last_access_time = os_time_get_nano();
++      hash_entry->last_access_time = index_entry.last_access_time;
+ 
+-   fflush(db->index.file);
++      if (!mesa_db_seek(db->index.file, hash_entry->index_db_file_offset) ||
++          !mesa_db_write(db->index.file, &index_entry))
++         goto fail_fatal;
++
++      fflush(db->index.file);
++   }
+ 
+    mesa_db_unlock(db);
+ 
+@@ -947,11 +976,13 @@ mesa_cache_db_entry_remove(struct mesa_cache_db *db,
+    if (!db->alive)
+       goto fail;
+ 
+-   if (mesa_db_uuid_changed(db) && !mesa_db_reload(db))
+-      goto fail_fatal;
++   if (!db->single_process) {
++      if (mesa_db_uuid_changed(db) && !mesa_db_reload(db))
++         goto fail_fatal;
+ 
+-   if (!mesa_db_update_index(db))
+-      goto fail_fatal;
++      if (!mesa_db_update_index(db))
++         goto fail_fatal;
++   }
+ 
+    hash_entry = _mesa_hash_table_u64_search(db->index_db, hash);
+    if (!hash_entry)
+diff --git a/src/util/mesa_cache_db.h b/src/util/mesa_cache_db.h
+index f6097d8..0ca5472 100644
+--- a/src/util/mesa_cache_db.h
++++ b/src/util/mesa_cache_db.h
+@@ -37,6 +37,7 @@ struct mesa_cache_db {
+    void *mem_ctx;
+    uint64_t uuid;
+    bool alive;
++   bool single_process;
+ };
+ 
+ #if DETECT_OS_WINDOWS == 0
+diff --git a/src/util/u_gralloc/u_gralloc_fallback.c b/src/util/u_gralloc/u_gralloc_fallback.c
+index 44fb32d..341b115 100644
+--- a/src/util/u_gralloc/u_gralloc_fallback.c
++++ b/src/util/u_gralloc/u_gralloc_fallback.c
+@@ -153,6 +153,11 @@ fallback_gralloc_get_buffer_info(struct u_gralloc *gralloc,
+       /* This UBWC flag was introduced in a5xx. */
+       bool ubwc = hnd->handle->data[hnd->handle->numFds + 1] & 0x08000000;
+       out->modifier = ubwc ? DRM_FORMAT_MOD_QCOM_COMPRESSED : DRM_FORMAT_MOD_LINEAR;
++   } else {
++      /* Snapalloc (Android 15+ Qualcomm gralloc) handles carry no 'gmsm' magic. The buffer was allocated for the usage the
++       * driver asked (GPU render target/texture, no private UBWC bit), which gralloc lays out linear: an INVALID modifier
++       * would let the driver pick its own tiling and the compositor would read the tiles as rows. */
++      out->modifier = DRM_FORMAT_MOD_LINEAR;
+    }
+ #endif
+ 
+diff --git a/src/vulkan/runtime/vk_pipeline_cache.c b/src/vulkan/runtime/vk_pipeline_cache.c
+index 225ba3a..7173975 100644
+--- a/src/vulkan/runtime/vk_pipeline_cache.c
++++ b/src/vulkan/runtime/vk_pipeline_cache.c
+@@ -158,6 +158,13 @@ vk_pipeline_cache_unlock(struct vk_pipeline_cache *cache)
+       simple_mtx_unlock(&cache->lock);
+ }
+ 
++static size_t
++vk_pipeline_cache_object_est_bytes(const struct vk_pipeline_cache_object *object)
++{
++   uint32_t ds = p_atomic_read(&object->data_size);
++   return ds ? (size_t)ds + object->key_size + 256 : 8192;
++}
++
+ /* cache->lock must be held when calling */
+ static void
+ vk_pipeline_cache_remove_object(struct vk_pipeline_cache *cache,
+@@ -167,6 +174,11 @@ vk_pipeline_cache_remove_object(struct vk_pipeline_cache *cache,
+    struct set_entry *entry =
+       _mesa_set_search_pre_hashed(cache->object_cache, hash, object);
+    if (entry && entry->key == (const void *)object) {
++      if (cache->max_bytes > 0 && !cache->weak_ref && !list_is_empty(&object->lru_node)) {
++         list_delinit(&object->lru_node);
++         cache->lru_bytes -= object->lru_bytes;
++         object->lru_bytes = 0;
++      }
+       /* Drop the reference owned by the cache */
+       if (!cache->weak_ref)
+          vk_pipeline_cache_object_unref(cache->base.device, object);
+@@ -283,6 +295,8 @@ vk_pipeline_cache_object_deserialize(struct vk_pipeline_cache *cache,
+    assert(object->ref_cnt == 1);
+    assert(object->key_size == key_size);
+    assert(memcmp(object->key_data, key_data, key_size) == 0);
++   if (object->data_size == 0 && data_size <= UINT32_MAX)
++      p_atomic_set(&object->data_size, (uint32_t)data_size);
+ 
+    return object;
+ }
+@@ -319,10 +333,25 @@ vk_pipeline_cache_insert_object(struct vk_pipeline_cache *cache,
+       result = vk_pipeline_cache_object_ref((void *)entry->key);
+    } else {
+       result = object;
+-      if (!cache->weak_ref)
++      if (!cache->weak_ref) {
+          vk_pipeline_cache_object_ref(result);
+-      else
++         if (cache->max_bytes > 0 && list_is_empty(&result->lru_node)) {
++            result->lru_bytes = vk_pipeline_cache_object_est_bytes(result);
++            list_addtail(&result->lru_node, &cache->lru_list);
++            cache->lru_bytes += result->lru_bytes;
++            while (cache->lru_bytes > cache->max_bytes &&
++                   !list_is_empty(&cache->lru_list)) {
++               struct vk_pipeline_cache_object *victim =
++                  list_first_entry(&cache->lru_list,
++                                   struct vk_pipeline_cache_object, lru_node);
++               if (victim == result)
++                  break;
++               vk_pipeline_cache_remove_object(cache, object_key_hash(victim), victim);
++            }
++         }
++      } else {
+          vk_pipeline_cache_object_weak_ref(cache, result);
++      }
+    }
+    vk_pipeline_cache_unlock(cache);
+ 
+@@ -358,6 +387,8 @@ vk_pipeline_cache_lookup_object(struct vk_pipeline_cache *cache,
+          _mesa_set_search_pre_hashed(cache->object_cache, hash, &key);
+       if (entry) {
+          object = vk_pipeline_cache_object_ref((void *)entry->key);
++         if (cache->max_bytes > 0 && !cache->weak_ref && !list_is_empty(&object->lru_node))
++            list_move_to(&object->lru_node, &cache->lru_list);
+          if (cache_hit != NULL)
+             *cache_hit = true;
+       }
+@@ -657,6 +688,9 @@ vk_pipeline_cache_create(struct vk_device *device,
+    memcpy(cache->header.uuid, pdevice_props.pipelineCacheUUID, VK_UUID_SIZE);
+ 
+    simple_mtx_init(&cache->lock, mtx_plain);
++   list_inithead(&cache->lru_list);
++   cache->lru_bytes = 0;
++   cache->max_bytes = info->max_bytes;
+ 
+    if (info->force_enable ||
+        debug_get_bool_option("VK_ENABLE_PIPELINE_CACHE", true)) {
+@@ -679,7 +713,10 @@ vk_pipeline_cache_destroy(struct vk_pipeline_cache *cache,
+    if (cache->object_cache) {
+       if (!cache->weak_ref) {
+          set_foreach(cache->object_cache, entry) {
+-            vk_pipeline_cache_object_unref(cache->base.device, (void *)entry->key);
++            struct vk_pipeline_cache_object *obj = (void *)entry->key;
++            if (cache->max_bytes > 0 && !list_is_empty(&obj->lru_node))
++               list_delinit(&obj->lru_node);
++            vk_pipeline_cache_object_unref(cache->base.device, obj);
+          }
+       } else {
+          assert(cache->object_cache->entries == 0);
+diff --git a/src/vulkan/runtime/vk_pipeline_cache.h b/src/vulkan/runtime/vk_pipeline_cache.h
+index 05f778b..d7f0aa2 100644
+--- a/src/vulkan/runtime/vk_pipeline_cache.h
++++ b/src/vulkan/runtime/vk_pipeline_cache.h
+@@ -26,6 +26,7 @@
+ #include "vk_object.h"
+ #include "vk_util.h"
+ 
++#include "util/list.h"
+ #include "util/simple_mtx.h"
+ 
+ #ifdef __cplusplus
+@@ -113,6 +114,9 @@ struct vk_pipeline_cache_object {
+    uint32_t data_size;
+    const void *key_data;
+    uint32_t key_size;
++
++   struct list_head lru_node;
++   size_t lru_bytes;
+ };
+ 
+ static inline void
+@@ -127,6 +131,7 @@ vk_pipeline_cache_object_init(struct vk_device *device,
+    object->data_size = 0; /* Unknown */
+    object->key_data = key_data;
+    object->key_size = key_size;
++   list_inithead(&object->lru_node);
+ }
+ 
+ static inline void
+@@ -163,6 +168,10 @@ struct vk_pipeline_cache {
+    simple_mtx_t lock;
+ 
+    struct set *object_cache;
++
++   struct list_head lru_list;
++   size_t lru_bytes;
++   size_t max_bytes;
+ };
+ 
+ VK_DEFINE_NONDISP_HANDLE_CASTS(vk_pipeline_cache, base, VkPipelineCache,
+@@ -178,6 +187,9 @@ struct vk_pipeline_cache_create_info {
+    /** If true, ignore VK_ENABLE_PIPELINE_CACHE and enable anyway */
+    bool force_enable;
+ 
++   /** Optional bounded LRU size limit in bytes (0 = unbounded) */
++   size_t max_bytes;
++
+    /** If true, the cache operates in weak reference mode.
+     *
+     * The weak reference mode is designed for device-global caches for the

@@ -1,0 +1,166 @@
+# The module "claysong/game": the game as a whole, its state and the frame's events. Read-only.
+
+[namespace]
+name = "game"
+since = "0.1"
+doc = "The game as a whole: what it is doing, its flags, and the events of its frame."
+
+[[function]]
+name = "state"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+cache = "frame"
+doc = """What the game is doing now: the mode, the map, Hero's age and the time of day. The record is frozen, and the \
+same object for every call within one game frame (its `frame` says which)."""
+returns = { type = "GameState", doc = "The game's state in this frame." }
+
+[[function]]
+name = "after"
+since = "0.1"
+permission = "state.read"
+contexts = ["mod"]
+doc = """Calls `fn` once, after `seconds` of game time: time that passes while the game is in play (`state().mode` is \
+`play`), not in menus, paused, loading or in a movie. It is called at the acquire phase of the frame the time is up, \
+after `frame` and before `update`, under the callback budget; the Subscription it returns cancels it (`off()`, or \
+leaving a `using` block). Real time, menus included, is `claysong/time`'s `after`."""
+params = [
+  { name = "seconds", type = "Seconds", doc = "Game time to wait, 0 to 31,536,000 (a year); 0 calls it at the next frame in play." },
+  { name = "fn", type = "callback", doc = "What to call." },
+]
+returns = { type = "subscription", doc = "Cancels it." }
+throws = ["LimitError"]
+
+[[event]]
+name = "frame"
+since = "0.1"
+permission = "none"
+phase = "acquire"
+order = 0
+payload = "Frame"
+doc = """Once per game frame, first of the frame's events. For per-frame work that does not need the game's state: \
+timers, animation of the mod's own UI. Needs no permission."""
+
+[[event]]
+name = "update"
+since = "0.1"
+permission = "state.read"
+phase = "acquire"
+order = 2
+payload = "Frame"
+doc = """Once per game frame, after `frame`, at the point where the game's state is read consistently. Read state \
+here, and change it here (`state.write`): every write a mod makes in a frame is made after the `update` listeners, so \
+reads within the frame see its state and writes take effect by the next frame."""
+
+# ---- the game's moments (docs/modding/game-events.md): each seen at the frame's serial point after it happened, as the
+# actors' and the items' are, and nothing of them read while no running mod listens (parity gate 5). Orders from 20:
+# after every event the frame had before them (api::services' Services::frame; docs/modding/api-schema.md "The frame's order") ----
+
+[[event]]
+name = "mapLoading"
+since = "0.1"
+permission = "state.read"
+phase = "acquire"
+order = 20
+payload = "MapLoading"
+doc = """A map began to load: a door, a warp, a song, a save loaded from the file select, a respawn, the Mods tab's reload \
+of the map after a change to its files (the same map again). Seen at the first \
+frame the game says a map is loading; `state().mode` is `loading` from then until the load is over. Always followed by \
+`mapLoaded`, though not in the same frame."""
+
+[[event]]
+name = "mapLoaded"
+since = "0.1"
+permission = "state.read"
+phase = "acquire"
+order = 21
+payload = "MapLoaded"
+doc = """A map finished loading, with its name: the first frame the game says the load is over. A map the game changes \
+without a load the host sees is told as a `mapLoading` and a `mapLoaded` in the same frame. When a mod starts listening \
+in a map, that map is not told; `state().map` has it."""
+
+[[event]]
+name = "saveWriting"
+since = "0.1"
+permission = "state.read"
+phase = "acquire"
+order = 22
+payload = "SaveWriting"
+doc = """The game asked for a save: the player's, an autosave, or a Transition autosave the Insert menu leaves on. Told \
+at the first frame after the request, while the game writes it. `storage.save`'s data went with the save as it was \
+when that frame began, so what belongs in this save is put there before (at `update`), not here. Whether the write \
+then succeeds is not told."""
+
+[[event]]
+name = "flagChanged"
+since = "0.1"
+permission = "state.read"
+phase = "acquire"
+order = 23
+payload = "FlagChange"
+filter = "FlagFilter"
+filter_required = true
+doc = """A flag a listener named changed since the last frame. Only the flags some running mod's listener names are \
+read, once a frame each, after `update`, so a change and its change back within one frame are not seen. The first read \
+of a flag after a listener names it tells nothing, nor do the frames the game's flags do not exist. A name the game \
+does not have is refused at `on()` once the game's flags exist (UnknownNameError); at most 256 flags are watched at \
+once, all mods together (LimitError past that)."""
+
+[[event]]
+name = "paused"
+since = "0.1"
+permission = "state.read"
+phase = "acquire"
+order = 24
+payload = "GamePaused"
+doc = """The game was paused, or runs again: its own pause (the pause menu and the screens inside it, and the \
+game over screen) or a mod's `pause()`. Told at the first frame the game's pause manager says so (or a mod's pause was \
+taken or the last released), when `paused`, `game` or `mod` changed; a pause shorter than a frame is not seen. The \
+game's loads, warps and events pause it too, for their own reasons: those do not make it `paused` (`mapLoading` and \
+`state().mode` tell them). When a mod starts listening, the pause as it is then is not told."""
+
+[[event]]
+name = "songPlayed"
+since = "0.1"
+permission = "state.read"
+phase = "acquire"
+order = 29
+payload = "SongPlayed"
+filter = "SongFilter"
+doc = """The clayflute recognised a song: which one, and whether it was heard (sung or played on an instrument, through the \
+game's own microphone option) or played on the note buttons. Told at the first frame after the game recognised it, once \
+for each try at the clayflute, whatever the song then does (a warp the player turns down, a song nothing answers here). \
+By then the game has gone on with the song: an event flow that must branch on how it was played reads a flag bound to \
+it instead (`content.flag`'s `bind`, docs/modding/game-events.md#songs). A filter keeps a listener to one song, one way \
+of playing, or both: `songPlayed.on(fn, { song: "sunsSong", source: "microphone" })`."""
+
+[[filter]]
+name = "textShown"
+since = "0.1"
+permission = "state.write"
+phase = "acquire"
+order = 1
+draft = "TextShown"
+readonly = ["frame", "file", "label"]
+claim = "text"
+doc = """Changes a text the game is about to show in a message box: `filter(draft)` is called once for each new text, \
+at the serial point after the game took it from its message file, with the text as the game has it (or as the mod \
+before this one left it: filters chain in load order), its control codes as tags; what the filters leave in \
+`draft.text` is shown in its place, when the message box sets it on its pane. `draft.cancel()` shows an empty text and \
+runs no later filter. A text longer than 4,096 bytes is not filtered. **Preview**: built and tested without the game, \
+not yet run in it, so `has("game.textShown")` is false and subscribing is NotAvailableError in this build; the fake \
+game runs it (`allowTextShown()`)."""
+
+[[function]]
+name = "pause"
+since = "0.1"
+permission = "camera.write"
+contexts = ["mod"]
+doc = """Holds the game still (a photo mode's pause): the world, Hero and the game's clock stop, while the mod's script, \
+its UI and the camera override keep running. The game runs again when every mod's pause is released, or the mod stops. \
+Any number of mods may hold it at once (no claim), 32 pauses in all. In play or while paused only: elsewhere \
+ContextError. While it holds, `state().mode` is `paused` and game time (`after`) stands still. The game's own camera \
+keeps running under it, so `camera.state()` and an override work, and the right stick still turns it unless the mod \
+keeps the controller (`pad.intercept`)."""
+returns = { type = "GamePause", doc = "The pause, live until it is released or the mod stops." }
+throws = ["LimitError"]

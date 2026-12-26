@@ -1,0 +1,39 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "local/sepia-photo"
+name = "Sepia Photo"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["gfx.shader", "input.read"]
+requires = ["gfx.effect", "input.action"]
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "sepia"
+type = "keybind"
+label = "Sepia"
+default = "F7"
+
+[[settings]]
+id = "amount"
+type = "slider"
+label = "Strength"
+min = 0
+max = 100
+step = 5
+default = 80
+unit = "%"
+
+[[settings]]
+id = "vignette"
+type = "slider"
+label = "Vignette"
+min = 0
+max = 100
+step = 5
+default = 40
+unit = "%"

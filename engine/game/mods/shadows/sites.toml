@@ -1,0 +1,77 @@
+# The hook sites the shadows built-in mod (system/shadows) owns, in the core's format (game/sites/sites.toml,
+# docs/dev/reference/hooks.md): each site's definition and where it is in each supported game build (its builds.<build
+# id> entry). Read with the core's by the one reader (game/crates/site-table); each site's flag and slot is made from its
+# row (game-sites' build.rs). A build with no place for one of these sites leaves the whole mod out, and the game holds
+# it back with why.
+format = 1
+
+# The sun's shadow map size (mods/shadows).
+[[site]]
+name = "shadow.cascadeSize"
+engine = "hos_site_shadow_cascade_size"
+doc = "The sun's cascade size has been rounded to a multiple of 8 (w23; x19 the shadow object), before its store at +0xe0"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:shadow", "w23:u32:size"]
+# e0f3ccfa: The sun's shadow map size (mods/shadows): each frame the cascade function picks a size from the shadow object's table
+# by quality level, rounds it up to a multiple of 8 (w23) and stores it as the cascades' width and height (+0xe0). After
+# the rounding, before the size is packed and stored, the host raises it to the Shadow resolution row's.
+signature_offset = 0x680
+signature = "121d7117 d343fee8 aa1703e9 b35d7109 f9007269"   # (and w23, w8, #~7; lsr x8, x23, #3; mov x9, x23; bfi x9, x8, #35, #29; str x9, [x19, #0xe0])
+builds.e0f3ccfa = { fn = "f_80492370", offset = 0x680 }
+
+# The sun's cascade splits moved (mods/shadows, issue 2274).
+[[site]]
+name = "shadow.fitSplits"
+engine = "hos_site_shadow_fit_splits"
+doc = "The cascade fit has loaded its counts and moved the view into x19, before reading its splits"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:view"]
+# e0f3ccfa: the cascade fit (f_80732f40, main+0x712f40) is the one reader of the sun's view's split array (view+0x330)
+# and overlaps (view+0x378), which the game copies there from the area's lighting each frame. At its start, once it has
+# loaded the view's cascade counts (+0x250, +0x388) and moved the view into x19, the host writes the moved splits there,
+# so every slice, box, projection and sampling constant made from them follows.
+signature_offset = 0x20
+signature = "b9425008 b9438809 aa0003f3 7100051f"   # (ldr w8, [x0, #0x250]; ldr w9, [x0, #0x388]; mov x19, x0; cmp w8, #1)
+builds.e0f3ccfa = { fn = "f_80732f40", offset = 0x28 }
+
+# Steady sun shadows near Hero (mods/shadows).
+[[site]]
+name = "shadow.fitBasis"
+engine = "hos_site_shadow_fit_basis"
+doc = "The cascade fit's light basis has been built (the call returned; x19 the cascade), before the slice's arguments are set"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x19:ptr:cascade"]
+# e0f3ccfa: Steady sun shadows near Hero (mods/shadows): the game refits its sun cascades each frame (f_80733120, once per
+# cascade): it builds a light basis that follows the camera (the call at +0x68), then the tightest box around the
+# cascade's slice in it (f_80733be0). After the basis is built (x19 the cascade) the host gives cascade 0 a world-fixed
+# basis; in the box fit, where its two modes meet (the other mode, w24 == 2, branches to +0x121c, loads w9 and comes
+# back to the ldp), once the slice's bounds are found (s5/s4 min/max x, s2/s3 min/max y; x20 the cascade) it makes them
+# a square of steady size on whole texels. The basis's point is after the call to its builder; the box's guards keep the
+# checks the text after the instructions had: the two modes' branches.
+[site.builds.e0f3ccfa]
+fn = "f_80733120"
+signature_offset = 0x68
+signature = "94000000/fc000000 1e204120 1e204101 91020260"   # (bl *; fmov s0, s9; fmov s1, s8; add x0, x19, #0x80)
+point = { call = "f_80733620", shift = 1 }   # (+0x6c: the instruction after the call to the basis builder, at +0x68)
+
+[[site]]
+name = "shadow.fitBox"
+engine = "hos_site_shadow_fit_box"
+doc = "The box fit's two modes have met with the slice's bounds in s5/s4 (min/max x) and s2/s3 (min/max y), x20 the cascade"
+at = "after"
+shape = "data"
+thread = "worker"
+args = ["x20:ptr:cascade", "s5:f32:minX", "s4:f32:maxX", "s2:f32:minY", "s3:f32:maxY"]
+signature_offset = 0x310
+signature = "71000b1f 54000000/ff00001f 2a1f03e9 2d401aa7 1e253892 1e223871 1e203830"   # (cmp w24, #2; b.eq *; mov w9, wzr; ldp s7, s6, [x21]; fsub s18, s4, s5; fsub s17, s3, s2; fsub s16, s1, s0)
+guards = [
+    { offset = 0x314, signature = "54007840" },            # (b.eq +0x121c: the other mode)
+    { offset = 0x121c, signature = "39585289 17fffc3f" },  # (ldrb w9, [x20, #0x614]; b +0x31c: back to the ldp)
+]
+builds.e0f3ccfa = { fn = "f_80733be0", offset = 0x31c }

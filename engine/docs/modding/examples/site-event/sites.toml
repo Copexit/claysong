@@ -1,0 +1,21 @@
+# Site Event's own hook site (docs/modding/unsafe.md, the format: docs/dev/reference/hooks.md). One worker-thread event
+# at the entry of the function a text pane's letter animation steps in: where its builds entry names the player's
+# build, it is at that function (its signature checked there); in any other build, the signature finds it, where those
+# words are there once. Only names, an offset and two instruction words, as every site table holds.
+#
+# The words, the build id and the function's name below are made up, standing in for the game's: a real mod puts the
+# words of its own function here, read from the image on the player's PC, and `Longshot.exe mod sites port <mod folder>
+# --to <work>/sa/image --write` adds the entry for the player's build (it reads the image an earlier build wrote and
+# sends nothing anywhere). The fake game's tests take any words.
+format = 1
+
+[[site]]
+name = "letterStep"
+doc = "A text pane's letter animation is about to step (its function's entry)"
+at = "entry"
+signature_offset = 0x28
+signature = "1a2b3c4d 5e6f7a8b"   # (made-up words: two instructions after the function makes its frame)
+shape = "event"
+thread = "worker"                 # (the text panes step on the game's job threads: told at the next frame)
+args = ["x0:ptr:anim"]
+builds.01234567 = { fn = "f_80012340" }   # (made up: build 0123456789abcdef...'s function)

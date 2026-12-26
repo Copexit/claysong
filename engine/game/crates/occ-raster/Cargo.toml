@@ -1,0 +1,25 @@
+[package]
+name = "occ-raster"
+description = "The software occlusion rasterizer and Hi-Z pyramid on host code (HOS_NATIVE_OCC_RASTER): the kernel and the hook on the occ.raster site"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+guest.workspace = true
+host-sys.workspace = true
+game-sites.workspace = true
+
+[features]
+# Game-free tests of the crates above: the stand-in host.
+fake = ["guest/fake", "host-sys/fake", "game-sites/fake"]
+
+[dev-dependencies]
+host-sys = { workspace = true, features = ["fake"] }
+guest = { workspace = true, features = ["fake"] }
+game-sites = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

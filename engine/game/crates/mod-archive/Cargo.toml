@@ -1,0 +1,24 @@
+[package]
+name = "mod-archive"
+description = "A mod's package (.lsmod, or an emulator mod's .zip) read and unpacked with every check of the spec's section 5.5: content's, and the builder's reading of a package's manifest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# (a package's manifest at its root: mod.toml)
+mod-manifest.workspace = true
+thiserror.workspace = true
+# (SHA-256: a package's name in the unpack cache)
+sha2.workspace = true
+# (inflate: miniz's own Rust port; pure Rust)
+miniz_oxide.workspace = true
+
+[features]
+# (stored_zip: a package made for another crate's tests)
+testkit = []
+
+[lints]
+workspace = true

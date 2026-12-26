@@ -1,0 +1,76 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/discord"
+name = "Discord status"
+author = "Claysong"
+version = "0.4.0"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["state.read", "ipc", "content.read"]
+exports = ["setActivity", "clearActivity"]
+ipc = [
+  "unix:$XDG_RUNTIME_DIR/discord-ipc-{0-9}",
+  "unix:$XDG_RUNTIME_DIR/app/com.discordapp.Discord/discord-ipc-{0-9}",
+  "unix:$XDG_RUNTIME_DIR/snap.discord/discord-ipc-{0-9}",
+  "unix:$TMPDIR/discord-ipc-{0-9}",
+  "unix:$TMPDIR/app/com.discordapp.Discord/discord-ipc-{0-9}",
+  "unix:$TMPDIR/snap.discord/discord-ipc-{0-9}",
+  "unix:/tmp/discord-ipc-{0-9}",
+  "unix:/tmp/app/com.discordapp.Discord/discord-ipc-{0-9}",
+  "unix:/tmp/snap.discord/discord-ipc-{0-9}",
+  "pipe:discord-ipc-{0-9}",
+]
+system = { enabled = "always", required = false }
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "text"
+type = "text"
+label = "Status text"
+scope = "global"
+maxLength = 1024
+default = "{location|{location} - {age}{break}{hearts|❤️ {hearts}/{max_hearts} · }{skulltulas|🕷️ {skulltulas} · }{heart_pieces|💗 {heart_pieces}}}{!location|{version} {build}{!version| {commit}}}"
+help = "The status's two lines, a template: {location}, {age}, {map}, {hearts}, {max_hearts}, {rupees}, {skulltulas}, {heart_pieces}, {version}, {build}, {commit}, {release}; {break} ends the first line; {name|text} shows text when name is not empty, {!name|text} when it is."
+place = { tab = "discord_settings", order = 10 }
+
+[[settings]]
+id = "image"
+type = "text"
+label = "Picture"
+scope = "global"
+maxLength = 256
+default = "claysong"
+help = "The large picture: an art asset's key of the Discord application (a URL is not taken: Discord would fetch it)."
+place = { tab = "discord_settings", order = 20 }
+
+[[settings]]
+id = "imageText"
+type = "text"
+label = "Picture's text"
+scope = "global"
+maxLength = 1024
+default = "Claysong {version} {build}{!version| {commit}}"
+help = "The picture's hover text, a template as the status text's."
+place = { tab = "discord_settings", order = 30 }
+
+[[settings]]
+id = "appId"
+type = "text"
+label = "Discord application id"
+scope = "global"
+maxLength = 20
+default = "1570559772111933578"
+help = "The Discord application the status is shown as (\"Playing <its name>\"): its Application ID, digits."
+place = { tab = "discord_settings", order = 40 }
+
+[[settings]]
+id = "modsMaySet"
+type = "toggle"
+label = "Let mods set my Discord status"
+default = false
+scope = "global"
+help = "Other mods may put their own lines in your status (a fishing tally, a speedrun's split), each only once you granted it Change your Discord status: the highest priority one shows, and yours again when none does. Your friends see it. The game's log says which mod sets it."
+place = { tab = "discord_settings", order = 50 }

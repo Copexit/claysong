@@ -1,0 +1,18 @@
+[package]
+name = "site-table"
+description = "The hook sites' tables: one format for the core and every mod, a folder's definitions and each build's locations, read and checked"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+named-enum.workspace = true
+toml.workspace = true
+
+[features]
+# The made-up tables of this crate's tests, for the lifter's (`sites`) too.
+fixtures = []
+
+[lints]
+workspace = true

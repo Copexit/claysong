@@ -1,0 +1,25 @@
+#:schema https://claysong.upstream.invalid/schemas/mod.schema.json
+id = "system/area-names"
+name = "Area names"
+version = "1.3.0"
+description = "A banner at the top of the screen with the name of the place, for a few seconds as Hero enters a new area."
+author = "Claysong"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.tsx"
+permissions = ["state.read", "ui.hud"]
+system = { enabled = "always" }
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "area_name_banner"
+type = "toggle"
+label = "Area name banner"
+help = "Shows the name of the place at the top of the screen for a few seconds when you enter a new area."
+default = false
+place = { tab = "gameplay", order = 510, before = "bug_report" }
+store = "options"
+presetExempt = true

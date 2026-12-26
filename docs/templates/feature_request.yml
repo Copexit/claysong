@@ -1,0 +1,58 @@
+name: Feature Request
+description: Propose a new feature or improvement for Claysong.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Suggest an improvement for the Claysong launcher, controls, display pipeline, updater, or accessibility.
+        Please use oblique wording only (never reference the game title, franchise, characters, or place names) and never attach copyrighted assets.
+
+  - type: checkboxes
+    id: guidelines
+    attributes:
+      label: Submission Guidelines
+      options:
+        - label: This request contains no copyrighted game assets, strings, or franchise/title/character/place names.
+          required: true
+        - label: I have checked existing issues and the roadmap to avoid duplicates.
+          required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Feature Category
+      options:
+        - Launcher UI & Onboarding
+        - Controls (On-Screen Gamepad, 5-Note Flute Overlay, Gyro, USB/BT Controllers)
+        - Display, HDR, Upscaling & Performance HUD
+        - Foldable / Dual-Screen Support
+        - Saves & Frontend Intents
+        - Updater, Mirrors & Distribution
+        - Accessibility & Localization
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: Describe the workflow gap or user need this feature addresses.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the behavior, UI, or configuration you have in mind.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Any workarounds or alternative designs you considered.

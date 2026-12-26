@@ -1,0 +1,34 @@
+[package]
+name = "game-sites"
+description = "The hook-site runtime: each site's flag and slot, handler chains, data rules' values and tables, the frame phases"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+build = "build.rs"
+
+[dependencies]
+guest.workspace = true
+host-sys.workspace = true
+# (a mod's snapshot's layout and its rules, read by the one reader the builder and `mod check` use)
+site-table.workspace = true
+thiserror.workspace = true
+
+[build-dependencies]
+# (the site tables read with the lifter's own reader)
+site-table.workspace = true
+toml.workspace = true
+
+[features]
+# Game-free tests of the crates above: the host's values as variables of this crate, a MainThread token for tests.
+fake = ["guest/fake", "host-sys/fake", "test-support"]
+# MainThread::for_tests(), for other crates' tests.
+test-support = []
+
+[dev-dependencies]
+host-sys = { workspace = true, features = ["fake"] }
+guest = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true
